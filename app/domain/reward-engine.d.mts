@@ -7,7 +7,9 @@ export type RewardConditionField =
   | "DISCOUNT_CODE"
   | "SHIPPING_COUNTRY"
   | "CUSTOMER_TAG"
-  | "CUSTOMER_ORDER_COUNT";
+  | "CUSTOMER_ORDER_COUNT"
+  | "CUSTOMER_PREVIOUS_ORDER_COUNT"
+  | "DAYS_SINCE_PREVIOUS_ORDER";
 
 export type RewardConditionOperator =
   | "EQUALS"
@@ -42,6 +44,8 @@ export type RewardRule = {
   maximumReward?: string | null;
   productMode?: "ALL" | "INCLUDE" | "EXCLUDE";
   productIds?: string[];
+  collectionMode?: "ALL" | "INCLUDE" | "EXCLUDE";
+  collectionIds?: string[];
 };
 
 export type RewardConditionEvaluation = {
@@ -72,7 +76,9 @@ export function evaluateRuleConditions(input: {
   paymentStatus?: "PREPAID" | "COD" | "UNKNOWN";
   customer?: {
     tags?: string[];
-    numberOfOrders?: number | string;
+    numberOfOrders?: number | string | null;
+    previousOrderCount?: number | string | null;
+    daysSincePreviousOrder?: number | string | null;
   } | null;
 }): RewardConditionEvaluation;
 
@@ -94,7 +100,9 @@ export function matchesRuleConditions(input: {
   paymentStatus?: "PREPAID" | "COD" | "UNKNOWN";
   customer?: {
     tags?: string[];
-    numberOfOrders?: number | string;
+    numberOfOrders?: number | string | null;
+    previousOrderCount?: number | string | null;
+    daysSincePreviousOrder?: number | string | null;
   } | null;
 }): boolean;
 
@@ -118,7 +126,9 @@ export function calculateEligibleLineSubtotal(
     quantity: number;
     price: string;
     total_discount?: string;
+    collection_ids?: string[] | null;
   }>,
-  rule: Pick<RewardRule, "productMode" | "productIds">,
+  rule: Pick<RewardRule, "productMode" | "productIds" | "collectionMode" | "collectionIds">,
   currencyCode: string,
+  collectionIdsByProduct?: Record<string, string[] | null>,
 ): string;

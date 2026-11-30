@@ -16,7 +16,10 @@ export function buildAutomationExecutionKey(shop, orderGid, ruleId) {
 
 export function classifyAutomationExecution({ conditionEvaluation, calculation }) {
   if (!conditionEvaluation || conditionEvaluation.matches !== true) {
-    return { status: "CONDITION_MISMATCH", reason: "CONDITIONS_NOT_MET" };
+    return {
+      status: "CONDITION_MISMATCH",
+      reason: conditionEvaluation?.reason || "CONDITIONS_NOT_MET",
+    };
   }
   if (!calculation || calculation.eligible !== true) {
     return {

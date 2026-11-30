@@ -10,7 +10,7 @@ function nullableText(value) {
  */
 export function createAutomationRuleSnapshot(rule) {
   return {
-    version: 1,
+    version: 2,
     name: String(rule.name),
     description: rule.description ?? null,
     trigger: String(rule.trigger),
@@ -23,6 +23,11 @@ export function createAutomationRuleSnapshot(rule) {
     maximumReward: nullableText(rule.maximumReward),
     productMode: String(rule.productMode),
     productIds: String(rule.productIds ?? "[]"),
+    collectionMode: String(rule.collectionMode ?? "ALL"),
+    collectionIds: String(rule.collectionIds ?? "[]"),
+    startsOn: rule.startsOn ?? null,
+    endsOn: rule.endsOn ?? null,
+    scheduleTimeZone: rule.scheduleTimeZone ?? "UTC",
     conditions: rule.conditions ?? null,
     requirePrepaid: Boolean(rule.requirePrepaid),
     expiryDays: rule.expiryDays ?? null,

@@ -15,6 +15,10 @@ const shared = {
   maximumReward: "",
   productMode: "ALL",
   productIds: [],
+  collectionMode: "ALL",
+  collectionIds: [],
+  startsOn: "",
+  endsOn: "",
   requirePrepaid: false,
   expiryDays: "90",
   notifyCustomer: true,
@@ -25,7 +29,7 @@ const templates = [
   {
     id: "welcome",
     name: "Welcome cashback",
-    description: "Give store credit on a customer’s first Shopify order, after it is fulfilled.",
+    description: "Give store credit on the first order, after it is fulfilled.",
     form: {
       ...shared,
       name: "Welcome cashback",
@@ -36,14 +40,14 @@ const templates = [
       conditions: {
         version: 2,
         logic: "AND",
-        groups: [group("AND", [condition("CUSTOMER_ORDER_COUNT", "EQUALS", "1")])],
+        groups: [group("AND", [condition("CUSTOMER_PREVIOUS_ORDER_COUNT", "EQUALS", "0")])],
       },
     },
   },
   {
     id: "returning-customer",
     name: "Returning customer",
-    description: "Reward orders where Shopify reports at least two lifetime orders, including the order being evaluated.",
+    description: "Reward orders from customers who have purchased before.",
     form: {
       ...shared,
       name: "Returning customer reward",
@@ -52,14 +56,14 @@ const templates = [
       conditions: {
         version: 2,
         logic: "AND",
-        groups: [group("AND", [condition("CUSTOMER_ORDER_COUNT", "GREATER_THAN_OR_EQUAL", "2")])],
+        groups: [group("AND", [condition("CUSTOMER_PREVIOUS_ORDER_COUNT", "GREATER_THAN_OR_EQUAL", "1")])],
       },
     },
   },
   {
     id: "vip-customer",
     name: "VIP customer cashback",
-    description: "Reward customers with at least four lifetime orders, including this order.",
+    description: "Reward customers with at least three previous orders.",
     form: {
       ...shared,
       name: "VIP customer cashback",
@@ -70,7 +74,25 @@ const templates = [
       conditions: {
         version: 2,
         logic: "AND",
-        groups: [group("AND", [condition("CUSTOMER_ORDER_COUNT", "GREATER_THAN_OR_EQUAL", "4")])],
+        groups: [group("AND", [condition("CUSTOMER_PREVIOUS_ORDER_COUNT", "GREATER_THAN_OR_EQUAL", "3")])],
+      },
+    },
+  },
+  {
+    id: "win-back",
+    name: "Win-back reward",
+    description: "Reward a customer returning after at least 60 days away.",
+    form: {
+      ...shared,
+      name: "Welcome back reward",
+      description: "Reward customers who return after a 60-day gap between orders.",
+      percentage: "5",
+      maximumReward: "1000",
+      priority: "20",
+      conditions: {
+        version: 2,
+        logic: "AND",
+        groups: [group("AND", [condition("DAYS_SINCE_PREVIOUS_ORDER", "GREATER_THAN_OR_EQUAL", "60")])],
       },
     },
   },

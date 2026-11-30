@@ -9,6 +9,7 @@ import {
   evaluateRuleConditions,
 } from "../domain/reward-engine.mjs";
 import { createAutomationRuleSnapshot } from "../domain/automation-rule-snapshot.mjs";
+import { evaluateRuleSchedule } from "../domain/shop-time.mjs";
 import {
   buildAutomationExecutionKey,
   classifyAutomationExecution,
@@ -30,6 +31,7 @@ export type ShopifyFulfilledOrder = {
   name?: string | null;
   admin_graphql_api_id?: string | null;
   fulfillment_status?: string | null;
+  created_at?: string | null;
   customer?: {
     admin_graphql_api_id?: string | null;
   } | null;
@@ -50,7 +52,9 @@ export type ShopifyFulfilledOrder = {
 type CustomerConditionData = {
   id: string;
   tags: string[];
-  numberOfOrders: number | string;
+  numberOfOrders?: number | null;
+  previousOrderCount?: number | null;
+  daysSincePreviousOrder?: number | null;
 };
 
 type GraphqlError = {
@@ -60,6 +64,24 @@ type GraphqlError = {
 type CustomerQueryResponse = {
   data?: {
     customer?: CustomerConditionData | null;
+    ordersCount?: { count?: number; precision?: string } | null;
+    orders?: { nodes?: Array<{ createdAt?: string | null }> } | null;
+  };
+  errors?: GraphqlError[];
+};
+
+type CollectionPage = {
+  nodes?: Array<{ id: string }>;
+  pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+};
+
+type CollectionMembershipResponse = {
+  data?: {
+    nodes?: Array<{
+      id: string;
+      collections?: CollectionPage;
+    } | null>;
+    product?: { id: string; collections?: CollectionPage } | null;
   };
   errors?: GraphqlError[];
 };
@@ -204,59 +226,177 @@ function hasCustomerConditions(conditions: unknown): boolean {
     (condition: unknown) =>
       isRecord(condition) &&
       typeof condition.field === "string" &&
-      condition.field.startsWith("CUSTOMER_"),
+      (condition.field.startsWith("CUSTOMER_") || condition.field === "DAYS_SINCE_PREVIOUS_ORDER"),
   ) || groups.some((group: unknown) => hasCustomerConditions(group));
 }
 
 async function loadCustomerConditionData(
   admin: ShopifyAdmin,
   customerGid: string,
+  orderCreatedAt: string | null,
+  includeOrderHistory: boolean,
 ): Promise<CustomerConditionData | null> {
   try {
+    const customerNumericId = customerGid.match(/^gid:\/\/shopify\/Customer\/(\d+)$/)?.[1];
+    if (!customerNumericId) return null;
+    const orderDate = orderCreatedAt ? new Date(orderCreatedAt) : null;
+    const canQueryOrderHistory = Boolean(orderDate && Number.isFinite(orderDate.getTime()));
+    const orderSearch = includeOrderHistory && canQueryOrderHistory
+      ? `customer_id:${customerNumericId} created_at:<'${orderDate!.toISOString()}'`
+      : null;
     const response = await admin.graphql(
-      `#graphql
-        query CreditFlowCustomerConditions($id: ID!) {
-          customer(id: $id) {
-            id
-            tags
-            numberOfOrders
+      orderSearch
+        ? `#graphql
+          query PikmoraPreviousCustomerOrderData($id: ID!, $orderSearch: String!) {
+            customer(id: $id) { id tags numberOfOrders }
+            ordersCount(query: $orderSearch, limit: null) { count precision }
+            orders(first: 1, query: $orderSearch, sortKey: CREATED_AT, reverse: true) {
+              nodes { createdAt }
+            }
           }
-        }
-      `,
-      { variables: { id: customerGid } },
+        `
+        : `#graphql
+          query PikmoraCustomerConditionData($id: ID!) { customer(id: $id) { id tags numberOfOrders } }
+        `,
+      { variables: { id: customerGid, ...(orderSearch ? { orderSearch } : {}) } },
     );
 
     const body = (await response.json()) as CustomerQueryResponse;
-
-    if (body.errors?.length) {
-      console.error(
-        "[CreditFlow] Customer condition query returned GraphQL errors:",
-        body.errors,
-      );
-      return null;
-    }
 
     const customer = body.data?.customer;
 
     if (
       !customer ||
-      !Array.isArray(customer.tags) ||
-      (typeof customer.numberOfOrders !== "number" &&
-        typeof customer.numberOfOrders !== "string")
+      !Array.isArray(customer.tags)
     ) {
       return null;
     }
 
-    return customer;
-  } catch (error) {
-    console.error(
-      "[CreditFlow] Unable to load customer condition data:",
-      error,
-    );
+    if (body.errors?.length) {
+      console.warn("[CreditFlow] Prior-order data unavailable; history conditions will fail closed", {
+        shopifyErrorCount: body.errors.length,
+      });
+      return { ...customer, tags: customer.tags, previousOrderCount: null, daysSincePreviousOrder: null };
+    }
 
-    // Fail closed for customer conditions.
+    if (!includeOrderHistory || !orderSearch || !orderDate) {
+      return { ...customer, tags: customer.tags, previousOrderCount: null, daysSincePreviousOrder: null };
+    }
+
+    const count = body.data?.ordersCount;
+    const previousOrderCount = count?.precision === "EXACT" && Number.isInteger(count.count)
+      ? count.count
+      : null;
+    const previousOrderAt = body.data?.orders?.nodes?.[0]?.createdAt;
+    const previousOrderDate = previousOrderAt ? new Date(previousOrderAt) : null;
+    const daysSincePreviousOrder = previousOrderDate && orderDate &&
+      Number.isFinite(previousOrderDate.getTime()) && previousOrderDate < orderDate
+      ? Math.floor((orderDate.getTime() - previousOrderDate.getTime()) / 86400000)
+      : null;
+
+    return { ...customer, tags: customer.tags, previousOrderCount, daysSincePreviousOrder };
+  } catch (error) {
+    console.error("[CreditFlow] Unable to load customer condition data:", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      historyRequested: includeOrderHistory,
+    });
     return null;
   }
+}
+
+function hasPreviousOrderConditions(conditions: unknown): boolean {
+  if (!isRecord(conditions)) return false;
+  const rules = Array.isArray(conditions.rules) ? conditions.rules : [];
+  const groups = Array.isArray(conditions.groups) ? conditions.groups : [];
+  const matches = (condition: unknown) => isRecord(condition) &&
+    ["CUSTOMER_PREVIOUS_ORDER_COUNT", "DAYS_SINCE_PREVIOUS_ORDER"].includes(String(condition.field));
+  return rules.some(matches) || groups.some((group) => hasPreviousOrderConditions(group));
+}
+
+function numericIdFromGid(value: string, resource: "Product" | "Collection") {
+  return value.match(new RegExp(`^gid:\\/\\/shopify\\/${resource}\\/(\\d+)$`))?.[1] ?? null;
+}
+
+function pageCollectionIds(page: CollectionPage | undefined) {
+  return (page?.nodes ?? []).map((item) => numericIdFromGid(item.id, "Collection")).filter((id): id is string => Boolean(id));
+}
+
+async function loadProductCollectionMembership(
+  admin: ShopifyAdmin,
+  productIds: string[],
+  targetCollectionIds: string[],
+): Promise<Record<string, string[] | null>> {
+  const productGids = [...new Set(productIds.map((id) => id.trim()).filter((id) => /^\d+$/.test(id)))];
+  const targets = new Set(targetCollectionIds);
+  const membership: Record<string, string[] | null> = {};
+  const first = 50;
+
+  const fetchNextPage = async (productGid: string, after: string): Promise<CollectionPage> => {
+    const response = await admin.graphql(`#graphql
+      query PikmoraProductCollectionsAfter($id: ID!, $after: String!, $first: Int!) {
+        product(id: $id) {
+          id
+          collections(first: $first, after: $after) {
+            nodes { id }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
+    `, { variables: { id: productGid, after, first } });
+    const body = await response.json() as CollectionMembershipResponse;
+    if (!response.ok || body.errors?.length || !body.data?.product) {
+      throw new Error(`Shopify could not confirm collection membership for a product. ${body.errors?.map((item) => item.message).filter(Boolean).join("; ") ?? ""}`);
+    }
+    return body.data.product.collections ?? {};
+  };
+
+  for (let index = 0; index < productGids.length; index += 10) {
+    const batch = productGids.slice(index, index + 10);
+    const response = await admin.graphql(`#graphql
+      query PikmoraProductCollections($ids: [ID!]!, $first: Int!) {
+        nodes(ids: $ids) {
+          ... on Product {
+            id
+            collections(first: $first) {
+              nodes { id }
+              pageInfo { hasNextPage endCursor }
+            }
+          }
+        }
+      }
+    `, { variables: { ids: batch.map((id) => `gid://shopify/Product/${id}`), first } });
+    const body = await response.json() as CollectionMembershipResponse;
+    if (!response.ok || body.errors?.length || !body.data?.nodes) {
+      throw new Error(`Shopify could not load product collection membership. ${body.errors?.map((item) => item.message).filter(Boolean).join("; ") ?? ""}`);
+    }
+
+    for (let batchIndex = 0; batchIndex < batch.length; batchIndex += 1) {
+      const numericProductId = batch[batchIndex];
+      const product = body.data.nodes[batchIndex];
+      if (!product?.collections) {
+        membership[numericProductId] = null;
+        continue;
+      }
+      const productGid = `gid://shopify/Product/${numericProductId}`;
+      const collected = new Set(pageCollectionIds(product.collections));
+      let page = product.collections;
+      let pageCount = 1;
+      while (
+        page.pageInfo?.hasNextPage &&
+        ![...targets].some((target) => collected.has(target))
+      ) {
+        if (pageCount >= 20 || !page.pageInfo.endCursor) {
+          throw new Error("Shopify collection membership exceeded the safe pagination limit; the reward was not issued.");
+        }
+        page = await fetchNextPage(productGid, page.pageInfo.endCursor);
+        pageCollectionIds(page).forEach((id) => collected.add(id));
+        pageCount += 1;
+      }
+      membership[numericProductId] = [...collected];
+    }
+  }
+
+  return membership;
 }
 
 /**
@@ -271,11 +411,13 @@ export async function processFulfilledOrder({
   admin,
   shop,
   order,
+  evaluatedAt = new Date(),
 }: {
   db: PrismaClient;
   admin: ShopifyAdmin;
   shop: string;
   order: ShopifyFulfilledOrder;
+  evaluatedAt?: Date;
 }) {
   if (order.fulfillment_status !== "fulfilled") {
     return {
@@ -366,10 +508,43 @@ export async function processFulfilledOrder({
   const needsCustomerData = rules.some((rule) =>
     hasCustomerConditions(rule.conditions),
   );
+  const needsPreviousOrderData = rules.some((rule) => hasPreviousOrderConditions(rule.conditions));
 
   const customer = needsCustomerData
-    ? await loadCustomerConditionData(admin, customerGid)
+    ? await loadCustomerConditionData(
+        admin,
+        customerGid,
+        order.created_at ?? null,
+        needsPreviousOrderData,
+      )
     : null;
+
+  const selectedCollectionIds = [...new Set(rules.flatMap((rule) => {
+    if (rule.collectionMode === "ALL") return [];
+    try {
+      const parsed = JSON.parse(rule.collectionIds || "[]");
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      throw new Error(`Automation rule ${rule.id} has invalid collectionIds JSON.`);
+    }
+  }))];
+  let collectionIdsByProduct: Record<string, string[] | null> = {};
+  let collectionMembershipError: string | null = null;
+  if (selectedCollectionIds.length > 0) {
+    try {
+      collectionIdsByProduct = await loadProductCollectionMembership(
+        admin,
+        (order.line_items ?? []).map((line) => String(line.product_id ?? "")),
+        selectedCollectionIds,
+      );
+    } catch (error) {
+      collectionMembershipError = errorMessage(error).slice(0, 1000);
+      console.warn("[CreditFlow] Collection membership unavailable; collection-targeted rules require review", {
+        shop,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }
 
   const lineItems = (order.line_items ?? []).map((line) => ({
     product_id: line.product_id ?? undefined,
@@ -401,7 +576,16 @@ export async function processFulfilledOrder({
       throw new Error(`Automation rule ${rule.id} has an invalid product mode.`);
     }
 
+    if (
+      rule.collectionMode !== "ALL" &&
+      rule.collectionMode !== "INCLUDE" &&
+      rule.collectionMode !== "EXCLUDE"
+    ) {
+      throw new Error(`Automation rule ${rule.id} has an invalid collection mode.`);
+    }
+
     let productIds: string[];
+    let collectionIds: string[];
 
     try {
       const parsed: unknown = JSON.parse(rule.productIds || "[]");
@@ -409,9 +593,15 @@ export async function processFulfilledOrder({
     } catch {
       throw new Error(`Automation rule ${rule.id} has invalid productIds JSON.`);
     }
+    try {
+      const parsed: unknown = JSON.parse(rule.collectionIds || "[]");
+      collectionIds = Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      throw new Error(`Automation rule ${rule.id} has invalid collectionIds JSON.`);
+    }
 
     const executionKey = buildAutomationExecutionKey(shop, orderGid, rule.id);
-    const evaluatedAt = new Date();
+    const ruleEvaluatedAt = evaluatedAt;
 
     await db.automationExecution.upsert({
       where: { executionKey },
@@ -428,7 +618,7 @@ export async function processFulfilledOrder({
         reason: "EVALUATING",
         orderSubtotal,
         currencyCode,
-        evaluatedAt,
+        evaluatedAt: ruleEvaluatedAt,
       },
       update: {
         orderName: order.name ?? null,
@@ -447,13 +637,13 @@ export async function processFulfilledOrder({
         creditGrantId: null,
         grantAmount: null,
         errorMessage: null,
-        evaluatedAt,
+        evaluatedAt: ruleEvaluatedAt,
         completedAt: null,
         attemptCount: { increment: 1 },
       },
     });
 
-    const conditionEvaluation = evaluateRuleConditions({
+    const baseConditionEvaluation = evaluateRuleConditions({
       order,
       conditions: rule.conditions,
       orderSubtotal,
@@ -461,13 +651,60 @@ export async function processFulfilledOrder({
       paymentStatus,
       customer,
     });
+    const scheduleEvaluation = evaluateRuleSchedule({
+      startsOn: rule.startsOn,
+      endsOn: rule.endsOn,
+      timeZone: rule.scheduleTimeZone || "UTC",
+      evaluatedAt: ruleEvaluatedAt,
+    });
+    const conditionEvaluation = {
+      ...baseConditionEvaluation,
+      matches: baseConditionEvaluation.matches && scheduleEvaluation.active,
+      reason: scheduleEvaluation.active ? undefined : scheduleEvaluation.reason,
+      schedule: scheduleEvaluation,
+      results: [
+        ...baseConditionEvaluation.results,
+        {
+          index: baseConditionEvaluation.results.length,
+          groupIndex: -1,
+          field: "RULE_SCHEDULE",
+          operator: "ACTIVE_ON",
+          value: `${rule.startsOn || "any date"} through ${rule.endsOn || "any date"} (${rule.scheduleTimeZone || "UTC"})`,
+          passed: scheduleEvaluation.active,
+        },
+      ],
+    };
     const conditionSnapshot = conditionEvaluation as unknown as Prisma.InputJsonValue;
+
+    if (rule.collectionMode !== "ALL" && collectionMembershipError) {
+      await db.automationExecution.update({
+        where: { executionKey },
+        data: {
+          status: "REVIEW_REQUIRED",
+          reason: "COLLECTION_MEMBERSHIP_UNAVAILABLE",
+          conditions: conditionSnapshot,
+          errorMessage: collectionMembershipError,
+          completedAt: new Date(),
+        },
+      });
+      return {
+        status: "REVIEW_REQUIRED",
+        reason: "COLLECTION_MEMBERSHIP_UNAVAILABLE",
+        ruleId: rule.id,
+      } as const;
+    }
 
     const eligibleSubtotal = conditionEvaluation.matches
       ? calculateEligibleLineSubtotal(
           lineItems,
-          { productMode: rule.productMode, productIds },
+          {
+            productMode: rule.productMode,
+            productIds,
+            collectionMode: rule.collectionMode,
+            collectionIds,
+          },
           currencyCode,
+          collectionIdsByProduct,
         )
       : null;
 
@@ -494,6 +731,8 @@ export async function processFulfilledOrder({
               rule.maximumReward == null ? null : String(rule.maximumReward),
             productMode: rule.productMode,
             productIds,
+            collectionMode: rule.collectionMode,
+            collectionIds,
           },
         })
       : null;

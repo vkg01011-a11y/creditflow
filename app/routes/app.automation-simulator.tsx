@@ -5,6 +5,7 @@ import { useFetcher, useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getShopMetadata } from "../services/merchant.server";
+import { dateOnlyInTimeZone } from "../domain/shop-time.mjs";
 
 type SimulationResponse = {
   error?: string;
@@ -44,6 +45,10 @@ type FormState = {
   includeCustomer: boolean;
   customerTags: string;
   customerOrderCount: string;
+  customerPreviousOrderCount: string;
+  daysSincePreviousOrder: string;
+  collectionIds: string;
+  evaluationDate: string;
 };
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -64,7 +69,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }),
     getShopMetadata(session.shop, () => admin.graphql(`#graphql
       query CreditFlowSimulatorShop {
-        shop { name currencyCode }
+        shop { name currencyCode ianaTimezone }
       }
     `)),
   ]);
@@ -79,10 +84,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         ? `${rule.percentage?.toString() ?? "0"}% cashback`
         : `${rule.fixedAmount?.toString() ?? "0"} fixed credit`,
     })),
+    timeZone: metadata.timezone,
+    evaluationDate: dateOnlyInTimeZone(new Date(), metadata.timezone),
   };
 };
 
-const initialForm = (ruleId: string): FormState => ({
+const initialForm = (ruleId: string, evaluationDate: string): FormState => ({
   ruleId,
   orderSubtotal: "10000",
   paymentStatus: "PREPAID",
@@ -96,6 +103,10 @@ const initialForm = (ruleId: string): FormState => ({
   includeCustomer: true,
   customerTags: "",
   customerOrderCount: "1",
+  customerPreviousOrderCount: "0",
+  daysSincePreviousOrder: "0",
+  collectionIds: "",
+  evaluationDate,
 });
 
 function money(value: string, currencyCode: string) {
@@ -120,7 +131,7 @@ export default function AutomationSimulatorPage() {
   const data = useLoaderData<typeof loader>();
   const fetcher = useFetcher<SimulationResponse>();
   const [form, setForm] = useState<FormState>(() =>
-    initialForm(data.rules[0]?.id ?? ""),
+    initialForm(data.rules[0]?.id ?? "", data.evaluationDate),
   );
   const result = fetcher.data?.simulation;
   const busy = fetcher.state !== "idle";
@@ -144,6 +155,7 @@ export default function AutomationSimulatorPage() {
           price: form.itemPrice,
           quantity: form.quantity,
           totalDiscount: form.totalDiscount,
+          collectionIds: form.collectionIds,
         }],
         orderTags: form.orderTags,
         discountCodes: form.discountCodes,
@@ -151,6 +163,9 @@ export default function AutomationSimulatorPage() {
         includeCustomer: form.includeCustomer,
         customerTags: form.customerTags,
         customerOrderCount: form.customerOrderCount,
+        customerPreviousOrderCount: form.customerPreviousOrderCount,
+        daysSincePreviousOrder: form.daysSincePreviousOrder,
+        evaluationDate: form.evaluationDate,
       },
     }, {
       method: "POST",
@@ -247,6 +262,10 @@ export default function AutomationSimulatorPage() {
                       <option value="UNKNOWN">Unknown</option>
                     </select>
                   </div>
+                  <div className="cfsim-field">
+                    <label htmlFor="cfsim-evaluation-date">Evaluate schedule on ({data.timeZone})</label>
+                    <input id="cfsim-evaluation-date" type="date" value={form.evaluationDate} onChange={(event) => update("evaluationDate", event.target.value)} />
+                  </div>
 
                   <div className="cfsim-field">
                     <label htmlFor="cfsim-product">Shopify product ID (optional)</label>
@@ -263,6 +282,10 @@ export default function AutomationSimulatorPage() {
                   <div className="cfsim-field">
                     <label htmlFor="cfsim-discount">Line discount ({data.currencyCode})</label>
                     <input id="cfsim-discount" type="number" min="0" step="0.01" value={form.totalDiscount} onChange={(event) => update("totalDiscount", event.target.value)} />
+                  </div>
+                  <div className="cfsim-field cfsim-field--wide">
+                    <label htmlFor="cfsim-collections">Sample product collection IDs</label>
+                    <input id="cfsim-collections" inputMode="numeric" placeholder="e.g. 123, 456" value={form.collectionIds} onChange={(event) => update("collectionIds", event.target.value)} />
                   </div>
                   <div className="cfsim-field">
                     <label htmlFor="cfsim-country">Shipping country code</label>
@@ -289,8 +312,16 @@ export default function AutomationSimulatorPage() {
                         <input id="cfsim-customer-tags" value={form.customerTags} onChange={(event) => update("customerTags", event.target.value)} placeholder="vip, loyal" />
                       </div>
                       <div className="cfsim-field">
-                        <label htmlFor="cfsim-order-count">Customer order count</label>
+                        <label htmlFor="cfsim-order-count">Total orders (includes this order)</label>
                         <input id="cfsim-order-count" type="number" min="0" step="1" value={form.customerOrderCount} onChange={(event) => update("customerOrderCount", event.target.value)} />
+                      </div>
+                      <div className="cfsim-field">
+                        <label htmlFor="cfsim-previous-order-count">Previous orders before this order</label>
+                        <input id="cfsim-previous-order-count" type="number" min="0" step="1" value={form.customerPreviousOrderCount} onChange={(event) => update("customerPreviousOrderCount", event.target.value)} />
+                      </div>
+                      <div className="cfsim-field">
+                        <label htmlFor="cfsim-days-since-previous">Days since previous order</label>
+                        <input id="cfsim-days-since-previous" type="number" min="0" step="1" value={form.daysSincePreviousOrder} onChange={(event) => update("daysSincePreviousOrder", event.target.value)} />
                       </div>
                     </>
                   ) : null}

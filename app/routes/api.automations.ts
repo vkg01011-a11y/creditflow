@@ -10,6 +10,7 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { decimalPattern } from "../domain/decimal-validation.mjs";
 import { createAutomationRuleSnapshot } from "../domain/automation-rule-snapshot.mjs";
+import { isValidTimeZone, normalizeDateOnly } from "../domain/shop-time.mjs";
 
 type JsonObject = Record<string, unknown>;
 
@@ -21,7 +22,9 @@ type ConditionField =
   | "DISCOUNT_CODE"
   | "SHIPPING_COUNTRY"
   | "CUSTOMER_TAG"
-  | "CUSTOMER_ORDER_COUNT";
+  | "CUSTOMER_ORDER_COUNT"
+  | "CUSTOMER_PREVIOUS_ORDER_COUNT"
+  | "DAYS_SINCE_PREVIOUS_ORDER";
 
 type ConditionOperator =
   | "EQUALS"
@@ -177,15 +180,31 @@ function normalizeProductIds(value: unknown): string[] {
   ];
 }
 
+function normalizeCollectionIds(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error("collectionIds must be an array.");
+  if (value.length > 50) throw new Error("A maximum of 50 collections can be selected.");
+  return [...new Set(value.map((item) => {
+    const text = String(item).trim();
+    const match = text.match(/^(?:gid:\/\/shopify\/Collection\/)?(\d+)$/);
+    if (!match) throw new Error(`Invalid Shopify collection ID: ${text}`);
+    return match[1];
+  }))];
+}
+
 const NUMERIC_FIELDS = new Set<ConditionField>([
   "ORDER_SUBTOTAL",
   "ITEM_QUANTITY",
   "CUSTOMER_ORDER_COUNT",
+  "CUSTOMER_PREVIOUS_ORDER_COUNT",
+  "DAYS_SINCE_PREVIOUS_ORDER",
 ]);
 
 const INTEGER_FIELDS = new Set<ConditionField>([
   "ITEM_QUANTITY",
   "CUSTOMER_ORDER_COUNT",
+  "CUSTOMER_PREVIOUS_ORDER_COUNT",
+  "DAYS_SINCE_PREVIOUS_ORDER",
 ]);
 
 const TEXT_FIELDS = new Set<ConditionField>([
@@ -224,6 +243,8 @@ const CONDITION_FIELDS = new Set<ConditionField>([
   "SHIPPING_COUNTRY",
   "CUSTOMER_TAG",
   "CUSTOMER_ORDER_COUNT",
+  "CUSTOMER_PREVIOUS_ORDER_COUNT",
+  "DAYS_SINCE_PREVIOUS_ORDER",
 ]);
 
 const CONDITION_OPERATORS = new Set<ConditionOperator>([
@@ -431,7 +452,7 @@ function parseConditionGroup(value: unknown): CleanConditionGroup {
   };
 }
 
-function buildRuleData(body: JsonObject) {
+function buildRuleData(body: JsonObject, scheduleTimeZone: string) {
   const name = requiredText(body.name, "name", 100);
 
   const description = optionalText(
@@ -485,6 +506,27 @@ function buildRuleData(body: JsonObject) {
     throw new Error(
       "Select at least one product for INCLUDE mode.",
     );
+  }
+
+  const collectionMode = body.collectionMode ?? "ALL";
+  if (!["ALL", "INCLUDE", "EXCLUDE"].includes(String(collectionMode))) {
+    throw new Error("Invalid collectionMode.");
+  }
+  const collectionIds = normalizeCollectionIds(body.collectionIds);
+  if (collectionMode === "INCLUDE" && collectionIds.length === 0) {
+    throw new Error("Select at least one collection for INCLUDE mode.");
+  }
+  if (collectionMode !== "ALL" && rewardBase !== "ELIGIBLE_ITEMS") {
+    throw new Error("Collection targeting requires the eligible item reward base.");
+  }
+  if (!isValidTimeZone(scheduleTimeZone)) {
+    throw new Error("The shop's IANA timezone is unavailable. Refresh shop settings and try again.");
+  }
+
+  const startsOn = normalizeDateOnly(body.startsOn, "Start date");
+  const endsOn = normalizeDateOnly(body.endsOn, "End date");
+  if (startsOn && endsOn && startsOn > endsOn) {
+    throw new Error("The end date must be on or after the start date.");
   }
 
   const percentage =
@@ -571,6 +613,11 @@ function buildRuleData(body: JsonObject) {
     maximumReward,
     productMode,
     productIds: JSON.stringify(productIds),
+    collectionMode: String(collectionMode),
+    collectionIds: JSON.stringify(collectionIds),
+    startsOn,
+    endsOn,
+    scheduleTimeZone,
     conditions: parseConditionGroup(body.conditions),
     requirePrepaid: body.requirePrepaid ?? false,
     expiryDays,
@@ -580,6 +627,7 @@ function buildRuleData(body: JsonObject) {
 
 function serializeRule(rule: AutomationRule) {
   let productIds: string[] = [];
+  let collectionIds: string[] = [];
 
   try {
     const parsed = JSON.parse(rule.productIds || "[]");
@@ -590,6 +638,12 @@ function serializeRule(rule: AutomationRule) {
   } catch {
     productIds = [];
   }
+  try {
+    const parsed = JSON.parse(rule.collectionIds || "[]");
+    collectionIds = Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    collectionIds = [];
+  }
 
   return {
     ...rule,
@@ -599,6 +653,7 @@ function serializeRule(rule: AutomationRule) {
       rule.minimumOrderValue?.toString() ?? null,
     maximumReward: rule.maximumReward?.toString() ?? null,
     productIds,
+    collectionIds,
     conditions: rule.conditions ?? {
       version: 1,
       logic: "AND",
@@ -612,15 +667,32 @@ function serializeRule(rule: AutomationRule) {
 }
 
 async function getAuthenticatedShop(request: Request) {
-  const { session } = await authenticate.admin(request);
-  return session.shop;
+  const { session, admin } = await authenticate.admin(request);
+  return { shop: session.shop, admin };
+}
+
+async function validateSelectedCollections(admin: Awaited<ReturnType<typeof authenticate.admin>>["admin"], collectionIdsJson: string) {
+  const collectionIds = JSON.parse(collectionIdsJson) as string[];
+  if (collectionIds.length === 0) return;
+  const response = await admin.graphql(`#graphql
+    query PikmoraValidateSelectedCollections($ids: [ID!]!) {
+      nodes(ids: $ids) {
+        ... on Collection { id }
+      }
+    }
+  `, { variables: { ids: collectionIds.map((id) => `gid://shopify/Collection/${id}`) } });
+  const body = await response.json() as { data?: { nodes?: Array<{ id: string } | null> }; errors?: Array<{ message?: string }> };
+  const nodes = body.data?.nodes ?? [];
+  if (!response.ok || body.errors?.length || nodes.length !== collectionIds.length || nodes.some((node) => !node)) {
+    throw new Error("One or more selected collections are unavailable in this Shopify store. Reload the collection list and select them again.");
+  }
 }
 
 // GET /api/automations
 export const loader = async ({
   request,
 }: LoaderFunctionArgs) => {
-  const shop = await getAuthenticatedShop(request);
+  const { shop } = await getAuthenticatedShop(request);
 
   const rules = await db.automationRule.findMany({
     where: { shop },
@@ -647,7 +719,7 @@ export const action = async ({
     );
   }
 
-  const shop = await getAuthenticatedShop(request);
+  const { shop, admin } = await getAuthenticatedShop(request);
 
   let body: unknown;
 
@@ -896,6 +968,11 @@ export const action = async ({
             source.maximumReward?.toString() ?? null,
           productMode: source.productMode,
           productIds: source.productIds,
+          collectionMode: source.collectionMode,
+          collectionIds: source.collectionIds,
+          startsOn: source.startsOn,
+          endsOn: source.endsOn,
+          scheduleTimeZone: source.scheduleTimeZone,
           conditions: clonedConditions,
           requirePrepaid: source.requirePrepaid,
           expiryDays: source.expiryDays,
@@ -912,7 +989,17 @@ export const action = async ({
 
     // Create or update
     if (operation === "create" || operation === "update") {
-      const data = buildRuleData(body);
+      const merchant = await db.merchant.findUnique({ where: { shop }, select: { timezone: true } });
+      let scheduleTimeZone = merchant?.timezone || "UTC";
+      if (operation === "update") {
+        const existing = await db.automationRule.findFirst({ where: { id: ruleId(), shop } });
+        if (!existing) {
+          return Response.json({ error: "Automation rule not found." }, { status: 404 });
+        }
+        scheduleTimeZone = existing.scheduleTimeZone || scheduleTimeZone;
+      }
+      const data = buildRuleData(body, scheduleTimeZone);
+      await validateSelectedCollections(admin, data.collectionIds);
 
       if (operation === "create") {
         const rule = await db.automationRule.create({

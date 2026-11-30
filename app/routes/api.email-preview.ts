@@ -51,6 +51,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         shop {
           name
           currencyCode
+          ianaTimezone
         }
       }
     `));

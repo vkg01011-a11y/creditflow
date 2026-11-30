@@ -1,5 +1,5 @@
 export type AutomationRuleSnapshot = {
-  version: 1;
+  version: 2;
   name: string;
   description: string | null;
   trigger: string;
@@ -12,6 +12,11 @@ export type AutomationRuleSnapshot = {
   maximumReward: string | null;
   productMode: string;
   productIds: string;
+  collectionMode?: string;
+  collectionIds?: string;
+  startsOn?: string | null;
+  endsOn?: string | null;
+  scheduleTimeZone?: string | null;
   conditions: unknown;
   requirePrepaid: boolean;
   expiryDays: number | null;
@@ -31,6 +36,11 @@ export function createAutomationRuleSnapshot(rule: {
   maximumReward?: { toString(): string } | string | number | null;
   productMode: string;
   productIds?: string | null;
+  collectionMode?: string | null;
+  collectionIds?: string | null;
+  startsOn?: string | null;
+  endsOn?: string | null;
+  scheduleTimeZone?: string | null;
   conditions?: unknown;
   requirePrepaid: boolean;
   expiryDays?: number | null;

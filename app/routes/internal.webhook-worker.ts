@@ -613,6 +613,7 @@ async function processWebhookJob(
       admin,
       shop: job.shop,
       order,
+      evaluatedAt: job.triggeredAt ?? job.receivedAt,
     });
 
     if (

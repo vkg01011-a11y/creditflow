@@ -63,6 +63,7 @@ export function normalizeFulfillmentOrder(payload) {
     name: optionalText(payload.name),
     admin_graphql_api_id: orderGid,
     fulfillment_status: optionalText(payload.fulfillment_status),
+    created_at: optionalText(payload.created_at),
     customer: customerGid
       ? { admin_graphql_api_id: customerGid }
       : null,

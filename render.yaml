@@ -21,7 +21,7 @@ services:
       - key: SHOPIFY_APP_HANDLE
         value: creditflow-1
       - key: SCOPES
-        value: read_orders,read_customers,read_products,read_store_credit_accounts,read_store_credit_account_transactions,write_store_credit_account_transactions
+        value: read_orders,read_all_orders,read_customers,read_products,read_store_credit_accounts,read_store_credit_account_transactions,write_store_credit_account_transactions
       - key: DATABASE_URL
         fromDatabase:
           name: creditflow-staging-db

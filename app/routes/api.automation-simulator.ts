@@ -3,6 +3,7 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { decimalPattern } from "../domain/decimal-validation.mjs";
 import { simulateAutomationRule } from "../domain/automation-simulator.mjs";
+import { dateRangeUtcBounds, dateOnlyInTimeZone, normalizeDateOnly } from "../domain/shop-time.mjs";
 
 type JsonObject = Record<string, unknown>;
 
@@ -35,7 +36,15 @@ function normalizeProductId(value: unknown): string {
   return match[1];
 }
 
-function parseSample(value: unknown) {
+function normalizeCollectionIds(value: unknown): string[] {
+  return splitList(value, "Collection IDs", 50).map((item) => {
+    const match = item.match(/^(?:gid:\/\/shopify\/Collection\/)?(\d+)$/);
+    if (!match) throw new Error("Collection IDs must be numeric Shopify collection IDs.");
+    return match[1];
+  });
+}
+
+function parseSample(value: unknown, timeZone: string) {
   if (!isObject(value)) throw new Error("Sample order data is required.");
 
   const currencyCode = String(value.currencyCode ?? "").toUpperCase();
@@ -62,6 +71,7 @@ function parseSample(value: unknown) {
       quantity,
       price: decimal(raw.price, `Line item ${index + 1} price`),
       total_discount: decimal(raw.totalDiscount ?? "0", `Line item ${index + 1} discount`),
+      collection_ids: normalizeCollectionIds(raw.collectionIds),
     };
   });
 
@@ -70,17 +80,41 @@ function parseSample(value: unknown) {
     throw new Error("Shipping country must be a two-letter country code.");
   }
 
-  let customer: { tags: string[]; numberOfOrders: string } | null = null;
+  let customer: { tags: string[]; numberOfOrders: string; previousOrderCount: string; daysSincePreviousOrder: string } | null = null;
   if (value.includeCustomer === true) {
-    const orderCount = Number(value.customerOrderCount ?? 0);
-    if (!Number.isInteger(orderCount) || orderCount < 0 || orderCount > 1000000000) {
-      throw new Error("Customer order count must be a non-negative whole number.");
-    }
+    const numericStat = (field: string) => {
+      const parsed = Number(value[field] ?? 0);
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1000000000) {
+        throw new Error(`${field} must be a non-negative whole number.`);
+      }
+      return String(parsed);
+    };
+    const numberOfOrders = numericStat("customerOrderCount");
+    const previousOrderCount = numericStat("customerPreviousOrderCount");
+    const daysSincePreviousOrder = numericStat("daysSincePreviousOrder");
+    const evaluationDate = normalizeDateOnly(value.evaluationDate, "Evaluation date") ?? dateOnlyInTimeZone(new Date(), timeZone);
+    const evaluationBounds = dateRangeUtcBounds(evaluationDate, evaluationDate, timeZone);
     customer = {
       tags: splitList(value.customerTags, "Customer tags"),
-      numberOfOrders: String(orderCount),
+      numberOfOrders,
+      previousOrderCount,
+      daysSincePreviousOrder,
+    };
+    return {
+      currencyCode,
+      orderSubtotal: decimal(value.orderSubtotal, "Order subtotal"),
+      paymentStatus,
+      lineItems,
+      orderTags: splitList(value.orderTags, "Order tags"),
+      discountCodes: splitList(value.discountCodes, "Discount codes"),
+      shippingCountry,
+      customer,
+      evaluatedAt: evaluationBounds.start,
     };
   }
+
+  const evaluationDate = normalizeDateOnly(value.evaluationDate, "Evaluation date") ?? dateOnlyInTimeZone(new Date(), timeZone);
+  const evaluationBounds = dateRangeUtcBounds(evaluationDate, evaluationDate, timeZone);
 
   return {
     currencyCode,
@@ -91,6 +125,7 @@ function parseSample(value: unknown) {
     discountCodes: splitList(value.discountCodes, "Discount codes"),
     shippingCountry,
     customer,
+    evaluatedAt: evaluationBounds.start,
   };
 }
 
@@ -116,7 +151,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const ruleId = String(body.ruleId ?? "").trim();
     if (!ruleId || ruleId.length > 100) throw new Error("Select an automation to simulate.");
 
-    const sample = parseSample(body.sample);
     const rule = await db.automationRule.findFirst({
       where: { id: ruleId, shop: session.shop },
     });
@@ -134,6 +168,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         { status: 409, headers: { "Cache-Control": "private, no-store" } },
       );
     }
+
+    const sample = parseSample(body.sample, rule.scheduleTimeZone || "UTC");
 
     const simulation = simulateAutomationRule({ rule, sample });
 

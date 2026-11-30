@@ -8,7 +8,7 @@ import {
 
 test("templates use only supported paused-rule builder fields", () => {
   const templates = listRewardRuleTemplates();
-  assert.equal(templates.length, 5);
+  assert.equal(templates.length, 6);
 
   for (const template of templates) {
     const form = getRewardRuleTemplate(template.id);
@@ -29,6 +29,12 @@ test("product launch template requires a merchant product selection", () => {
 test("template results are isolated editable copies", () => {
   const first = getRewardRuleTemplate("welcome");
   first.conditions.groups[0].rules[0].value = "99";
-  assert.equal(getRewardRuleTemplate("welcome").conditions.groups[0].rules[0].value, "1");
+  assert.equal(getRewardRuleTemplate("welcome").conditions.groups[0].rules[0].value, "0");
   assert.equal(getRewardRuleTemplate("missing"), null);
+});
+
+test("win-back template uses days since the previous order", () => {
+  const template = getRewardRuleTemplate("win-back");
+  assert.equal(template.conditions.groups[0].rules[0].field, "DAYS_SINCE_PREVIOUS_ORDER");
+  assert.equal(template.conditions.groups[0].rules[0].value, "60");
 });

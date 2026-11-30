@@ -146,9 +146,37 @@ function evaluateCondition(condition, context) {
     if (!customer || !/^\d+$/.test(expected)) return false;
 
     try {
+      // Preserve the original condition's meaning for existing saved rules:
+      // Shopify's total order count includes the order being evaluated.
       const actual = BigInt(String(customer.numberOfOrders ?? ""));
       const target = BigInt(expected);
 
+      return compareBigInt(actual, target, operator);
+    } catch {
+      return false;
+    }
+  }
+
+  if (field === "CUSTOMER_PREVIOUS_ORDER_COUNT") {
+    if (!NUMERIC_OPERATORS.has(operator)) return false;
+    if (!customer || !/^\d+$/.test(expected)) return false;
+
+    try {
+      const actual = BigInt(String(customer.previousOrderCount ?? ""));
+      const target = BigInt(expected);
+      return compareBigInt(actual, target, operator);
+    } catch {
+      return false;
+    }
+  }
+
+  if (field === "DAYS_SINCE_PREVIOUS_ORDER") {
+    if (!NUMERIC_OPERATORS.has(operator)) return false;
+    if (!customer || !/^\d+$/.test(expected)) return false;
+
+    try {
+      const actual = BigInt(String(customer.daysSincePreviousOrder ?? ""));
+      const target = BigInt(expected);
       return compareBigInt(actual, target, operator);
     } catch {
       return false;
@@ -243,6 +271,8 @@ function compareTextList(values, expected, operator) {
  * SHIPPING_COUNTRY
  * CUSTOMER_TAG
  * CUSTOMER_ORDER_COUNT
+ * CUSTOMER_PREVIOUS_ORDER_COUNT
+ * DAYS_SINCE_PREVIOUS_ORDER
  *
  * An absent or empty condition group imposes no additional restriction.
  * Invalid or unavailable customer data fails closed for customer conditions.
@@ -436,11 +466,14 @@ export function calculateEligibleLineSubtotal(
   lineItems,
   rule,
   currencyCode,
+  collectionIdsByProduct = {},
 ) {
   const mode = rule.productMode || "ALL";
   const productIds = new Set(
     (rule.productIds || []).map(String),
   );
+  const collectionMode = rule.collectionMode || "ALL";
+  const collectionIds = new Set((rule.collectionIds || []).map(String));
 
   let total = 0n;
 
@@ -452,7 +485,16 @@ export function calculateEligibleLineSubtotal(
       (mode === "INCLUDE" && productIds.has(productId)) ||
       (mode === "EXCLUDE" && !productIds.has(productId));
 
-    if (!included) continue;
+    const rawProductCollections = collectionIdsByProduct[productId] ?? line.collection_ids;
+    const hasKnownCollections = Array.isArray(rawProductCollections);
+    const productCollections = new Set((rawProductCollections ?? []).map(String));
+    const collectionIncluded =
+      collectionMode === "ALL" ||
+      collectionIds.size === 0 ||
+      (hasKnownCollections && collectionMode === "INCLUDE" && [...collectionIds].some((id) => productCollections.has(id))) ||
+      (hasKnownCollections && collectionMode === "EXCLUDE" && ![...collectionIds].some((id) => productCollections.has(id)));
+
+    if (!included || !collectionIncluded) continue;
 
     const quantity = BigInt(line.quantity ?? 0);
 

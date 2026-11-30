@@ -7,11 +7,13 @@ const SHOP_METADATA_RETRY_DELAY_MS = 5 * 60 * 1000;
 type ShopMetadata = {
   storeName: string;
   currencyCode: string | null;
+  timezone: string;
 };
 
 type MerchantMetadataRecord = {
   shopName: string | null;
   primaryCurrencyCode: string | null;
+  timezone: string | null;
   shopMetadataSyncedAt: Date | null;
   shopMetadataRetryAfter: Date | null;
 };
@@ -22,6 +24,7 @@ type ShopMetadataPayload = {
     shop?: {
       name?: string | null;
       currencyCode?: string | null;
+      ianaTimezone?: string | null;
     } | null;
   } | null;
 };
@@ -70,6 +73,7 @@ export async function getShopMetadata(
   const select = {
     shopName: true,
     primaryCurrencyCode: true,
+    timezone: true,
     shopMetadataSyncedAt: true,
     shopMetadataRetryAfter: true,
   } as const;
@@ -87,6 +91,7 @@ export async function getShopMetadata(
     merchant = {
       shopName: created.shopName,
       primaryCurrencyCode: created.primaryCurrencyCode,
+      timezone: created.timezone,
       shopMetadataSyncedAt: created.shopMetadataSyncedAt,
       shopMetadataRetryAfter: created.shopMetadataRetryAfter,
     };
@@ -98,10 +103,11 @@ export async function getShopMetadata(
   const cacheIsFresh = syncedAt > 0 && now - syncedAt < SHOP_METADATA_TTL_MS;
   const retryIsBackedOff = retryAfter > now;
 
-  if (cacheIsFresh || retryIsBackedOff) {
+  if ((cacheIsFresh && merchant.timezone) || retryIsBackedOff) {
     return {
       storeName: merchant.shopName || shop,
       currencyCode: merchant.primaryCurrencyCode,
+      timezone: merchant.timezone || "UTC",
     };
   }
 
@@ -149,6 +155,7 @@ export async function getShopMetadata(
       return {
         storeName: latest.shopName || shop,
         currencyCode: latest.primaryCurrencyCode,
+        timezone: latest.timezone || "UTC",
       };
     }
 
@@ -156,6 +163,7 @@ export async function getShopMetadata(
       storeName: latest?.shopName || merchant.shopName || shop,
       currencyCode:
         latest?.primaryCurrencyCode ?? merchant.primaryCurrencyCode,
+      timezone: latest?.timezone ?? merchant.timezone ?? "UTC",
     };
   }
 
@@ -179,9 +187,16 @@ export async function getShopMetadata(
     const fetchedName = payload.data.shop.name?.trim() || null;
     const fetchedCurrency =
       payload.data.shop.currencyCode?.trim().toUpperCase() || null;
+    const fetchedTimeZone = payload.data.shop.ianaTimezone?.trim() || null;
 
-    if (!fetchedName || !fetchedCurrency) {
+    if (!fetchedName || !fetchedCurrency || !fetchedTimeZone) {
       throw new Error("Shopify returned incomplete shop metadata.");
+    }
+
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: fetchedTimeZone }).format(0);
+    } catch {
+      throw new Error("Shopify returned an invalid IANA timezone.");
     }
 
     if (!/^[A-Z]{3}$/.test(fetchedCurrency)) {
@@ -193,6 +208,7 @@ export async function getShopMetadata(
       data: {
         shopName: fetchedName,
         primaryCurrencyCode: fetchedCurrency,
+        timezone: fetchedTimeZone,
         shopMetadataSyncedAt: new Date(),
         shopMetadataRetryAfter: null,
       },
@@ -201,6 +217,7 @@ export async function getShopMetadata(
     return {
       storeName: fetchedName,
       currencyCode: fetchedCurrency,
+      timezone: fetchedTimeZone,
     };
   } catch (error) {
     console.warn(
@@ -229,6 +246,7 @@ export async function getShopMetadata(
     return {
       storeName: merchant.shopName || shop,
       currencyCode: merchant.primaryCurrencyCode,
+      timezone: merchant.timezone || "UTC",
     };
   }
 }

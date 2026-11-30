@@ -54,7 +54,8 @@ test("returns individual AND condition results when a condition fails", () => {
   });
   assert.equal(result.eligible, false);
   assert.equal(result.reason, "CONDITIONS_NOT_MET");
-  assert.deepEqual(result.conditions.results.map((item) => item.passed), [true, false]);
+  assert.deepEqual(result.conditions.results.map((item) => item.passed), [true, false, true]);
+  assert.equal(result.conditions.results.at(-1).field, "RULE_SCHEDULE");
   assert.equal(result.calculation.estimatedReward, "0");
 });
 
@@ -129,4 +130,51 @@ test("evaluates product exclusion targeting in preview", () => {
   });
   assert.equal(result.calculation.eligibleSubtotal, "5000.00");
   assert.equal(result.calculation.estimatedReward, "250.00");
+});
+
+test("previews collection targeting with sample product collection membership", () => {
+  const rule = {
+    ...baseRule,
+    rewardBase: "ELIGIBLE_ITEMS",
+    collectionMode: "INCLUDE",
+    collectionIds: '["7"]',
+    conditions: { version: 1, logic: "AND", rules: [] },
+  };
+  const result = simulateAutomationRule({
+    rule,
+    sample: {
+      ...baseSample,
+      lineItems: [
+        { product_id: "101", quantity: 1, price: "1000", total_discount: "0", collection_ids: ["7"] },
+        { product_id: "202", quantity: 1, price: "5000", total_discount: "0", collection_ids: [] },
+      ],
+    },
+  });
+  assert.equal(result.calculation.eligibleSubtotal, "1000.00");
+  assert.equal(result.calculation.estimatedReward, "50.00");
+});
+
+test("previews previous-order conditions and shop-timezone schedules", () => {
+  const rule = {
+    ...baseRule,
+    startsOn: "2026-11-30",
+    endsOn: "2026-11-30",
+    scheduleTimeZone: "Asia/Kolkata",
+    conditions: {
+      version: 2,
+      logic: "AND",
+      groups: [{ logic: "AND", rules: [{ field: "DAYS_SINCE_PREVIOUS_ORDER", operator: "GREATER_THAN_OR_EQUAL", value: "60" }] }],
+    },
+  };
+  const result = simulateAutomationRule({
+    rule,
+    sample: {
+      ...baseSample,
+      customer: { ...baseSample.customer, numberOfOrders: 4, previousOrderCount: 3, daysSincePreviousOrder: 60 },
+      evaluatedAt: new Date("2026-11-30T18:20:00Z"),
+    },
+  });
+  assert.equal(result.conditions.schedule.active, true);
+  assert.equal(result.conditions.results.at(-1).field, "RULE_SCHEDULE");
+  assert.equal(result.eligible, true);
 });

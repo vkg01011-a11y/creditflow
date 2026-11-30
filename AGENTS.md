@@ -29,8 +29,9 @@ The expected working branch for this task is `feature/reliability-webhook-queue`
 
 Important areas:
 
-- Rewards and order execution: `app/routes/app.automations.tsx`, `app/routes/api.automations.ts`, `app/services/fulfillment-reward.server.ts`, `app/domain/reward-engine.mjs`.
+- Rewards and order execution: `app/routes/app.automations.tsx`, `app/routes/api.automations.ts`, `app/routes/api.collections.ts`, `app/services/fulfillment-reward.server.ts`, `app/domain/reward-engine.mjs`, `app/domain/shop-time.mjs`.
 - Preview and history: `app/routes/app.automation-simulator.tsx`, `app/routes/api.automation-simulator.ts`, `app/domain/automation-simulator.mjs`, `app/routes/app.automation-history.tsx`.
+- Native Store Credit reporting: `app/routes/app.analytics.tsx`, `app/services/native-store-credit-analytics.server.ts`, `app/domain/store-credit-analytics.mjs`.
 - Shopify webhook intake: `app/routes/webhooks.*.tsx`, `app/domain/webhook-payload.mjs`, `app/domain/webhook-time.mjs`.
 - Queue worker and scheduler client: `app/routes/internal.webhook-worker.ts`, `scripts/worker-once.mjs`.
 - Refunds: `app/services/refund-reversal.server.ts`, `app/domain/refund-reversal.mjs`, `app/routes/app.reversals.tsx`.
@@ -43,7 +44,7 @@ Important areas:
 
 The fulfillment webhook route authenticates with Shopify, minimizes the payload, and inserts a unique `shop + webhookId` record before returning. It does not issue credit in the request handler. The worker loads the shop's offline Admin API context and calls Shopify's Store Credit GraphQL mutation. Shopify returns the Store Credit transaction and account IDs; Pikmora Perks saves those references with the grant and metadata ledger entry.
 
-Rules support fulfilled-order triggers, percentage or fixed rewards, order-subtotal or eligible-item bases, product include/exclude targeting, minimums, caps, expiry, prepaid requirements, and AND/OR conditions. Rules run by ascending priority and the first matching rule awards credit; rewards do not stack. Reward arithmetic uses integer currency minor units via `BigInt`, including zero- and three-decimal currencies.
+Rules support fulfilled-order triggers, percentage or fixed rewards, order-subtotal or eligible-item bases, product and collection include/exclude targeting, inclusive start/end dates in an IANA timezone, minimums, caps, expiry, prepaid requirements, and AND/OR conditions. Customer conditions include the legacy total order count (including the evaluated order), exact previous orders before the evaluated order, and days since the previous order. Rules run by ascending priority and the first matching rule awards credit; rewards do not stack. Reward arithmetic uses integer currency minor units via `BigInt`, including zero- and three-decimal currencies. Shopify collection membership is confirmed at fulfillment; if it cannot be confirmed, collection-targeted execution is sent to review rather than guessing.
 
 The `CreditGrant` unique event key, Shopify transaction references, and `CreditLedgerEntry` are audit metadata, not a local balance. Do not calculate a customer's spendable balance from these tables. Store Credit account credit/debit mutations operate on Shopify's native account; see the versioned [Store Credit credit](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/storeCreditAccountCredit) and [debit](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/storeCreditAccountDebit) references.
 
@@ -63,9 +64,17 @@ Shopify customer-data, customer-redaction, and shop-redaction webhooks are queue
 
 ## Rules and simulator
 
-`api.automations.ts` validates rule fields, condition groups, product IDs, and decimal values, and scopes every read/write by the authenticated shop. The Rewards UI omits an enabled flag on create, so normal UI-created rules start paused. The API currently accepts an explicit `enabled: true` on create; do not treat the paused default as a server-enforced safety boundary until that mismatch is addressed.
+`api.automations.ts` validates rule fields, condition groups, product and collection IDs, schedule dates, timezone, and decimal values, and scopes every read/write by the authenticated shop. Both the UI and API save newly created rules paused; activation requires an explicit follow-up action. Collection include/exclude filters are combined with product filters and force eligible-item reward calculation. Collection membership lookup failures are review-required so an unknown membership cannot award a wrong amount.
 
-The simulator is a read-only preview: it evaluates saved active or paused rules against validated sample data without writing to Shopify or PostgreSQL. Archived rules cannot be simulated. Activity records evaluation outcomes and the configuration/results used.
+The new `CUSTOMER_PREVIOUS_ORDER_COUNT` and `DAYS_SINCE_PREVIOUS_ORDER` conditions use Shopify order history strictly before the evaluated order. The app requests `read_all_orders` for accurate all-time history. Shopify approval and merchant reauthorization can be required; unavailable order history fails those conditions closed but does not block unrelated reward rules. Keep `CUSTOMER_ORDER_COUNT` semantics unchanged for existing saved rules.
+
+The simulator is a read-only preview: it evaluates saved active or paused rules against validated sample data, collections, and an evaluation date without writing to Shopify or PostgreSQL. Archived rules cannot be simulated. Activity records evaluation outcomes, schedule checks, and the configuration/results used.
+
+## Native Store Credit analytics
+
+`/app/analytics` reads balances and transaction history from Shopify Native Store Credit accounts linked to issued CreditFlow grants. It never computes balances from `CreditGrant` or `CreditLedgerEntry`. Transaction IDs are matched to local grant/reversal references only for classification. Shopify order-payment debits with an order-transaction origin count as checkout redemption; debit reversals, expiry, refund reversals, and unclassified debits remain separate. Amounts are grouped by currency.
+
+The current-page account scan is capped to the 100 most recently issued Shopify accounts, with at most 10 pages of 100 transactions per account. The page must show partial-coverage counts when caps or access failures apply. Current account balance is a live value and is not bounded by the selected activity dates. Observed repeat orders are processed fulfilled-order webhook events after a reward; they are descriptive and do not establish causation.
 
 ## Billing and usage metering
 
@@ -127,7 +136,8 @@ These are remaining source or environment checks, not assumptions that external 
 - The worker's `limit` is applied independently to each queue, then each claimed job is processed serially. Thus the nominal limit of 5 can claim up to 20 jobs per invocation, while the scheduler client times out at 55 seconds and claims recover only after a 15-minute lease. Exercise load, timeout, and concurrent-worker behavior before raising volume.
 - Expiry reminder scans cap each shop at 500 grants without pagination. Large expiry cohorts can delay or miss reminders. Email delivery/retry itself has no service-level integration test.
 - Review/reversal, Operations, and privacy pages are inspection views; there is no in-app resolution action for ambiguous financial operations or exhausted queue items. Reconcile against Shopify first; do not clear records or manually resend uncertain billing events.
-- `.graphqlrc.ts` code generation targets Admin API July 2026, while `app/shopify.server.ts` and the Shopify app webhook config target October 2026. Keep generated query validation aligned when changing Shopify operations.
-- The automation API accepts `enabled: true` during create although the UI leaves new rules paused. Preserve the intended review-before-activation behavior at the server boundary.
+- `read_all_orders` is needed for exact previous-order counts and win-back gaps. Shopify protected-scope approval and store reauthorization remain external gates; when history cannot be read, only those conditions fail closed.
+- Store Credit analytics reads at most 100 reward-linked accounts and 1,000 transactions per account per request. The UI exposes incomplete coverage; test Shopify rate limits, API access scopes, and representative high-activity accounts before relying on a full historical report.
+- The repeat-purchase figure is based on later processed fulfilled-order webhooks for customers rewarded during the selected issue-date range. It is observational and not causal attribution.
 - `app/routes/_index/route.tsx` still contains template copy such as “[your app]” and “Product feature”; replace it before a public release. The product-readiness checklist also has open current-branch validation, billing-dashboard, privacy, email, and production-launch gates. Read `PRODUCT-READINESS.md`, `RELIABILITY-OPERATIONS.md`, and `PREPRODUCTION-RUNBOOK.md` before release work.
 - `webhooks.products.update.tsx` exists but is not registered in `shopify.app.toml`; it currently logs the full payload if invoked. Treat it as an unused route until intentionally wired and reviewed.

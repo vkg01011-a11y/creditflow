@@ -80,6 +80,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           shop {
             name
             currencyCode
+            ianaTimezone
           }
         }
       `),
@@ -636,12 +637,13 @@ export default function Dashboard() {
             <div className="cf-overview-kicker">Store overview</div>
             <h1 className="cf-overview-title">{data.storeName}</h1>
             <p className="cf-overview-subtitle">
-              Your store credit activity, rewards and recent ledger movements. <Link to="/app/setup">View setup guide</Link>.
+              Review reward activity and live balances from Shopify Native Store Credit. <Link to="/app/setup">View setup guide</Link>.
             </p>
           </div>
           <div className="cf-overview-actions">
             <span className="cf-period">Last 30 days</span>
             <Link className="cf-primary-link" to="/app/automations">Manage rewards</Link>
+            <Link className="cf-primary-link" to="/app/analytics">Store Credit analytics</Link>
           </div>
         </header>
 
@@ -789,7 +791,7 @@ export default function Dashboard() {
         </section>
 
         <p className="cf-footnote">
-          Issued and reversed totals reflect Pikmora Perks transaction records. They are not available balances. Redemption and expiry totals are not included because the current app records do not provide a complete Shopify transaction feed for those events. Queue attention counts are records and may refer to the same incident across more than one queue.
+          Issued and reversed totals on this overview reflect Pikmora Perks transaction metadata; they are not available balances. Use Store Credit analytics for current balances and Shopify Native Store Credit transactions. Queue attention counts are records and may refer to the same incident across more than one queue.
         </p>
       </div>
     </s-page>

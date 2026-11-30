@@ -208,6 +208,15 @@ model AutomationRule {
   // Kept as String for compatibility with the supplied MVP service.
   productIds        String   @default("[]")
 
+  // Product and collection targeting are evaluated together for eligible items.
+  collectionMode    String   @default("ALL")
+  collectionIds     String   @default("[]")
+
+  // Date-only windows use the stored IANA timezone, avoiding DST drift.
+  startsOn          String?  @db.VarChar(10)
+  endsOn            String?  @db.VarChar(10)
+  scheduleTimeZone  String?  @db.VarChar(64)
+
   // Extensible configuration for future AND/OR conditions.
   conditions        Json?
 
@@ -270,6 +279,7 @@ model CreditGrant {
   @@unique([shop, shopifyTransactionGid])
   @@index([shop, customerGid, createdAt])
   @@index([shop, status, createdAt])
+  @@index([shop, status, shopifyAccountGid, issuedAt])
   @@index([ruleId])
 }
 
@@ -391,6 +401,7 @@ model WebhookEvent {
 
   @@unique([shop, webhookId])
   @@index([shop, status, receivedAt])
+  @@index([shop, topic, status, triggeredAt])
   @@index([status, nextAttemptAt, receivedAt])
 }
 

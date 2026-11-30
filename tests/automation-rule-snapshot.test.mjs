@@ -26,13 +26,16 @@ test("captures the reward rule configuration required for later refund reconcili
     notifyCustomer: false,
   });
 
-  assert.equal(snapshot.version, 1);
+  assert.equal(snapshot.version, 2);
   assert.equal(snapshot.name, "QA cashback");
   assert.equal(snapshot.rewardBase, "ELIGIBLE_ITEMS");
   assert.equal(snapshot.productMode, "INCLUDE");
   assert.equal(snapshot.productIds, "[\"1001\",\"1002\"]");
   assert.equal(snapshot.percentage, "2.50");
   assert.equal(snapshot.notifyCustomer, false);
+  assert.equal(snapshot.collectionMode, "ALL");
+  assert.equal(snapshot.collectionIds, "[]");
+  assert.equal(snapshot.scheduleTimeZone, "UTC");
 });
 
 test("normalizes missing optional rule values without retaining undefined fields", () => {

@@ -1,6 +1,6 @@
 # Pikmora Perks product-readiness checklist
 
-Updated: 2026-11-27
+Updated: 2026-11-30
 
 This is an engineering readiness tracker, not a claim that the app is approved for production or the Shopify App Store.
 
@@ -47,6 +47,13 @@ This is an engineering readiness tracker, not a claim that the app is approved f
 - [x] Worker claims share a single invocation limit across webhook, privacy, notification and billing queues, with rotating remainder allocation.
 - [x] Merchant support form and configurable support-email link report when staging email settings are absent.
 - [x] Dashboard labels Pikmora Perks credit issuance and reversals separately and explains that current records do not establish native balance, redemption or expiry totals.
+- [x] Add Shopify collection include/exclude targeting with fail-closed collection membership lookup and review-required execution on lookup failure.
+- [x] Add inclusive scheduled date windows evaluated in a persisted Shopify IANA timezone using the original webhook trigger time.
+- [x] Add exact previous-order count and days-since-previous-order conditions while preserving the existing total-order-count behavior for old rules.
+- [x] Extend the read-only simulator to cover schedule dates, sample collection membership, previous-order counts and win-back days.
+- [x] Add a Shopify Native Store Credit analytics page that reads live balances and transaction history from Shopify and never derives balances from the app metadata ledger.
+- [x] Keep transaction analytics grouped by currency and separate checkout redemptions, refund reversals, debit reversals, expirations, other transactions and unknown debits.
+- [x] Add explicit analytics coverage counts for account caps, failed account reads and transaction pagination caps; label later fulfilled orders as observed rather than causal.
 
 ## Verified development-store flows
 
@@ -64,9 +71,10 @@ These checks were performed against the connected development store and local Po
 ## Automated validation status
 
 - [x] Previous production-operations baseline passed clean PostgreSQL migration deployment, tests, TypeScript, ESLint, production build, and Docker image build.
-- [x] Current working tree: Prisma schema validation, TypeScript, ESLint, production build, and Render Blueprint YAML parse passed; `npm test` passed 92 tests with the database integration test skipped.
+- [x] 2026-11-30 working tree: Prisma schema validation, TypeScript typecheck, ESLint, production build, and `npm test` passed; 104 tests passed and the PostgreSQL rule-deletion integration test was skipped because no development database is configured. Render Blueprint YAML parsing passed in the prior validation pass.
+- [ ] Shopify GraphQL code generation could not load the remote Admin API schema during this run because `shopify.dev` DNS resolution failed; rerun when network access is available.
 - [ ] Build the production Docker image (Docker CLI is unavailable in this development environment).
-- [ ] Run clean PostgreSQL migration deployment and the database integration test for the current branch head.
+- [ ] Run clean PostgreSQL migration deployment and the database integration test for the current branch head; only schema validation was run locally, with no database configured.
 - [ ] Confirm the GitHub Actions checks are green for the pushed branch head.
 
 ## Remaining application reliability tests
@@ -80,6 +88,13 @@ These checks were performed against the connected development store and local Po
 - [ ] Verify shop redaction removes shop-owned records and sessions.
 - [ ] Test install, reauthorization/scope changes, uninstall/reinstall, offline token expiry, and app removal.
 
+## Reward schedule and Native Store Credit analytics gates
+
+- [ ] Request Shopify approval for `read_all_orders`, then reauthorize a development/staging installation before testing previous-order and win-back automation.
+- [ ] Reauthorize the staging app with Store Credit account/transaction read scopes.
+- [ ] Validate Native Store Credit analytics against a development store with credits, checkout redemption, refund reversal, expiration, debit revert and multiple currencies; verify coverage warnings at configured limits.
+- [ ] Exercise the 100-account and 1,000-transactions-per-account pagination limits with representative staging data and confirm the warning counts.
+
 ## Customer email release gates
 
 - [x] Implement Shopify-native versus Pikmora Perks-branded issue email selection without sending both for one grant.
@@ -88,7 +103,6 @@ These checks were performed against the connected development store and local Po
 - [x] Implement opt-in expiry reminders with Shopify remainingAmount verification and idempotent queued delivery.
 - [ ] Configure Resend API key and a verified sender domain in staging.
 - [ ] Configure a real `CREDITFLOW_SUPPORT_EMAIL` in staging; the environment template intentionally contains no support address.
-- [ ] Reauthorize the staging app with Store Credit account/transaction read scopes.
 - [ ] Send and review test credit-issued and expiry emails in a real inbox across desktop/mobile clients.
 - [ ] Verify suppression after the credit has been spent or expiry has been removed.
 - [ ] Verify provider rejection, network timeout, retry, and duplicate delivery behavior.

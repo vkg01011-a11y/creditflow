@@ -26,6 +26,15 @@ type ProductCatalogResponse = {
   error?: string;
 };
 
+type CollectionOption = ProductOption;
+type CollectionCatalogResponse = {
+  collections?: CollectionOption[];
+  selectedCollections?: CollectionOption[];
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null };
+  after?: string | null;
+  error?: string;
+};
+
 type ConditionField =
   | "ORDER_SUBTOTAL"
   | "ITEM_QUANTITY"
@@ -34,7 +43,9 @@ type ConditionField =
   | "DISCOUNT_CODE"
   | "SHIPPING_COUNTRY"
   | "CUSTOMER_TAG"
-  | "CUSTOMER_ORDER_COUNT";
+  | "CUSTOMER_ORDER_COUNT"
+  | "CUSTOMER_PREVIOUS_ORDER_COUNT"
+  | "DAYS_SINCE_PREVIOUS_ORDER";
 
 type ConditionOperator =
   | "EQUALS"
@@ -78,6 +89,11 @@ type Rule = {
   maximumReward: string | null;
   productMode: string;
   productIds: string[];
+  collectionMode: string;
+  collectionIds: string[];
+  startsOn: string | null;
+  endsOn: string | null;
+  scheduleTimeZone: string;
   conditions: ConditionGroup;
   requirePrepaid: boolean;
   expiryDays: number | null;
@@ -102,6 +118,11 @@ type FormState = {
   expiryDays: string;
   notifyCustomer: boolean;
   priority: string;
+  collectionMode: "ALL" | "INCLUDE" | "EXCLUDE";
+  collectionIds: string[];
+  startsOn: string;
+  endsOn: string;
+  scheduleTimeZone: string;
 };
 
 type ActionResponse = {
@@ -129,7 +150,9 @@ const CONDITION_FIELDS: Array<{
   { value: "ORDER_SUBTOTAL", label: "Order subtotal" },
   { value: "ITEM_QUANTITY", label: "Total item quantity" },
   { value: "PAYMENT_STATUS", label: "Payment status" },
-  { value: "CUSTOMER_ORDER_COUNT", label: "Customer order count" },
+  { value: "CUSTOMER_ORDER_COUNT", label: "Total customer orders (includes this order)" },
+  { value: "CUSTOMER_PREVIOUS_ORDER_COUNT", label: "Previous orders before this order" },
+  { value: "DAYS_SINCE_PREVIOUS_ORDER", label: "Days since previous order" },
   { value: "CUSTOMER_TAG", label: "Customer tag" },
   { value: "ORDER_TAG", label: "Order tag" },
   { value: "DISCOUNT_CODE", label: "Discount code" },
@@ -140,6 +163,8 @@ const NUMERIC_FIELDS = new Set<ConditionField>([
   "ORDER_SUBTOTAL",
   "ITEM_QUANTITY",
   "CUSTOMER_ORDER_COUNT",
+  "CUSTOMER_PREVIOUS_ORDER_COUNT",
+  "DAYS_SINCE_PREVIOUS_ORDER",
 ]);
 
 const TEXT_FIELDS = new Set<ConditionField>([
@@ -198,7 +223,10 @@ function defaultValue(field: ConditionField) {
     case "ITEM_QUANTITY":
       return "2";
     case "CUSTOMER_ORDER_COUNT":
+    case "CUSTOMER_PREVIOUS_ORDER_COUNT":
       return "2";
+    case "DAYS_SINCE_PREVIOUS_ORDER":
+      return "30";
     case "PAYMENT_STATUS":
       return "PREPAID";
     case "SHIPPING_COUNTRY":
@@ -216,7 +244,7 @@ function emptyConditions(): ConditionGroup {
   };
 }
 
-function initialForm(): FormState {
+function initialForm(timeZone = "UTC"): FormState {
   return {
     name: "",
     description: "",
@@ -228,6 +256,11 @@ function initialForm(): FormState {
     maximumReward: "",
     productMode: "ALL",
     productIds: [],
+    collectionMode: "ALL",
+    collectionIds: [],
+    startsOn: "",
+    endsOn: "",
+    scheduleTimeZone: timeZone,
     conditions: emptyConditions(),
     requirePrepaid: false,
     expiryDays: "90",
@@ -292,6 +325,10 @@ function normalizeConditions(value: unknown): ConditionGroup {
 
 function legacyProductId(id: string) {
   return id.replace(/^gid:\/\/shopify\/Product\//, "");
+}
+
+function legacyCollectionId(id: string) {
+  return id.replace(/^gid:\/\/shopify\/Collection\//, "");
 }
 
 function formatMoney(
@@ -369,6 +406,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           shop {
             name
             currencyCode
+            ianaTimezone
           }
         }
       `),
@@ -378,6 +416,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     storeName: shopMetadata.storeName,
     currencyCode: shopMetadata.currencyCode,
+    timeZone: shopMetadata.timezone,
 
     rules: rules.map((rule) => ({
       id: rule.id,
@@ -403,6 +442,18 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           return [];
         }
       })(),
+      collectionMode: rule.collectionMode,
+      collectionIds: (() => {
+        try {
+          const parsed = JSON.parse(rule.collectionIds || "[]");
+          return Array.isArray(parsed) ? parsed.map(String) : [];
+        } catch {
+          return [];
+        }
+      })(),
+      startsOn: rule.startsOn,
+      endsOn: rule.endsOn,
+      scheduleTimeZone: rule.scheduleTimeZone || shopMetadata.timezone,
       conditions: normalizeConditions(rule.conditions),
       requirePrepaid: rule.requirePrepaid,
       expiryDays: rule.expiryDays,
@@ -419,12 +470,13 @@ export default function AutomationsPage() {
   const data = useLoaderData<typeof loader>();
   const fetcher = useFetcher<ActionResponse>();
   const productsFetcher = useFetcher<ProductCatalogResponse>();
+  const collectionsFetcher = useFetcher<CollectionCatalogResponse>();
   const { revalidate } = useRevalidator();
 
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState<FormState>(initialForm());
+  const [form, setForm] = useState<FormState>(() => initialForm(data.timeZone));
   const [filter, setFilter] = useState<Filter>("ALL");
   const [search, setSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
@@ -434,11 +486,19 @@ export default function AutomationsPage() {
   const [productNextCursor, setProductNextCursor] = useState<string | null>(null);
   const [hasMoreProducts, setHasMoreProducts] = useState(false);
   const [productError, setProductError] = useState<string | null>(null);
+  const [collectionSearch, setCollectionSearch] = useState("");
+  const [collections, setCollections] = useState<CollectionOption[]>([]);
+  const [selectedCollections, setSelectedCollections] = useState<CollectionOption[]>([]);
+  const [activeCollectionQuery, setActiveCollectionQuery] = useState("");
+  const [collectionNextCursor, setCollectionNextCursor] = useState<string | null>(null);
+  const [hasMoreCollections, setHasMoreCollections] = useState(false);
+  const [collectionError, setCollectionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const pendingActionResponseRef = useRef(false);
 
   const busy = fetcher.state !== "idle";
   const productsBusy = productsFetcher.state !== "idle";
+  const collectionsBusy = collectionsFetcher.state !== "idle";
 
   useEffect(() => {
     const result = productsFetcher.data;
@@ -472,6 +532,26 @@ export default function AutomationsPage() {
     setHasMoreProducts(Boolean(result.pageInfo?.hasNextPage));
   }, [productsFetcher.data]);
 
+  useEffect(() => {
+    const result = collectionsFetcher.data;
+    if (!result) return;
+    if (result.error) {
+      setCollectionError(result.error);
+      setHasMoreCollections(false);
+      return;
+    }
+    setCollectionError(null);
+    setCollections((current) => {
+      const combined = result.after ? [...current, ...(result.collections ?? [])] : (result.collections ?? []);
+      const unique = new Map<string, CollectionOption>();
+      for (const collection of combined) unique.set(collection.id, collection);
+      return Array.from(unique.values());
+    });
+    if (result.selectedCollections) setSelectedCollections(result.selectedCollections);
+    setCollectionNextCursor(result.pageInfo?.endCursor ?? null);
+    setHasMoreCollections(Boolean(result.pageInfo?.hasNextPage));
+  }, [collectionsFetcher.data]);
+
   const activeRules = data.rules.filter(
     (rule) => !rule.archivedAt && rule.enabled,
   );
@@ -487,6 +567,12 @@ export default function AutomationsPage() {
     }
     return Array.from(unique.values());
   }, [selectedProducts, products]);
+
+  const pickerCollections = useMemo(() => {
+    const unique = new Map<string, CollectionOption>();
+    for (const collection of [...selectedCollections, ...collections]) unique.set(collection.id, collection);
+    return Array.from(unique.values());
+  }, [selectedCollections, collections]);
 
   const filteredRules = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -566,13 +652,13 @@ export default function AutomationsPage() {
       ) {
         setBuilderOpen(false);
         setEditingRuleId(null);
-        setForm(initialForm());
+        setForm(initialForm(data.timeZone));
         setStep(1);
       }
 
       revalidate();
     }
-  }, [fetcher.data, fetcher.state, revalidate]);
+  }, [data.timeZone, fetcher.data, fetcher.state, revalidate]);
 
   function sendOperation(payload: Record<string, unknown>) {
     setNotice(null);
@@ -632,9 +718,33 @@ export default function AutomationsPage() {
     );
   }
 
+  function loadCollectionCatalog(query = collectionSearch, selectedIds: string[] = []) {
+    const normalizedQuery = query.trim();
+    const params = new URLSearchParams();
+    if (normalizedQuery) params.set("q", normalizedQuery);
+    if (selectedIds.length > 0) {
+      params.set("selected", selectedIds.join(","));
+      setSelectedCollections([]);
+    }
+    setActiveCollectionQuery(normalizedQuery);
+    setCollections([]);
+    setCollectionNextCursor(null);
+    setHasMoreCollections(false);
+    setCollectionError(null);
+    collectionsFetcher.load(`/api/collections${params.size ? `?${params.toString()}` : ""}`);
+  }
+
+  function loadMoreCollections() {
+    if (collectionsBusy || !hasMoreCollections || !collectionNextCursor) return;
+    const params = new URLSearchParams({ after: collectionNextCursor });
+    if (activeCollectionQuery) params.set("q", activeCollectionQuery);
+    collectionsFetcher.load(`/api/collections?${params.toString()}`);
+  }
+
   function openCreate() {
     setSelectedProducts([]);
-    setForm(initialForm());
+    setSelectedCollections([]);
+    setForm(initialForm(data.timeZone));
     setEditingRuleId(null);
     setStep(1);
     setNotice(null);
@@ -649,6 +759,12 @@ export default function AutomationsPage() {
     } else {
       setSelectedProducts([]);
     }
+    if (rule.collectionMode !== "ALL") {
+      setCollectionSearch("");
+      loadCollectionCatalog("", rule.collectionIds);
+    } else {
+      setSelectedCollections([]);
+    }
 
     setForm({
       name: rule.name,
@@ -661,6 +777,11 @@ export default function AutomationsPage() {
       maximumReward: rule.maximumReward ?? "",
       productMode: rule.productMode as FormState["productMode"],
       productIds: rule.productIds,
+      collectionMode: rule.collectionMode as FormState["collectionMode"],
+      collectionIds: rule.collectionIds,
+      startsOn: rule.startsOn ?? "",
+      endsOn: rule.endsOn ?? "",
+      scheduleTimeZone: rule.scheduleTimeZone || data.timeZone,
       conditions: normalizeConditions(rule.conditions),
       requirePrepaid: rule.requirePrepaid,
       expiryDays: rule.expiryDays?.toString() ?? "",
@@ -672,6 +793,7 @@ export default function AutomationsPage() {
     setStep(1);
     setNotice(null);
     setProductSearch("");
+    setCollectionSearch("");
     setBuilderOpen(true);
   }
 
@@ -808,8 +930,9 @@ export default function AutomationsPage() {
   function applyTemplate(templateId: string) {
     const template = getRewardRuleTemplate(templateId) as FormState | null;
     if (!template) return;
-    setForm(template);
+    setForm({ ...template, scheduleTimeZone: data.timeZone });
     setSelectedProducts([]);
+    setSelectedCollections([]);
     setEditingRuleId(null);
     setStep(1);
     setNotice(null);
@@ -853,6 +976,25 @@ export default function AutomationsPage() {
     }
   }
 
+  function toggleCollection(collectionId: string, checked: boolean) {
+    if (checked && !form.collectionIds.includes(collectionId) && form.collectionIds.length >= 50) {
+      setNotice({ type: "error", message: "A maximum of 50 collections can be selected per rule." });
+      return;
+    }
+    const collection = pickerCollections.find((item) => legacyCollectionId(item.id) === collectionId);
+    setForm((current) => ({
+      ...current,
+      collectionIds: checked
+        ? Array.from(new Set([...current.collectionIds, collectionId]))
+        : current.collectionIds.filter((id) => id !== collectionId),
+    }));
+    if (checked && collection) {
+      setSelectedCollections((current) => current.some((item) => item.id === collection.id) ? current : [...current, collection]);
+    } else if (!checked) {
+      setSelectedCollections((current) => current.filter((item) => legacyCollectionId(item.id) !== collectionId));
+    }
+  }
+
   function validateStepOne() {
     if (!form.name.trim()) {
       setNotice({
@@ -888,6 +1030,16 @@ export default function AutomationsPage() {
         type: "error",
         message: "Select at least one product.",
       });
+      return false;
+    }
+
+    if (form.collectionMode === "INCLUDE" && form.collectionIds.length === 0) {
+      setNotice({ type: "error", message: "Select at least one collection." });
+      return false;
+    }
+
+    if (form.startsOn && form.endsOn && form.startsOn > form.endsOn) {
+      setNotice({ type: "error", message: "The end date must be on or after the start date." });
       return false;
     }
 
@@ -987,6 +1139,10 @@ export default function AutomationsPage() {
       maximumReward: form.maximumReward || null,
       productMode: form.productMode,
       productIds: form.productIds,
+      collectionMode: form.collectionMode,
+      collectionIds: form.collectionIds,
+      startsOn: form.startsOn || null,
+      endsOn: form.endsOn || null,
       conditions: form.conditions,
       requirePrepaid: form.requirePrepaid,
       expiryDays: form.expiryDays || null,
@@ -1065,6 +1221,9 @@ export default function AutomationsPage() {
   const liveProductText = form.productMode === "ALL"
     ? "any product"
     : `${form.productMode === "INCLUDE" ? "selected products only" : "all except selected products"} (${form.productIds.length} selected)`;
+  const liveCollectionText = form.collectionMode === "ALL"
+    ? "any collection"
+    : `${form.collectionMode === "INCLUDE" ? "selected collections only" : "all except selected collections"} (${form.collectionIds.length} selected)`;
   const liveBaseText = form.productMode === "ALL" && form.rewardBase === "ORDER_SUBTOTAL"
     ? "the order subtotal"
     : "eligible product value";
@@ -1072,7 +1231,8 @@ export default function AutomationsPage() {
     ? `${form.percentage || "0"}% of ${liveBaseText}`
     : `${formatMoney(form.fixedAmount, data.currencyCode)} fixed credit`;
   const liveSummary = [
-    `After an order is fulfilled${liveConditionText ? `, when ${liveConditionText}` : ""}, this rule applies to ${liveProductText} and awards ${liveRewardText} as Shopify Native Store Credit.`,
+    `After an order is fulfilled${liveConditionText ? `, when ${liveConditionText}` : ""}, this rule applies to ${liveProductText} and ${liveCollectionText} and awards ${liveRewardText} as Shopify Native Store Credit.`,
+    form.startsOn || form.endsOn ? `Schedule: ${form.startsOn || "any start date"} through ${form.endsOn || "no end date"} (${form.scheduleTimeZone || data.timeZone}).` : "",
     form.minimumOrderValue ? `Order minimum ${formatMoney(form.minimumOrderValue, data.currencyCode)}.` : "",
     form.maximumReward ? `Maximum reward ${formatMoney(form.maximumReward, data.currencyCode)}.` : "",
     form.expiryDays ? `Credit expires after ${form.expiryDays} days.` : "Credit does not expire.",
@@ -2330,7 +2490,7 @@ export default function AutomationsPage() {
                             </button>
                           ))}
                         </div>
-                        <span className="cfa-help">Collection targeting and time-since-last-order win-back rules are not available in this rule engine yet.</span>
+                        <span className="cfa-help">Templates are editable starting points. New rules are saved paused for review.</span>
                       </section>
                     ) : null}
 
@@ -2459,6 +2619,17 @@ export default function AutomationsPage() {
                           <option value="INCLUDE">Selected products only</option>
                           <option value="EXCLUDE">Exclude selected products</option>
                         </select>
+                      </div>
+
+                      <div className="cfa-field">
+                        <label className="cfa-label" htmlFor="cf-starts-on">Starts on</label>
+                        <input id="cf-starts-on" type="date" value={form.startsOn} onChange={(event) => setForm({ ...form, startsOn: event.target.value })} />
+                        <span className="cfa-help">Optional. Evaluated in {form.scheduleTimeZone || data.timeZone}.</span>
+                      </div>
+                      <div className="cfa-field">
+                        <label className="cfa-label" htmlFor="cf-ends-on">Ends on</label>
+                        <input id="cf-ends-on" type="date" value={form.endsOn} onChange={(event) => setForm({ ...form, endsOn: event.target.value })} />
+                        <span className="cfa-help">The end date is included in {form.scheduleTimeZone || data.timeZone}.</span>
                       </div>
 
                       {form.productMode !== "ALL" && (
@@ -2594,6 +2765,55 @@ export default function AutomationsPage() {
                         </div>
                       )}
 
+                      <div className="cfa-field">
+                        <label className="cfa-label" htmlFor="cf-collection-mode">Collection eligibility</label>
+                        <select id="cf-collection-mode" value={form.collectionMode} onChange={(event) => {
+                          const collectionMode = event.target.value as FormState["collectionMode"];
+                          if (collectionMode !== "ALL" && form.collectionMode === "ALL") loadCollectionCatalog("");
+                          if (collectionMode === "ALL") setSelectedCollections([]);
+                          setForm((current) => ({
+                            ...current,
+                            collectionMode,
+                            collectionIds: collectionMode === "ALL" ? [] : current.collectionIds,
+                            rewardBase: collectionMode === "ALL" && current.productMode === "ALL" ? current.rewardBase : "ELIGIBLE_ITEMS",
+                          }));
+                        }}>
+                          <option value="ALL">All collections</option>
+                          <option value="INCLUDE">Selected collections only</option>
+                          <option value="EXCLUDE">Exclude selected collections</option>
+                        </select>
+                      </div>
+
+                      {form.collectionMode !== "ALL" && (
+                        <div className="cfa-field cfa-field--full">
+                          <span className="cfa-label">Select collections ({form.collectionIds.length})</span>
+                          {form.collectionIds.length > 0 && <button type="button" className="cfa-button" style={{ marginBottom: 8 }} onClick={() => {
+                            setSelectedCollections([]);
+                            setForm((current) => ({ ...current, collectionIds: [] }));
+                          }}>Clear selected collections</button>}
+                          <div className="cfa-product-box">
+                            <form className="cfa-product-search" role="search" onSubmit={(event) => { event.preventDefault(); loadCollectionCatalog(collectionSearch); }}>
+                              <input type="search" value={collectionSearch} onChange={(event) => setCollectionSearch(event.target.value)} placeholder="Search Shopify collections..." aria-label="Search Shopify collections" />
+                              <button type="submit" className="cfa-button" disabled={collectionsBusy}>Search</button>
+                            </form>
+                            <div className="cfa-product-list" aria-live="polite">
+                              {collectionsBusy && <div className="cfa-empty">Loading collections from Shopify...</div>}
+                              {!collectionsBusy && collectionError && <div className="cfa-empty">{collectionError}<div style={{ marginTop: 10 }}><button type="button" className="cfa-button" onClick={() => loadCollectionCatalog(activeCollectionQuery)}>Retry</button></div></div>}
+                              {!collectionsBusy && !collectionError && collections.length === 0 && <div className="cfa-empty">No matching collections. Try another search.</div>}
+                              {pickerCollections.map((collection) => {
+                                const id = legacyCollectionId(collection.id);
+                                return <div className="cfa-product-item" key={collection.id}>
+                                  <input id={`cf-collection-${id}`} type="checkbox" checked={form.collectionIds.includes(id)} disabled={!form.collectionIds.includes(id) && form.collectionIds.length >= 50} onChange={(event) => toggleCollection(id, event.target.checked)} />
+                                  <label htmlFor={`cf-collection-${id}`}><span className="cfa-product-name">{collection.title}</span><span className="cfa-product-handle">/{collection.handle}</span></label>
+                                </div>;
+                              })}
+                            </div>
+                            {hasMoreCollections && !collectionError && <div style={{ padding: 8, textAlign: "center" }}><button type="button" className="cfa-button" onClick={loadMoreCollections} disabled={collectionsBusy}>{collectionsBusy ? "Loading..." : "Load more collections"}</button></div>}
+                          </div>
+                          <span className="cfa-help">Product and collection filters are combined. The reward uses the eligible item subtotal whenever either filter is active. Shopify catalogue results are paginated; up to 50 collections can be selected.</span>
+                        </div>
+                      )}
+
                       <div className="cfa-field cfa-field--full">
                         <label className="cfa-label" htmlFor="cf-base">
                           Calculate reward on
@@ -2601,7 +2821,7 @@ export default function AutomationsPage() {
                         <select
                           id="cf-base"
                           value={form.rewardBase}
-                          disabled={form.productMode !== "ALL"}
+                          disabled={form.productMode !== "ALL" || form.collectionMode !== "ALL"}
                           onChange={(event) =>
                             setForm({
                               ...form,

@@ -3,6 +3,7 @@ import {
   calculateReward,
   evaluateRuleConditions,
 } from "./reward-engine.mjs";
+import { evaluateRuleSchedule } from "./shop-time.mjs";
 
 /**
  * Pure, read-only rule simulation. This function intentionally previews
@@ -15,11 +16,18 @@ export function simulateAutomationRule({ rule, sample }) {
   const lineItems = sample.lineItems ?? [];
 
   let productIds = [];
+  let collectionIds = [];
   try {
     const parsed = JSON.parse(rule.productIds || "[]");
     productIds = Array.isArray(parsed) ? parsed.map(String) : [];
   } catch {
     throw new Error("The saved rule contains invalid product targeting data.");
+  }
+  try {
+    const parsed = JSON.parse(rule.collectionIds || "[]");
+    collectionIds = Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    throw new Error("The saved rule contains invalid collection targeting data.");
   }
 
   const order = {
@@ -40,10 +48,40 @@ export function simulateAutomationRule({ rule, sample }) {
     customer: sample.customer ?? null,
   });
 
+  const schedule = evaluateRuleSchedule({
+    startsOn: rule.startsOn,
+    endsOn: rule.endsOn,
+    timeZone: rule.scheduleTimeZone || "UTC",
+    evaluatedAt: sample.evaluatedAt ?? new Date(),
+  });
+  const combinedConditions = {
+    ...conditionEvaluation,
+    matches: conditionEvaluation.matches && schedule.active,
+    reason: schedule.active ? undefined : schedule.reason,
+    schedule,
+    results: [
+      ...conditionEvaluation.results,
+      {
+        index: conditionEvaluation.results.length,
+        groupIndex: -1,
+        field: "RULE_SCHEDULE",
+        operator: "ACTIVE_ON",
+        value: `${rule.startsOn || "any date"} through ${rule.endsOn || "any date"} (${rule.scheduleTimeZone || "UTC"})`,
+        passed: schedule.active,
+      },
+    ],
+  };
+
   const eligibleSubtotal = calculateEligibleLineSubtotal(
     lineItems,
-    { productMode: rule.productMode, productIds },
+    {
+      productMode: rule.productMode,
+      productIds,
+      collectionMode: rule.collectionMode,
+      collectionIds,
+    },
     currencyCode,
+    {},
   );
 
   // The simulator previews configuration independently of activation state.
@@ -69,7 +107,7 @@ export function simulateAutomationRule({ rule, sample }) {
     },
   });
 
-  const eligible = conditionEvaluation.matches && calculation.eligible;
+  const eligible = combinedConditions.matches && calculation.eligible;
   const rewardBaseAmount = rule.rewardBase === "ELIGIBLE_ITEMS"
     ? eligibleSubtotal
     : orderSubtotal;
@@ -82,10 +120,10 @@ export function simulateAutomationRule({ rule, sample }) {
       archived: Boolean(rule.archivedAt),
     },
     eligible,
-    reason: !conditionEvaluation.matches
-      ? "CONDITIONS_NOT_MET"
+    reason: !combinedConditions.matches
+      ? (schedule.active ? "CONDITIONS_NOT_MET" : schedule.reason)
       : calculation.reason,
-    conditions: conditionEvaluation,
+    conditions: combinedConditions,
     calculation: {
       currencyCode,
       orderSubtotal,
