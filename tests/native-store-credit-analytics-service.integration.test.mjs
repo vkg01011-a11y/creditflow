@@ -1,0 +1,183 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadNativeStoreCreditAnalytics } from "../app/services/native-store-credit-analytics.server.ts";
+
+const shop = "analytics-fixture.myshopify.com";
+const range = {
+  start: new Date("2026-11-01T00:00:00.000Z"),
+  endExclusive: new Date("2026-12-01T00:00:00.000Z"),
+};
+
+function makeDb({ accountRows, knownAccountCount = accountRows.length, grantReferences = [] }) {
+  const calls = { rawQueries: [], grantReads: [], reversalReads: [] };
+  const db = {
+    $queryRaw: async (strings) => {
+      const sql = strings.join(" ");
+      calls.rawQueries.push(sql);
+      if (sql.includes('MAX("issuedAt")')) return accountRows;
+      if (sql.includes('COUNT(DISTINCT "shopifyAccountGid")')) return [{ accountCount: BigInt(knownAccountCount) }];
+      if (sql.includes("WITH rewarded_customers")) {
+        return [{ repeatOrderCount: 2n, repeatCustomerCount: 1n }];
+      }
+      throw new Error(`Unexpected analytics query fixture: ${sql}`);
+    },
+    creditGrant: {
+      findMany: async (query) => {
+        calls.grantReads.push(query);
+        const ids = query.where.shopifyTransactionGid.in;
+        return grantReferences.filter((reference) => ids.includes(reference.shopifyTransactionGid));
+      },
+    },
+    creditReversal: {
+      findMany: async (query) => {
+        calls.reversalReads.push(query);
+        return [];
+      },
+    },
+  };
+  return { db, calls };
+}
+
+function shopifyResponse(body, { ok = true, status = 200 } = {}) {
+  return { ok, status, json: async () => body };
+}
+
+function adminForAccountResponse(makeBody) {
+  const calls = [];
+  return {
+    calls,
+    admin: {
+      graphql: async (_query, { variables }) => {
+        calls.push(variables);
+        return shopifyResponse(makeBody(variables, calls.length));
+      },
+    },
+  };
+}
+
+test("service-boundary fixture: analytics gets balances from Shopify and keeps currencies separate", async () => {
+  const accountRows = [
+    { accountGid: "gid://shopify/StoreCreditAccount/usd", latestIssuedAt: new Date() },
+    { accountGid: "gid://shopify/StoreCreditAccount/inr", latestIssuedAt: new Date() },
+  ];
+  const { db, calls: dbCalls } = makeDb({
+    accountRows,
+    grantReferences: [{ shopifyTransactionGid: "shopify-tx-1", amount: "999999.00" }],
+  });
+  const { admin, calls: adminCalls } = adminForAccountResponse((variables) => {
+    const isInr = variables.id.endsWith("/inr");
+    return {
+      data: {
+        storeCreditAccount: {
+          id: variables.id,
+          balance: { amount: isInr ? "250.00" : "12.34", currencyCode: isInr ? "INR" : "USD" },
+          transactions: {
+            nodes: [{
+              id: "shopify-tx-1",
+              __typename: "StoreCreditAccountCreditTransaction",
+              createdAt: "2026-11-15T12:00:00.000Z",
+              amount: { amount: "5.00", currencyCode: isInr ? "INR" : "USD" },
+            }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      },
+    };
+  });
+
+  const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
+
+  assert.deepEqual(result.accounts.map(({ balance }) => balance), [
+    { amount: "12.34", currencyCode: "USD" },
+    { amount: "250.00", currencyCode: "INR" },
+  ]);
+  assert.equal(result.coverage.accountDataCount, 2);
+  assert.equal(result.creditFlowTransactionIds.has("shopify-tx-1"), true);
+  assert.equal(adminCalls.length, 2);
+  assert.ok(dbCalls.grantReads.every((query) => "shopifyTransactionGid" in query.where));
+  assert.equal(JSON.stringify(result.accounts).includes("999999.00"), false);
+});
+
+test("service-boundary fixture: the 100-account cap reports accounts it did not query", async () => {
+  const accountRows = Array.from({ length: 101 }, (_, index) => ({
+    accountGid: `gid://shopify/StoreCreditAccount/${index + 1}`,
+    latestIssuedAt: new Date(),
+  }));
+  const { db } = makeDb({ accountRows, knownAccountCount: 101 });
+  const { admin, calls } = adminForAccountResponse((variables) => ({
+    data: {
+      storeCreditAccount: {
+        id: variables.id,
+        balance: { amount: "0.00", currencyCode: "USD" },
+        transactions: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+      },
+    },
+  }));
+
+  const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
+
+  assert.equal(calls.length, 100);
+  assert.deepEqual({
+    known: result.coverage.knownAccountCount,
+    queried: result.coverage.queriedAccountCount,
+    capped: result.coverage.cappedAccountCount,
+    read: result.coverage.accountDataCount,
+  }, { known: 101, queried: 100, capped: 1, read: 100 });
+});
+
+test("service-boundary fixture: the 1,000-transaction history cap reports incomplete history", async () => {
+  const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/deep", latestIssuedAt: new Date() }];
+  const { db } = makeDb({ accountRows });
+  const { admin, calls } = adminForAccountResponse((variables, page) => ({
+    data: {
+      storeCreditAccount: {
+        id: variables.id,
+        balance: { amount: "40.00", currencyCode: "USD" },
+        transactions: {
+          nodes: Array.from({ length: 100 }, (_, index) => ({
+            id: `transaction-${page}-${index}`,
+            __typename: "StoreCreditAccountCreditTransaction",
+            createdAt: "2026-11-15T12:00:00.000Z",
+            amount: { amount: "1.00", currencyCode: "USD" },
+          })),
+          pageInfo: { hasNextPage: true, endCursor: `cursor-${page}` },
+        },
+      },
+    },
+  }));
+
+  const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
+
+  assert.equal(calls.length, 10);
+  assert.equal(result.transactions.length, 1000);
+  assert.equal(result.coverage.transactionHistoryIncompleteCount, 1);
+  assert.equal(result.coverage.transactionHistoryCompleteCount, 0);
+});
+
+test("service-boundary fixture: Store Credit account permission failures count as partial coverage", async () => {
+  const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/permission", latestIssuedAt: new Date() }];
+  const { db } = makeDb({ accountRows });
+  const { admin } = adminForAccountResponse(() => ({
+    errors: [{ message: "Access denied for storeCreditAccount field" }],
+  }));
+
+  const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
+
+  assert.equal(result.accounts.length, 0);
+  assert.equal(result.coverage.knownAccountCount, 1);
+  assert.equal(result.coverage.failedAccountCount, 1);
+  assert.equal(result.coverage.accountDataCount, 0);
+});
+
+test("service-boundary fixture: repeat counts are returned as observed event metrics", async () => {
+  const accountRows = [];
+  const { db, calls: dbCalls } = makeDb({ accountRows });
+  const { admin, calls: adminCalls } = adminForAccountResponse(() => { throw new Error("No accounts should be queried"); });
+
+  const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
+
+  assert.equal(result.coverage.repeatOrderCount, 2);
+  assert.equal(result.coverage.repeatCustomerCount, 1);
+  assert.equal(adminCalls.length, 0);
+  assert.ok(dbCalls.rawQueries.some((query) => query.includes("WITH rewarded_customers")));
+});
