@@ -73,9 +73,10 @@ These checks were performed against the connected development store and local Po
 - [x] Previous production-operations baseline passed clean PostgreSQL migration deployment, tests, TypeScript, ESLint, production build, and Docker image build.
 - [x] 2026-11-30 working tree: Prisma schema validation, TypeScript typecheck, ESLint, production build, and `npm test` passed; 104 tests passed and the PostgreSQL rule-deletion integration test was skipped because no development database is configured. Render Blueprint YAML parsing passed in the prior validation pass.
 - [ ] Shopify GraphQL code generation could not load the remote Admin API schema during this run because `shopify.dev` DNS resolution failed; rerun when network access is available.
-- [ ] Build the production Docker image (Docker CLI is unavailable in this development environment).
-- [ ] Run clean PostgreSQL migration deployment and the database integration test for the current branch head; only schema validation was run locally, with no database configured.
-- [ ] Confirm the GitHub Actions checks are green for the pushed branch head.
+- [x] GitHub Actions run 261 built the production Docker image successfully (Docker CLI remains unavailable locally).
+- [x] GitHub Actions run 261 applied all migrations to a clean PostgreSQL database and passed the automation-deletion integration test for commit `d95f14b`.
+- [x] GitHub Actions run 261 completed successfully for pushed commit `d95f14b`.
+- [x] Render staging deployed commit `d95f14b`; the pre-deploy migration succeeded, the web service reached `live` with `/readyz` configured, and the scheduled worker completed successful runs.
 
 ## Remaining application reliability tests
 
