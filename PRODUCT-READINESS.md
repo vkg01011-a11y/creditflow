@@ -81,19 +81,19 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] 2026-11-30 acceptance working tree: `npm test` passed 119 tests with 1 PostgreSQL rule-deletion integration test skipped; TypeScript typecheck, ESLint, production build, and Prisma schema validation passed. Prisma validation used a temporary localhost placeholder URL and did not connect to a database. Render Blueprint YAML parsing passed in the prior validation pass.
 - [x] 2026-12-01 Milestone 5 working tree: `npm test` passed 134 tests with the existing PostgreSQL rule-deletion integration test skipped; Prisma validation and client generation, React Router type generation/typecheck, ESLint, and production build passed. Fifteen onboarding tests cover scope response errors, missing grants, Store Credit probes, store configuration, progress persistence/shop isolation, setup completion gates, paused rewards, accessibility and responsive CSS contracts.
 - [x] Validated all three read-only onboarding Admin GraphQL queries against Shopify Admin API `2026-10`; no Shopify scope change or configuration deploy was performed.
-- [ ] Inspect the connected staging UI at 1440, 1920, 1280, 768, 375, and 390 px; verify keyboard interaction and navigation without submitting onboarding forms or changing merchant settings.
-- [ ] Push the validated feature branch, confirm GitHub Actions applies the additive migration on clean PostgreSQL, and verify the Render staging deploy and health check.
+- [x] Manually inspected Setup at 1440, 1920, 1280, 768, 375, and 390 px. No visible horizontal overflow or clipped controls appeared. Keyboard navigation reached links and progress controls with a visible focus ring; no onboarding form or store setting was submitted.
+- [x] Desktop read-only route smoke check covered Overview, Rewards, Activity, Analytics, Customer emails, Plan & usage, Settings & support, and Operations. This does not cover responsive behavior, every modal, dense table, or full keyboard paths on those routes.
+- [x] Pushed M5 code commit `25edf18` on `feature/reliability-webhook-queue`; GitHub Actions run 265 passed clean PostgreSQL migrations and the automation-deletion integration test, tests, typecheck, lint, production build, and Docker build.
+- [x] Render staging deployed `25edf18`; the additive pre-deploy migration succeeded and the service is marked live with `/readyz` configured. A direct health endpoint response could not be captured because local DNS resolution failed.
 - [x] Added local service-boundary fixtures for reward collection targeting/schedules/history/fail-closed review states, paused rule creation, simulator isolation, and analytics native-balance source/currency/limits/coverage/non-causal repeat counts.
 - [x] Added path-only HTTP access logging with regression tests so Shopify authentication query parameters are excluded from new access-log lines.
 - [x] Clean `npm ci --no-audit --no-fund` passed from the final lockfile; `npm ls --depth=0` is clean.
 - [ ] Smoke-test the new server entry against a non-production PostgreSQL instance. Local startup attempted but stopped because no local PostgreSQL server is configured; no staging or production database was used.
-- [ ] Build the Docker image and apply clean-database migrations for this working tree. Previous GitHub Actions evidence applies to commit `d95f14b`, before the current uncommitted changes; Docker CLI is unavailable in this environment.
-- [ ] Re-run current branch validation in GitHub Actions after the tests and logger changes are pushed for review.
+- [x] GitHub Actions run 265 built the production Docker image and applied migrations to clean PostgreSQL for commit `25edf18`; the automation-deletion database integration test passed. Docker CLI is unavailable locally.
+- [x] GitHub Actions run 265 completed successfully for pushed commit `25edf18`.
 - [ ] Shopify GraphQL code generation could not load the remote Admin API schema during this run because `shopify.dev` DNS resolution failed; rerun when network access is available.
-- [x] GitHub Actions run 261 built the production Docker image successfully (Docker CLI remains unavailable locally).
-- [x] GitHub Actions run 261 applied all migrations to a clean PostgreSQL database and passed the automation-deletion integration test for commit `d95f14b`.
-- [x] GitHub Actions run 261 completed successfully for pushed commit `d95f14b`.
-- [x] Render staging deployed commit `d95f14b`; the pre-deploy migration succeeded, the web service reached `live` with `/readyz` configured, and the scheduled worker completed successful runs.
+- [x] Historical GitHub Actions run 261 and Render deploy for `d95f14b` are retained as the earlier baseline; run 265 / `25edf18` is the current M5 code evidence.
+- [ ] Review the 39 dependency audit findings (8 moderate, 31 high) reported in Render's build log during `npm ci`; they were not inspected or remediated in this milestone.
 
 ## Remaining application reliability tests
 
@@ -108,9 +108,9 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 
 ## Reward schedule and Native Store Credit analytics gates
 
-- [ ] Confirm Shopify approval and the active installation grant for `read_all_orders`, then test previous-order and win-back automation using real dev-store customer history. The user authorized requesting Store Credit and all-order scopes, but no reauthorization flow was run because the installed Shopify CLI lacks `shopify store auth` and the installed-app settings showed Store Credit view/edit access already. Exact API scope grants still need verification.
-- [ ] Resolve the live Store Credit account read failure. On 2026-11-30 the staging analytics page reported 0 of 1 known accounts read and 1 failed. Installed-app settings showed Store Credit view/edit access; Render request logs showed HTTP 200 but no GraphQL error. Do not assume missing scopes are the cause until the underlying Admin API error is captured.
-- [ ] Validate actual Shopify Native Store Credit balances and checkout redemption, refund reversal, expiration, debit revert, and currencies against real dev-store records; no balance/transaction comparison was possible while 0/1 account reads failed.
+- [ ] Grant `read_all_orders` to the development-store installation before testing previous-order and win-back automation against real customer history. On 2026-12-01 the Setup page's `currentAppInstallation.accessScopes` response confirmed that `read_all_orders` is not currently granted. No scope reauthorization was performed.
+- [ ] Resolve the analytics account read failure. The staging Analytics page still reported 0 of 1 known account read and 1 failure. On 2026-12-01 the Setup route's separate read-only probes succeeded for an existing issued account and its transaction, and the installation scope response showed both Store Credit scopes granted. Capture a safe GraphQL error and reconcile why the analytics query still fails; do not infer missing scopes as the cause.
+- [ ] Validate actual Shopify Native Store Credit balances and checkout redemption, refund reversal, expiration, debit revert, and currencies against real dev-store records; the Analytics page returned no balance or transactions despite the successful Setup probes.
 - [ ] Exercise the 100-account and 1,000-transactions-per-account limits with representative staging data and confirm warning counts; current automated coverage uses test fixtures only.
 - [ ] Test collection INCLUDE/EXCLUDE and scheduled/history conditions against real products and real order history. The new local tests use fixtures; no live orders were placed. Pause/review the active ₹1.00 QA reward rule before any fulfillment trial.
 
@@ -120,7 +120,8 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Implement merchant email design controls and live preview.
 - [x] Implement a plan-gated test email send for the saved merchant design.
 - [x] Implement opt-in expiry reminders with Shopify remainingAmount verification and idempotent queued delivery.
-- [ ] Configure Resend API key and a verified sender domain in staging.
+- [x] Staging Customer emails reports that Resend is available (provider configuration is present).
+- [ ] Verify the Resend sender domain and send credit-issued/expiry test messages to a real inbox.
 - [ ] Configure a real `CREDITFLOW_SUPPORT_EMAIL` in staging; the environment template intentionally contains no support address.
 - [ ] Send and review test credit-issued and expiry emails in a real inbox across desktop/mobile clients.
 - [ ] Verify suppression after the credit has been spent or expiry has been removed.
@@ -133,7 +134,7 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Add a safe environment template.
 - [x] Add process liveness and runtime/database readiness probes.
 - [x] Add a one-shot scheduled worker command.
-- [ ] Deploy and verify the local path-only request-logging change in staging. The currently deployed `d95f14b` uses `react-router-serve`, whose access logs include query strings. Existing log visibility/retention should be reviewed; this branch change has not been deployed.
+- [x] Deploy the path-only request-logging change in staging with commit `25edf18`; Render marked the new build live. Review access to and retention of logs written before that deployment.
 - [ ] Choose the managed hosting project and configure the real HTTPS app URL.
 - [ ] Provision production PostgreSQL with private connectivity, automated backups, and a tested restore.
 - [ ] Configure production Shopify API credentials, required Store Credit read/write scopes, and a 32+ character worker secret.
@@ -159,7 +160,7 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [ ] Configure `orders_processed` as graduated pricing: 1–100 / 1–300 / 1–1,000 units at $0.00, then each additional unit at $0.10 on Starter / Growth / Professional; Business has no meter.
 - [ ] Set 14-day trials on Growth, Professional, and Business; Starter has no trial.
 - [ ] Configure Partner API client with Manage apps permission and set Partner ID/token, app GID, and app secrets in staging.
-- [ ] The linked development-store billing page reported an incomplete billing integration on 2026-11-26; configure secrets and verify plan selection before claiming live billing works.
+- [ ] On 2026-12-01 the staging Plan & usage page reported that Shopify App Pricing credentials are not configured, with no selected plan or usage totals. Configure private Partner API credentials and Partner Dashboard plans/meters/trials, then verify plan selection before claiming live billing works.
 - [ ] Verify subscription item handles and no-charge plan selection on a development store.
 - [ ] Verify duplicate fulfillment webhooks produce one usage row and one App Events idempotency key.
 - [ ] Verify trial usage is not submitted, Business sends no events, and events fall within the active billing cycle.

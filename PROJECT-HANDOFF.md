@@ -6,9 +6,9 @@ Updated: 2026-12-01
 
 - Worktree: `C:\Projects\CreditFlow`
 - Expected branch: `feature/reliability-webhook-queue`
-- Starting commit: `35bbe68` (`[skip render] Record staging validation results`)
-- No commit, push, merge, Shopify configuration deploy, database migration, or Render deploy was performed during the acceptance run.
-- PR #1 must remain draft. Only local working-tree changes are ready for review.
+- M5 implementation commit: `25edf18` (`feat: add merchant onboarding and setup verification`), pushed to `origin/feature/reliability-webhook-queue`.
+- GitHub Actions run 265 passed the full CI pipeline for `25edf18`; Render staging deployed it and marked the service live after the additive pre-deploy migration succeeded.
+- PR #1 remains open and draft. No merge or production deployment occurred. The follow-up acceptance and documentation update is limited to the existing feature branch.
 
 ## Product and architecture invariants
 
@@ -49,7 +49,7 @@ Branded issuance email and expiry reminders are Professional/Business features. 
 
 ## Worker and staging setup
 
-`render.yaml` describes the feature-branch staging topology: Docker web service, PostgreSQL, and a one-minute scheduled worker in Singapore. `scripts/worker-once.mjs` sends an authenticated HTTPS request to the web worker endpoint. The worker serially processes jobs after claiming queues; the documented scheduler request limit and lease behavior should be considered in load testing. Render staging was observed on 2026-11-30 at commit `d95f14b` (`Add reward automation and store credit analytics`), with `/readyz` and worker requests returning HTTP 200. It is separate from this local working tree.
+`render.yaml` describes the feature-branch staging topology: Docker web service, PostgreSQL, and a one-minute scheduled worker in Singapore. `scripts/worker-once.mjs` sends an authenticated HTTPS request to the web worker endpoint. The worker serially processes jobs after claiming queues; the documented scheduler request limit and lease behavior should be considered in load testing. On 2026-12-01, Render service `creditflow-staging-web` reported M5 commit `25edf18` live after its pre-deploy migration succeeded; `/readyz` is the configured service health-check path. A direct HTTP response from `/readyz` was not captured because DNS resolution failed from the local probe environment.
 
 `npm run setup` runs `prisma generate && prisma migrate deploy` as Render's pre-deploy command. Do not move migration execution to every web replica startup. `/healthz` is liveness; `/readyz` checks configuration and database connectivity but does not prove Shopify webhook registration, billing setup, or scheduler health. Current private environment variable names are documented in `.env.example`, `render.yaml`, and the billing/email docs; never copy values into this file or source control.
 
@@ -61,13 +61,13 @@ Eight local mocked service-boundary tests passed for collection INCLUDE/EXCLUDE,
 
 ### 2. Native Shopify Store Credit Analytics — failed live acceptance
 
-Five local mocked service-boundary tests passed for Shopify-sourced balance, currency grouping, account/history caps, failed-account coverage, and non-causal repeat-order counts. The live dev-store analytics page reported 0 of 1 known accounts read and 1 failed. The app installation settings page showed Store Credit view/edit permissions, while the GraphQL error and exact active scope grant remained unavailable. No actual balance, redemption, refund reversal, expiration, debit revert, or multiple-currency comparison was possible. Do not report this milestone as production-safe.
+Five local mocked service-boundary tests passed for Shopify-sourced balance, currency grouping, account/history caps, failed-account coverage, and non-causal repeat-order counts. The staging Analytics page still reports 0 of 1 known accounts read and 1 failed, with no balance or transaction records to compare. On 2026-12-01 the Setup page's separate read-only probes successfully queried an existing Shopify-issued Store Credit account and transaction, and the installed-scope response showed both Store Credit scopes granted. This makes the analytics failure a query-path discrepancy to diagnose; it does not establish that analytics reconciliation works. No actual balance, checkout redemption, refund reversal, expiration, debit revert, or multiple-currency comparison was possible. Do not report this milestone as production-safe.
 
-The user authorized a read-scope reauthorization including `read_all_orders`, `read_store_credit_accounts`, and `read_store_credit_account_transactions`. No reauthorization was performed: the installed CLI did not provide the expected `shopify store auth` command, and existing app settings already showed broad Store Credit permission. Confirm the exact API scopes and capture the underlying GraphQL error through a safe diagnostic path before retrying authentication. `read_all_orders` approval/grant still needs verification.
+The Setup route's live `currentAppInstallation.accessScopes` response showed `read_store_credit_accounts` and `read_store_credit_account_transactions` granted, but `read_all_orders` not granted. No scope reauthorization or Shopify config deploy was performed. All-time previous-order/win-back testing remains blocked until the dev-store installation receives `read_all_orders` (and any Shopify approval that scope requires). The earlier analytics error must be diagnosed using a safe GraphQL error path before considering a Store Credit scope change.
 
 ## Validation from the current local worktree
 
-- `npm test`: 119 passed, 1 skipped (PostgreSQL rule-deletion integration test; no local database configured).
+- `npm test`: 134 passed, 1 skipped (PostgreSQL rule-deletion integration test; no local database configured).
 - `npm run typecheck`: passed.
 - `npm run lint`: passed.
 - `npm run build`: passed, with existing React Router future-flag warnings.
@@ -75,20 +75,22 @@ The user authorized a read-scope reauthorization including `read_all_orders`, `r
 - `npm ci --no-audit --no-fund` passed from the final lockfile, `npm ls --depth=0` passed, and the package/lockfile root dependency declarations match.
 - Docker build was not run because the Docker CLI is unavailable in this environment.
 - A local app server smoke test was blocked because `shopify.server.ts` initializes PostgreSQL session storage and no local PostgreSQL instance is configured. No Render database was used for local testing.
-- Existing CI run 261 and Render deploy evidence are from commit `d95f14b`, before this working tree's acceptance tests and logger changes. Current-tree Docker and clean-PostgreSQL migration evidence remains pending.
+- GitHub Actions run 265 for `25edf18` passed clean PostgreSQL migrations, the rule-deletion DB integration test, tests, typecheck, lint, production build and Docker build. Render deployed that code commit and marked it live after the pre-deploy migration. The direct `/readyz` response was not captured due local DNS resolution failure.
+- Render build logs reported 39 dependency audit findings (8 moderate, 31 high) during `npm ci`; these findings were not inspected or remediated here.
+- The Shopify Admin GraphQL query validator accepted all three Setup queries for API `2026-10`. The separate remote schema code-generation check remains unavailable because `shopify.dev` DNS resolution failed in the earlier validation environment.
 
 ## Verified security follow-up
 
-Staging access logs from the deployed `react-router-serve` format recorded full request URLs for embedded app routes, including transient Shopify authentication query parameters. The local working tree replaces the default server with an Express wrapper that keeps the original request URL intact for OAuth/authentication but logs only the URL pathname. Unit tests verify query omission. This fix is not deployed; staging still runs `d95f14b`. Existing log access/retention should be reviewed. Do not reproduce logged credential-like values in tickets or reports.
+Staging access logs from the earlier deployed `react-router-serve` format recorded full request URLs for embedded app routes, including transient Shopify authentication query parameters. Commit `25edf18` includes the Express wrapper that preserves the original request URL for OAuth/authentication but logs only the pathname; regression tests verify query omission. Render marked this build live. Review access to and retention of log records created before the path-only logger was deployed. Do not reproduce logged credential-like values in tickets or reports.
 
 ## Next safe steps
 
-1. Diagnose why Shopify returned an account read failure. Keep diagnostics free of query tokens, customer/order PII, and full GraphQL variables.
-2. Verify exact scopes/approval and reauthorize only if the Shopify response confirms that access is missing.
-3. Review and pause the active ₹1 QA reward rule before creating any live order.
-4. Use representative development-store products and history to exercise automation; separately compare analytics to actual native account/transaction records across required event types and currencies.
-5. Run the current branch through clean-PostgreSQL CI and a Docker build. Only after review, push branch changes while keeping PR #1 draft; staging rollout and production deployment require separate authorization.
-6. Complete Partner Dashboard plan/meter/trial validation and billing-event checks. Do not claim billing is live based on repository code alone.
+1. Grant `read_all_orders` to the development-store installation, then test collection targeting, schedules, previous-order history and win-back against real Shopify products/customer history. Review/pause the active ₹1.00 QA reward rule before any fulfillment test.
+2. Diagnose why the Analytics route fails its known account read while Setup's read-only account and transaction probes succeed. Keep diagnostics free of query tokens, customer/order PII, and full GraphQL variables; reconcile balances only after Analytics returns real records.
+3. Validate real native Store Credit redemption, refund reversal, expiry, debit reversal, multiple currencies, and account/transaction pagination limits.
+4. Configure and verify Shopify Partner Dashboard plan handles, meter tiers, trials, App Events permissions and private Partner API credentials; staging currently shows no connected plan/usage data.
+5. Configure a real support address and verify the Resend sender domain, then test email delivery/retry in a real inbox.
+6. Review the reported 39 dependency audit findings (8 moderate, 31 high), complete remaining worker/privacy/install/uninstall tests and the broader route accessibility review, then finish production/privacy/backup/restore gates before any launch decision.
 
 ## Milestone 5 audit and implementation plan — 2026-12-01
 
@@ -115,8 +117,11 @@ Staging access logs from the deployed `react-router-serve` format recorded full 
 
 ## Milestone 5 implementation status — 2026-12-01
 
-- Implemented in the local feature worktree: persisted per-shop progress on `Merchant`, verified installation-scope and store metadata checks, non-mutating Store Credit account/transaction probes when an issued account reference exists, notification/provider status, first paused reward guidance, explicit final review, and Setup navigation.
+- Implemented on the feature branch: persisted per-shop progress on `Merchant`, verified installation-scope and store metadata checks, non-mutating Store Credit account/transaction probes when an issued account reference exists, notification/provider status, first paused reward guidance, explicit final review, and Setup navigation.
 - The progress action only writes `onboardingCompletedSteps` and `onboardingCompletedAt`; it cannot create or activate a rule, issue Store Credit, or change customer settings. The Shopify checks are query-only.
 - Added 15 onboarding tests. Full local validation: 134 tests passed and 1 existing DB-dependent test skipped; Prisma validation and generation, typecheck, lint and production build passed. Admin GraphQL operations validated for API `2026-10`.
-- The app's Shopify scopes and TOML config were not changed. Store Credit data access remains explicitly unverified until Shopify returns data for an account created by a real issued reward.
-- Staging viewport/keyboard review, feature-branch push, current CI clean-database migration result, and Render staging deploy/health check are pending. Keep PR #1 draft; do not merge or deploy to production.
+- The app's Shopify scopes and TOML config were not changed. Setup verified Store Credit account and transaction scope grants and successful read-only probes on a known issued account. The current installation does not grant `read_all_orders`.
+- The Setup route passed staging viewport checks at 1440/1920/1280/768/375/390 px and keyboard focus/navigation checks. Overview, Rewards, Activity, Analytics, Customer emails, Plan & usage, Settings & support, and Operations received a desktop read-only content/shell smoke check only; responsive layouts, full keyboard paths, modals and dense tables remain open.
+- The code was pushed in commit `25edf18`; Actions run 265 passed the full validation pipeline, and Render staging marked it live after the pre-deploy migration succeeded. Render has `/readyz` configured, but no direct endpoint response was captured because local DNS resolution failed. PR #1 remains draft; no merge or production deploy occurred.
+- The Analytics route still reports 0 of 1 known accounts read and 1 failed even though Setup probes succeed; no balance reconciliation is possible yet. Staging Plan & usage says Partner billing credentials are absent, Settings & support says no support address is configured, and Customer emails reports Resend available but sender-domain/inbox delivery are unverified.
+- Render's build reported 39 dependency audit findings (8 moderate, 31 high); inspect these before production readiness. No settings or merchant data were changed during the browser checks.
