@@ -1,6 +1,6 @@
 # Pikmora Perks product-readiness checklist
 
-Updated: 2026-11-30
+Updated: 2026-12-01
 
 This is an engineering readiness tracker, not a claim that the app is approved for production or the Shopify App Store.
 
@@ -54,6 +54,11 @@ This is an engineering readiness tracker, not a claim that the app is approved f
 - [x] Add a Shopify Native Store Credit analytics page that reads live balances and transaction history from Shopify and never derives balances from the app metadata ledger.
 - [x] Keep transaction analytics grouped by currency and separate checkout redemptions, refund reversals, debit reversals, expirations, other transactions and unknown debits.
 - [x] Add explicit analytics coverage counts for account caps, failed account reads and transaction pagination caps; label later fulfilled orders as observed rather than causal.
+- [x] Add a resumable merchant setup checklist with a shop-scoped persisted completion record.
+- [x] Verify installed Shopify access from the Admin API's current app-installation scopes; show app-configured scopes separately.
+- [x] Probe only already-known Native Store Credit accounts and transaction access; do not mint test credit or claim access without a successful Shopify response.
+- [x] Keep setup non-blocking and preserve paused-by-default first reward behavior.
+- [x] Add Pikmora design tokens, global keyboard focus treatments, responsive onboarding layouts, and first-time reward explanations.
 
 ## Verified development-store flows
 
@@ -68,10 +73,22 @@ These checks were performed against the connected development store and local Po
 - [x] Replay a refund webhook and confirm one reversal reservation and one debit ledger entry for that delivery.
 - [x] Confirm old ambiguous/invalid refund events remain in manual review without a blind debit.
 
+Current store caution: the development store still has `CreditFlow QA - Fixed Credit` enabled at priority 0 with a ₹1.00 fixed reward. Review and pause it before placing any new fulfillment test orders. It was not changed during this acceptance run.
+
 ## Automated validation status
 
 - [x] Previous production-operations baseline passed clean PostgreSQL migration deployment, tests, TypeScript, ESLint, production build, and Docker image build.
-- [x] 2026-11-30 working tree: Prisma schema validation, TypeScript typecheck, ESLint, production build, and `npm test` passed; 104 tests passed and the PostgreSQL rule-deletion integration test was skipped because no development database is configured. Render Blueprint YAML parsing passed in the prior validation pass.
+- [x] 2026-11-30 acceptance working tree: `npm test` passed 119 tests with 1 PostgreSQL rule-deletion integration test skipped; TypeScript typecheck, ESLint, production build, and Prisma schema validation passed. Prisma validation used a temporary localhost placeholder URL and did not connect to a database. Render Blueprint YAML parsing passed in the prior validation pass.
+- [x] 2026-12-01 Milestone 5 working tree: `npm test` passed 134 tests with the existing PostgreSQL rule-deletion integration test skipped; Prisma validation and client generation, React Router type generation/typecheck, ESLint, and production build passed. Fifteen onboarding tests cover scope response errors, missing grants, Store Credit probes, store configuration, progress persistence/shop isolation, setup completion gates, paused rewards, accessibility and responsive CSS contracts.
+- [x] Validated all three read-only onboarding Admin GraphQL queries against Shopify Admin API `2026-10`; no Shopify scope change or configuration deploy was performed.
+- [ ] Inspect the connected staging UI at 1440, 1920, 1280, 768, 375, and 390 px; verify keyboard interaction and navigation without submitting onboarding forms or changing merchant settings.
+- [ ] Push the validated feature branch, confirm GitHub Actions applies the additive migration on clean PostgreSQL, and verify the Render staging deploy and health check.
+- [x] Added local service-boundary fixtures for reward collection targeting/schedules/history/fail-closed review states, paused rule creation, simulator isolation, and analytics native-balance source/currency/limits/coverage/non-causal repeat counts.
+- [x] Added path-only HTTP access logging with regression tests so Shopify authentication query parameters are excluded from new access-log lines.
+- [x] Clean `npm ci --no-audit --no-fund` passed from the final lockfile; `npm ls --depth=0` is clean.
+- [ ] Smoke-test the new server entry against a non-production PostgreSQL instance. Local startup attempted but stopped because no local PostgreSQL server is configured; no staging or production database was used.
+- [ ] Build the Docker image and apply clean-database migrations for this working tree. Previous GitHub Actions evidence applies to commit `d95f14b`, before the current uncommitted changes; Docker CLI is unavailable in this environment.
+- [ ] Re-run current branch validation in GitHub Actions after the tests and logger changes are pushed for review.
 - [ ] Shopify GraphQL code generation could not load the remote Admin API schema during this run because `shopify.dev` DNS resolution failed; rerun when network access is available.
 - [x] GitHub Actions run 261 built the production Docker image successfully (Docker CLI remains unavailable locally).
 - [x] GitHub Actions run 261 applied all migrations to a clean PostgreSQL database and passed the automation-deletion integration test for commit `d95f14b`.
@@ -91,10 +108,11 @@ These checks were performed against the connected development store and local Po
 
 ## Reward schedule and Native Store Credit analytics gates
 
-- [ ] Request Shopify approval for `read_all_orders`, then reauthorize a development/staging installation before testing previous-order and win-back automation.
-- [ ] Reauthorize the staging app with Store Credit account/transaction read scopes.
-- [ ] Validate Native Store Credit analytics against a development store with credits, checkout redemption, refund reversal, expiration, debit revert and multiple currencies; verify coverage warnings at configured limits.
-- [ ] Exercise the 100-account and 1,000-transactions-per-account pagination limits with representative staging data and confirm the warning counts.
+- [ ] Confirm Shopify approval and the active installation grant for `read_all_orders`, then test previous-order and win-back automation using real dev-store customer history. The user authorized requesting Store Credit and all-order scopes, but no reauthorization flow was run because the installed Shopify CLI lacks `shopify store auth` and the installed-app settings showed Store Credit view/edit access already. Exact API scope grants still need verification.
+- [ ] Resolve the live Store Credit account read failure. On 2026-11-30 the staging analytics page reported 0 of 1 known accounts read and 1 failed. Installed-app settings showed Store Credit view/edit access; Render request logs showed HTTP 200 but no GraphQL error. Do not assume missing scopes are the cause until the underlying Admin API error is captured.
+- [ ] Validate actual Shopify Native Store Credit balances and checkout redemption, refund reversal, expiration, debit revert, and currencies against real dev-store records; no balance/transaction comparison was possible while 0/1 account reads failed.
+- [ ] Exercise the 100-account and 1,000-transactions-per-account limits with representative staging data and confirm warning counts; current automated coverage uses test fixtures only.
+- [ ] Test collection INCLUDE/EXCLUDE and scheduled/history conditions against real products and real order history. The new local tests use fixtures; no live orders were placed. Pause/review the active ₹1.00 QA reward rule before any fulfillment trial.
 
 ## Customer email release gates
 
@@ -115,6 +133,7 @@ These checks were performed against the connected development store and local Po
 - [x] Add a safe environment template.
 - [x] Add process liveness and runtime/database readiness probes.
 - [x] Add a one-shot scheduled worker command.
+- [ ] Deploy and verify the local path-only request-logging change in staging. The currently deployed `d95f14b` uses `react-router-serve`, whose access logs include query strings. Existing log visibility/retention should be reviewed; this branch change has not been deployed.
 - [ ] Choose the managed hosting project and configure the real HTTPS app URL.
 - [ ] Provision production PostgreSQL with private connectivity, automated backups, and a tested restore.
 - [ ] Configure production Shopify API credentials, required Store Credit read/write scopes, and a 32+ character worker secret.

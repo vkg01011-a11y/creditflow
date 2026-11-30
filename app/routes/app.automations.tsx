@@ -2482,6 +2482,7 @@ export default function AutomationsPage() {
                     {!editingRuleId ? (
                       <section className="cfa-field cfa-field--full" aria-label="Reward templates">
                         <div className="cfa-label">Start from an editable template</div>
+                        <p className="cfa-template-intro">Welcome cashback checks for a customer’s first order; Returning customer checks for a previous order; Win-back checks for a 60-day gap. Choose a template to fill the form, then review every condition. Templates never activate a rule.</p>
                         <div className="cfa-template-grid">
                           {RULE_TEMPLATES.map((template) => (
                             <button className="cfa-template-button" type="button" key={template.id} onClick={() => applyTemplate(template.id)}>
@@ -2580,7 +2581,7 @@ export default function AutomationsPage() {
                           placeholder="No minimum"
                         />
                         <span className="cfa-help">
-                          The built-in minimum order threshold.
+                          The order must meet this subtotal before the reward can qualify. Leave blank for no minimum.
                         </span>
                       </div>
 
@@ -2975,6 +2976,7 @@ export default function AutomationsPage() {
                         </label>
                         <select
                           id="cf-type"
+                          aria-describedby="cf-type-help"
                           value={form.rewardType}
                           onChange={(event) =>
                             setForm({
@@ -2986,6 +2988,9 @@ export default function AutomationsPage() {
                           <option value="PERCENTAGE">Percentage cashback</option>
                           <option value="FIXED">Fixed store credit</option>
                         </select>
+                        <span className="cfa-help" id="cf-type-help">
+                          Percentage rewards use a share of eligible order value. Fixed rewards grant the same amount for every qualifying order.
+                        </span>
                       </div>
 
                       <div className="cfa-field">
@@ -3038,6 +3043,7 @@ export default function AutomationsPage() {
                           }
                           placeholder="No cap"
                         />
+                        <span className="cfa-help">Caps the credit amount for each qualifying order, including percentage rewards. Leave blank for no cap.</span>
                       </div>
 
                       <div className="cfa-field">

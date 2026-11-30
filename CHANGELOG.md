@@ -1,5 +1,10 @@
 # @shopify/shopify-app-template-react-router
 
+## 2026.12.01
+- Add a resumable merchant setup checklist with persisted shop-scoped completion, Shopify-granted scope verification, and read-only Store Credit access probes.
+- Add the Setup navigation entry, accessible responsive onboarding styles and shared Pikmora design tokens.
+- Improve first-reward template and reward-amount guidance while preserving paused-by-default rules.
+
 ## 2026.10.21
 - Update `@shopify/shopify-app-react-router` to v4, which loads Polaris web components 2.x (`polaris-2.js`) by default. New apps render with the Admin Next look. To stay on Polaris 1.x, pass `polarisUrl="https://cdn.shopify.com/shopifycloud/polaris-1.js"` to both `AppProvider` and `shopifyApp`.
 - Update `@shopify/polaris-types` to v2 so the `s-*` component types match the Polaris version loaded at runtime.

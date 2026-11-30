@@ -152,6 +152,8 @@ model Merchant {
   shopMetadataSyncedAt DateTime?
   shopMetadataRetryAfter DateTime?
   timezone            String?
+  onboardingCompletedSteps String[] @default([])
+  onboardingCompletedAt DateTime?
   status              MerchantStatus @default(ACTIVE)
   installedAt         DateTime       @default(now())
   uninstalledAt       DateTime?
