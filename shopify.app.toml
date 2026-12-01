@@ -5,7 +5,12 @@ application_url = "https://creditflow-staging-web.onrender.com"
 embedded = true
 
 [access_scopes]
-scopes = "read_orders,read_all_orders,read_customers,read_products,read_store_credit_accounts,read_store_credit_account_transactions,write_store_credit_account_transactions"
+scopes = "read_orders,read_all_orders,read_customers,read_products,read_store_credit_accounts,read_store_credit_account_transactions,write_store_credit_account_transactions,write_app_proxy"
+
+[app_proxy]
+url = "/api/promotional-widgets"
+prefix = "apps"
+subpath = "pikmora-perks"
 
 [webhooks]
 api_version = "2026-10"

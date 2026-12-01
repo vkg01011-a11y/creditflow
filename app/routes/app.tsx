@@ -74,6 +74,7 @@ export default function App() {
         <s-link href="/app">Overview</s-link>
         <s-link href="/app/automations">Rewards</s-link>
         <s-link href="/app/automation-history">Store credit &amp; activity</s-link>
+        <s-link href="/app/promotional-widgets">Promotional widgets</s-link>
         <s-link href="/app/notifications">Customer emails</s-link>
         <s-link href="/app/billing">Plan &amp; billing</s-link>
         <s-link href="/app/support">Settings &amp; support</s-link>

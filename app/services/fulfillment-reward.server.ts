@@ -15,7 +15,7 @@ import {
   classifyAutomationExecution,
 } from "../domain/automation-execution.mjs";
 
-type ShopifyAdmin = NonNullable<
+export type ShopifyAdmin = NonNullable<
   Awaited<ReturnType<typeof authenticate.webhook>>["admin"]
 >;
 
@@ -49,7 +49,7 @@ export type ShopifyFulfilledOrder = {
   line_items?: ShopifyOrderLineItem[];
 };
 
-type CustomerConditionData = {
+export type CustomerConditionData = {
   id: string;
   tags: string[];
   numberOfOrders?: number | null;
@@ -220,7 +220,7 @@ function resolvePaymentStatus(order: ShopifyFulfilledOrder): PaymentStatus {
   return "UNKNOWN";
 }
 
-function hasCustomerConditions(conditions: unknown): boolean {
+export function hasCustomerConditions(conditions: unknown): boolean {
   if (!isRecord(conditions)) return false;
   const rules = Array.isArray(conditions.rules) ? conditions.rules : [];
   const groups = Array.isArray(conditions.groups) ? conditions.groups : [];
@@ -232,7 +232,7 @@ function hasCustomerConditions(conditions: unknown): boolean {
   ) || groups.some((group: unknown) => hasCustomerConditions(group));
 }
 
-async function loadCustomerConditionData(
+export async function loadCustomerConditionData(
   admin: ShopifyAdmin,
   customerGid: string,
   orderCreatedAt: string | null,
@@ -342,7 +342,7 @@ async function loadCustomerConditionData(
   }
 }
 
-function hasPreviousOrderConditions(conditions: unknown): boolean {
+export function hasPreviousOrderConditions(conditions: unknown): boolean {
   if (!isRecord(conditions)) return false;
   const rules = Array.isArray(conditions.rules) ? conditions.rules : [];
   const groups = Array.isArray(conditions.groups) ? conditions.groups : [];
@@ -387,7 +387,7 @@ function pageCollectionIds(page: CollectionPage) {
   return page.nodes!.map((item) => numericIdFromGid(item.id, "Collection")!);
 }
 
-async function loadProductCollectionMembership(
+export async function loadProductCollectionMembership(
   admin: ShopifyAdmin,
   productIds: string[],
   targetCollectionIds: string[],

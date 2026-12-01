@@ -175,6 +175,7 @@ model Merchant {
   creditReversals CreditReversal[]
   emailSettings   EmailNotificationSettings?
   billingUsageEvents BillingUsageEvent[]
+  promotionalWidgets PromotionalWidget[]
 
   @@index([status, createdAt])
 }
@@ -691,4 +692,29 @@ model BillingUsageEvent {
   @@unique([shop, orderGid])
   @@index([status, nextAttemptAt])
   @@index([shop, status, nextAttemptAt])
+}
+
+
+// Merchant-authored placements store presentation only; Shopify remains the
+// authority for Store Credit balances and transactions.
+model PromotionalWidget {
+  id String @id @default(cuid())
+  shop String
+  name String @db.VarChar(80)
+  placements String[] @default(["PRODUCT"])
+  headline String @db.VarChar(120)
+  message String @db.VarChar(240)
+  profileHeadline String @default("Your next order can earn Store Credit") @db.VarChar(120)
+  profileMessage String @default("Add products to your cart to see your estimated Store Credit reward.") @db.VarChar(240)
+  style String @default("CARD") @db.VarChar(20)
+  accentColor String @default("#5B21B6") @db.VarChar(7)
+  backgroundColor String @default("#F7F2FC") @db.VarChar(7)
+  textColor String @default("#28183B") @db.VarChar(7)
+  priority Int @default(100)
+  enabled Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  merchant Merchant @relation(fields:[shop],references:[shop],onDelete:Cascade)
+  @@index([shop,enabled,priority])
+  @@index([shop,createdAt])
 }
