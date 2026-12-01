@@ -21,7 +21,7 @@ export type PromotionalWidgetPreviewLine = {
   lineTotal: string | number;
 };
 export function normalizePromotionalWidgetSettings(input: unknown): PromotionalWidgetSettings;
-export function normalizePromotionalWidgetPreviewRequest(input: {
+export function normalizePromotionalWidgetPreviewRequest(input: Record<string, unknown> & {
   placement: PromotionalWidgetPlacement;
   currencyCode?: string | null;
   orderSubtotal?: string | number | null;
