@@ -6,8 +6,9 @@ Updated: 2026-12-01
 
 - Worktree: `C:\Projects\CreditFlow`
 - Expected branch: `feature/reliability-webhook-queue`
-- Current M3/M4 implementation commit: `76dd2bf` (`feat: harden refund reversals and transactional email`), pushed to `origin/feature/reliability-webhook-queue`.
-- GitHub Actions run 269 passed clean PostgreSQL migrations, all three database integration tests, tests, typecheck, lint, production build and container build for `76dd2bf`. Render staging deploy `dep-dc75un7b9u1s7382eu70` is live after its pre-deploy migration succeeded; `/readyz` is configured as the health check. The direct local HTTP probe could not resolve the staging hostname.
+- Current feature-branch head: `e27ace0559cad58af2dd8c7e4ef3f97a348302cc` (`fix: import expiry reminder day normalizer`), pushed to `origin/feature/reliability-webhook-queue`.
+- GitHub Actions run **316** passed clean PostgreSQL migrations, automation deletion, refund reservation concurrency/recovery, email provider events/reversal links, worker claim SQL, expiry scan pagination/crash recovery, privacy lifecycle, full automated tests, TypeScript, ESLint, production build and Docker build.
+- Render staging web and worker are live at `e27ace0`. The web logs show `/readyz` HTTP 200; scheduled worker invocations return HTTP 200. Sample worker summaries reported zero jobs claimed, so this confirms an idle worker is healthy, not that real merchant work has been processed.
 - PR #1 remains open and draft. No merge or production deployment occurred. The follow-up acceptance and documentation update is limited to the existing feature branch.
 
 ## Product and architecture invariants
@@ -34,24 +35,40 @@ Other major areas:
 - Privacy: `app/services/privacy.server.ts`, privacy webhook routes and protected request pages. Payloads are minimized; redaction pseudonymizes or removes shop/customer-linked records.
 - Operations/health: `app/routes/app.operations.tsx`, `app/domain/worker-health.mjs`, `app/domain/runtime-readiness.mjs`, `/healthz`, `/readyz`.
 
-## Milestones 3 and 4 — current status (2026-12-01)
+## Milestones 1–4 — acceptance decision (2026-12-01)
 
-### Milestone 3 — Refund & Credit Reliability: Partially Completed
+### Milestone 1 — Advanced Reward Automation: code/CI/staging accepted; live store acceptance pending
 
-- Refund arithmetic consumes only the saved grant snapshot and exact currency minor units. Partial/out-of-order refunds accrue cumulatively and cap at the original grant amount. Debits target the exact Native Store Credit account ID saved with the grant; missing account IDs, currency, product/subtotal information, reward basis, or inconsistent totals become review work.
-- A unique reservation per shop/refund/grant is created under a PostgreSQL grant-row lock. Duplicate/concurrent deliveries do not issue a second debit. Confirmed Shopify transaction IDs are written before final grant/ledger updates; timeout, interrupted lease, insufficient credit and failed finalization remain review-only pending reconciliation. Shopify's debit mutation accepts an account or owner ID; the app chooses the saved account ID. See [Shopify's debit mutation](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/storeCreditAccountDebit).
-- Local unit tests cover discounted eligible-item calculations, multiple partials/full refund, over-cap totals, duplicate concurrency, refund-before-fulfillment, missing data, legacy snapshot, ambiguous timeout, insufficient funds, persisted transaction reference after local failure, and notification suppression for uncertain reversals. PostgreSQL-gated tests cover concurrency, partial/full accumulation, before-fulfillment recovery and interrupted worker lease; test Shopify responses are deterministic fixtures, not live Shopify evidence.
-- PostgreSQL integration tests passed in GitHub Actions run 269. Production acceptance remains incomplete until a safe dev-store reconciliation exercise checks actual Shopify refund debit transaction and account references. The app does not compute Native Store Credit balance from its ledger.
+- Reward conditions, paused-by-default creation, collection targeting, schedule windows, customer-history conditions, read-only simulation and execution history are implemented.
+- Added a fail-closed collection-membership fix: product results are keyed by Shopify GID, collection pages and cursors are validated, page two is fetched when needed for EXCLUDE rules, and an unavailable later page becomes `REVIEW_REQUIRED` rather than a false “not in excluded collection” result.
+- Both new service-boundary regressions passed in CI #316; this code is deployed to staging.
+- Live all-time previous-order/win-back testing remains blocked because the installed dev store does not grant `read_all_orders`. Do not place a fulfillment test order while the active `CreditFlow QA - Fixed Credit` rule is enabled; it awards ₹1.00 and must be reviewed/paused by the merchant first.
 
-### Milestone 4 — Branded Customer Email System: Partially Completed
+### Milestone 2 — Native Shopify Store Credit Analytics: diagnostic code accepted; live analytics acceptance pending
 
-- Shopify-native, branded and disabled modes remain exclusive. Custom issuance, opt-in expiry and confirmed reversal notices use durable notification rows and stable Resend idempotency. Merchant content is escaped; templates include plain text, accessible CTA contrast, HTTPS-only logo URLs and exact currency formatting.
-- `/webhooks/resend` verifies Resend/Svix signatures against the raw payload and deduplicates events by provider event ID. `ACCEPTED` is distinct from provider-evidenced `DELIVERED`; bounce/failure/suppression statuses are retained. Permanent bounce/complaint hashes are shop/customer-scoped and customer redaction removes them.
-- Unit tests cover email queue eligibility, channel exclusivity, provider errors/retry bounds, idempotency window, expiry transaction re-checks, partial reversal notice linking, uncertain reversal suppression, signatures, event idempotency/order, permanent bounces, safe rendering and customer-redaction suppression cleanup. PostgreSQL-gated tests assert persisted provider event/reversal links and unique suppression records.
-- Shopify's `storeCreditAccountDebit` contract for Admin API `2026-10` accepts either a Store Credit account or account-owner ID. CreditFlow uses the exact saved account ID and reviews grants without it; unit/database fixtures assert the mutation target. See [Shopify's debit mutation](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/storeCreditAccountDebit).
-- Live provider setup and delivery are not verified. Before enabling branded email in staging, set private `RESEND_WEBHOOK_SECRET` and register the exact staging HTTPS `/webhooks/resend` endpoint in Resend. Verify sender domain and real inbox rendering/delivery. The existing HTTPS logo URL field is adequate; no upload workflow is being introduced.
+- Analytics continues to use Shopify Native Store Credit balances and transactions as the authority; it does not infer balances from the Pikmora ledger.
+- The service now captures safe per-account failure diagnostics (HTTP status, GraphQL error codes and field paths only). It avoids raw GraphQL messages, account/customer identifiers and query variables. The UI displays these diagnostics, and a CI regression verifies sensitive request identifiers and account GIDs are not exposed.
+- The diagnostic implementation passed CI #316 and is deployed to staging.
+- No `/app/analytics` request or diagnostic event appeared in the inspected post-deploy Render log window. The live 0/1 account-read issue has therefore not yet been re-tested with the diagnostic code; no balance or transaction reconciliation is accepted. Open Analytics in the staging embedded app and read the displayed code/path before changing scopes or query structure.
+- The installed dev-store scope response previously showed `read_store_credit_accounts` and `read_store_credit_account_transactions` granted, but `read_all_orders` absent. That scope is a separate M1 gate.
 
-Local validation after these changes: `npm test` passed 169 tests and skipped 6 database-gated tests; focused refund tests passed 20 and skipped the 4 PostgreSQL integration cases. Prisma schema validation and client generation, TypeScript typecheck, ESLint and production build passed. Validation used a temporary localhost URL only to parse Prisma schema. CI run 269 additionally passed clean PostgreSQL migration/integration and Docker image builds. No live Shopify debit mutation or real Resend send was exercised.
+### Milestone 3 — Refund & Credit Reliability: code and PostgreSQL/CI acceptance accepted; live Shopify reconciliation pending
+
+- Refund arithmetic requires the immutable saved grant snapshot and exact minor-unit currency math. Unique shop/refund/grant reservations serialize under a grant-row lock; confirmed Shopify debit transaction IDs are persisted before local finalization. Missing basis/account data, insufficient credit, timeout or uncertain finalization routes to review; the app never blindly retries an ambiguous debit.
+- GitHub Actions #316 passed clean PostgreSQL migrations, refund reservation concurrency/cumulative partial-full/before-fulfillment/stale-lease tests, and PostgreSQL privacy lifecycle tests for customer export, customer redaction and shop redaction.
+- These database fixtures use deterministic/stubbed Shopify mutation responses. Actual Shopify debit mutation and dev-store reconciliation of debit transaction/account references remain pending.
+
+### Milestone 4 — Branded Customer Email System: code and PostgreSQL/CI acceptance accepted; live Resend acceptance pending
+
+- Shopify-native, branded and disabled modes are exclusive. Branded issue, expiry and confirmed-reversal messages use durable notifications, safe HTML/plain-text templates, stable provider idempotency and provider correlation tags. Signed Svix/Resend events are deduplicated; acceptance is distinct from delivery; permanent bounce/complaint suppression is HMAC-scoped and removed on customer redaction.
+- GitHub Actions #316 passed PostgreSQL provider-event/reversal-link/suppression tests, a retry-claim test proving `firstAttemptAt` is initialized once and preserved across retries, expiry-scan pagination/interruption recovery, and customer privacy cleanup. It also passed the expiry-schedule helper regression ensuring changed settings reset the cursor/lease.
+- Real Resend API send, signed webhook receipt, sender-domain verification and inbox rendering/delivery remain unverified. Configure private `RESEND_API_KEY`, `CREDITFLOW_EMAIL_FROM` and `RESEND_WEBHOOK_SECRET`, register the exact staging `POST /webhooks/resend` endpoint, verify the sender domain, then conduct a controlled inbox test before enabling branded email.
+
+### Shared validation and release state
+
+- CI run **316** passed the entire pipeline, including PostgreSQL migrations and all configured DB integration tests, full tests, TypeScript, ESLint, production build and Docker image build.
+- Staging web and cron worker are live at `e27ace0`. `/readyz` returned 200 and scheduled worker runs returned HTTP 200; sample worker summaries showed zero jobs claimed. This proves the worker is healthy while idle, not that a live merchant queue has been processed.
+- PR #1 remains open and draft. No merge, production deployment, Shopify scope/config change, active reward rule change, live refund debit, or real Resend email was performed.
 
 ## Pricing source and external dependency
 
@@ -74,23 +91,12 @@ Branded issuance email and expiry reminders are Professional/Business features. 
 
 ## Current milestone acceptance status
 
-### 1. Advanced Reward Automation — not production accepted
-
-Eight local mocked service-boundary tests passed for collection INCLUDE/EXCLUDE, schedule timezone boundaries, previous-order history beyond 60 days, win-back, fail-closed unavailable history, failed conditions with no credit mutation, collection lookup failure to `REVIEW_REQUIRED`, paused creation, and simulator isolation. These fixtures are not live Shopify evidence. No real product membership, customer history, or fulfillment test was exercised in this run. The development store currently has an active `CreditFlow QA - Fixed Credit` rule granting ₹1.00; pause/review it before creating test orders.
-
-### 2. Native Shopify Store Credit Analytics — failed live acceptance
-
-Five local mocked service-boundary tests passed for Shopify-sourced balance, currency grouping, account/history caps, failed-account coverage, and non-causal repeat-order counts. The staging Analytics page still reports 0 of 1 known accounts read and 1 failed, with no balance or transaction records to compare. On 2026-12-01 the Setup page's separate read-only probes successfully queried an existing Shopify-issued Store Credit account and transaction, and the installed-scope response showed both Store Credit scopes granted. This makes the analytics failure a query-path discrepancy to diagnose; it does not establish that analytics reconciliation works. No actual balance, checkout redemption, refund reversal, expiration, debit revert, or multiple-currency comparison was possible. Do not report this milestone as production-safe.
-
-The Setup route's live `currentAppInstallation.accessScopes` response showed `read_store_credit_accounts` and `read_store_credit_account_transactions` granted, but `read_all_orders` not granted. No scope reauthorization or Shopify config deploy was performed. All-time previous-order/win-back testing remains blocked until the dev-store installation receives `read_all_orders` (and any Shopify approval that scope requires). The earlier analytics error must be diagnosed using a safe GraphQL error path before considering a Store Credit scope change.
+The authoritative M1–M4 decisions and evidence are in **Milestones 1–4 — acceptance decision** above. In short: M1 code/CI/staging accepted but live order-history testing is blocked; M2 diagnostics are deployed but live Analytics remains unverified; M3 and M4 code/database acceptance passed CI #316, with live Shopify debit and Resend delivery still outstanding.
 
 ## Validation from the current local worktree
 
-- `npm test`: 134 passed, 1 skipped (PostgreSQL rule-deletion integration test; no local database configured).
-- `npm run typecheck`: passed.
-- `npm run lint`: passed.
-- `npm run build`: passed, with existing React Router future-flag warnings.
-- `npx prisma validate`: passed after setting a temporary localhost placeholder `DATABASE_URL`; it did not connect to a database.
+- Current authoritative validation is GitHub Actions run **316** for head `e27ace0`: clean PostgreSQL migrations and all configured integration tests, full automated suite, TypeScript typecheck, ESLint, production build and Docker image build all passed.
+- Older local validation records below describe earlier commits only and are superseded by run 316 for the current branch head.
 - `npm ci --no-audit --no-fund` passed from the final lockfile, `npm ls --depth=0` passed, and the package/lockfile root dependency declarations match.
 - Docker build was not run because the Docker CLI is unavailable in this environment.
 - A local app server smoke test was blocked because `shopify.server.ts` initializes PostgreSQL session storage and no local PostgreSQL instance is configured. No Render database was used for local testing.
