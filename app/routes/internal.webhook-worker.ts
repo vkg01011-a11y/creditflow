@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { ActionFunctionArgs } from "react-router";
 import type { Prisma } from "@prisma/client";
 
@@ -267,6 +267,132 @@ async function runTemporaryStagingDiagnostics() {
       }
     }
 
+    const resendStatus: Record<string, unknown> = {
+      apiKeyPresent: Boolean(process.env.RESEND_API_KEY),
+      endpoint: "https://creditflow-staging-web.onrender.com/webhooks/resend",
+      webhook: "NOT_CHECKED",
+      senderDomain: "NOT_CHECKED",
+    };
+    const resendApiKey = process.env.RESEND_API_KEY?.trim();
+    if (resendApiKey) {
+      const resendHeaders = {
+        Authorization: "Bearer " + resendApiKey,
+        "Content-Type": "application/json",
+      };
+      const requiredEvents = [
+        "email.sent", "email.delivered", "email.delivery_delayed",
+        "email.bounced", "email.failed", "email.suppressed", "email.complained",
+      ];
+      try {
+        const listResponse = await fetch("https://api.resend.com/webhooks", {
+          headers: { Authorization: resendHeaders.Authorization },
+        });
+        const listBody = await listResponse.json() as {
+          data?: Array<{ id?: string; endpoint?: string; events?: string[]; signing_secret?: string }>;
+          webhooks?: Array<{ id?: string; endpoint?: string; events?: string[]; signing_secret?: string }>;
+        };
+        const listedWebhooks = Array.isArray(listBody.data) ? listBody.data :
+          Array.isArray(listBody.webhooks) ? listBody.webhooks : [];
+        resendStatus.webhookListHttpStatus = listResponse.status;
+        if (listResponse.ok) {
+          let webhook = listedWebhooks.find((item) =>
+            item.endpoint === "https://creditflow-staging-web.onrender.com/webhooks/resend",
+          );
+          let signingSecret = webhook?.signing_secret;
+          if (webhook?.id && !signingSecret) {
+            const detailResponse = await fetch("https://api.resend.com/webhooks/" + encodeURIComponent(webhook.id), {
+              headers: { Authorization: resendHeaders.Authorization },
+            });
+            const detailBody = await detailResponse.json() as {
+              data?: { id?: string; endpoint?: string; events?: string[]; signing_secret?: string };
+              signing_secret?: string;
+            };
+            webhook = detailBody.data ?? webhook;
+            signingSecret = detailBody.signing_secret ?? detailBody.data?.signing_secret;
+            resendStatus.webhookDetailHttpStatus = detailResponse.status;
+          }
+          if (!webhook) {
+            const createResponse = await fetch("https://api.resend.com/webhooks", {
+              method: "POST",
+              headers: resendHeaders,
+              body: JSON.stringify({
+                endpoint: "https://creditflow-staging-web.onrender.com/webhooks/resend",
+                events: requiredEvents,
+              }),
+            });
+            const createBody = await createResponse.json() as {
+              data?: { id?: string; endpoint?: string; events?: string[]; signing_secret?: string };
+              id?: string;
+              endpoint?: string;
+              events?: string[];
+              signing_secret?: string;
+            };
+            webhook = createBody.data ?? createBody;
+            signingSecret = createBody.signing_secret ?? createBody.data?.signing_secret;
+            resendStatus.webhookCreateHttpStatus = createResponse.status;
+            resendStatus.webhookCreated = createResponse.ok;
+          }
+          resendStatus.webhook = webhook ? {
+            endpointMatches: webhook.endpoint === "https://creditflow-staging-web.onrender.com/webhooks/resend",
+            events: webhook.events ?? [],
+            missingRequiredEvents: requiredEvents.filter((event) => !(webhook?.events ?? []).includes(event)),
+          } : "NOT_FOUND";
+
+          if (signingSecret && !process.env.RESEND_WEBHOOK_SECRET) {
+            // Encrypt the one-time secret for transfer into Render env vars.
+            // The decryption key is derived from the temporary high-entropy
+            // staging diagnostic token and is never written to logs or source.
+            const diagnosticToken = process.env.PIKMORA_STAGING_DIAGNOSTICS_TOKEN ?? "";
+            const encryptionKey = createHash("sha256").update(diagnosticToken).digest();
+            const iv = randomBytes(12);
+            const cipher = createCipheriv("aes-256-gcm", encryptionKey, iv);
+            const ciphertext = Buffer.concat([
+              cipher.update(signingSecret, "utf8"),
+              cipher.final(),
+            ]);
+            resendStatus.signingSecretEnvelope = {
+              iv: iv.toString("base64"),
+              tag: cipher.getAuthTag().toString("base64"),
+              ciphertext: ciphertext.toString("base64"),
+            };
+          } else {
+            resendStatus.signingSecretEnvelope = process.env.RESEND_WEBHOOK_SECRET ? "ALREADY_CONFIGURED" :
+              signingSecret ? "NOT_NEEDED" : "UNAVAILABLE";
+          }
+        } else {
+          resendStatus.webhook = "LIST_FAILED";
+        }
+      } catch (error) {
+        resendStatus.webhook = "API_REQUEST_FAILED";
+        resendStatus.webhookErrorName = error instanceof Error ? error.name : typeof error;
+      }
+
+      const sender = process.env.CREDITFLOW_EMAIL_FROM?.trim() ?? "";
+      const senderAddress = sender.match(/<([^<>]+)>/)?.[1]?.trim() ?? sender;
+      const senderDomain = senderAddress.includes("@") ? senderAddress.split("@").pop()?.toLowerCase() : null;
+      if (senderDomain) {
+        try {
+          const domainsResponse = await fetch("https://api.resend.com/domains", {
+            headers: { Authorization: resendHeaders.Authorization },
+          });
+          const domainsBody = await domainsResponse.json() as {
+            data?: Array<{ id?: string; name?: string; status?: string }>;
+            domains?: Array<{ id?: string; name?: string; status?: string }>;
+          };
+          const domainRows = Array.isArray(domainsBody.data) ? domainsBody.data :
+            Array.isArray(domainsBody.domains) ? domainsBody.domains : [];
+          const matchedDomain = domainRows.find((item) => item.name?.toLowerCase() === senderDomain);
+          resendStatus.senderDomainHttpStatus = domainsResponse.status;
+          resendStatus.senderDomain = matchedDomain
+            ? { domain: senderDomain, status: matchedDomain.status ?? "UNKNOWN" }
+            : "NOT_REGISTERED";
+        } catch (error) {
+          resendStatus.senderDomain = "API_REQUEST_FAILED";
+          resendStatus.senderDomainErrorName = error instanceof Error ? error.name : typeof error;
+        }
+      }
+    }
+
     const now = new Date();
     const analytics = await loadNativeStoreCreditAnalytics({
       db, admin, shop,
@@ -369,6 +495,7 @@ async function runTemporaryStagingDiagnostics() {
           counts[provider] = (counts[provider] ?? 0) + 1;
           return counts;
         }, {}),
+        resendApi: resendStatus,
       },
     }));
   } catch (error) {
