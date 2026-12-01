@@ -42,33 +42,34 @@ Other major areas:
 - Reward conditions, paused-by-default creation, collection targeting, schedule windows, customer-history conditions, read-only simulation and execution history are implemented.
 - Added a fail-closed collection-membership fix: product results are keyed by Shopify GID, collection pages and cursors are validated, page two is fetched when needed for EXCLUDE rules, and an unavailable later page becomes `REVIEW_REQUIRED` rather than a false “not in excluded collection” result.
 - Both service-boundary regressions passed in current-head code CI #365. The collection-targeting implementation was previously reported deployed, but deployment of the later branch revision is not verified.
-- Live all-time previous-order/win-back testing remains blocked because the installed dev store does not grant `read_all_orders`. Do not place a fulfillment test order while the active `CreditFlow QA - Fixed Credit` rule is enabled; it awards ₹1.00 and must be reviewed/paused by the merchant first.
+- Live all-time previous-order/win-back testing remains blocked because the installed dev store does not grant `read_all_orders`. Current Render diagnostics show both saved reward rules are paused, including `CreditFlow QA - Fixed Credit`; no fulfillment test order was placed during this review. Shopify's Partner Dashboard approval and app-config deployment/merchant scope approval remain external steps.
 
 ### Milestone 2 — Native Shopify Store Credit Analytics: diagnostic code accepted; live analytics acceptance pending
 
 - Analytics continues to use Shopify Native Store Credit balances and transactions as the authority; it does not infer balances from the Pikmora ledger.
 - The service now captures safe per-account failure diagnostics (HTTP status, GraphQL error codes and field paths only). It avoids raw GraphQL messages, account/customer identifiers and query variables. The UI displays these diagnostics, and a CI regression verifies sensitive request identifiers and account GIDs are not exposed.
-- The safe diagnostic implementation passed current-head code CI #365. Its live failure code/path still needs a fresh `/app/analytics` request on the current staging deployment.
-- No `/app/analytics` request or diagnostic event appeared in the inspected post-deploy Render log window. The live 0/1 account-read issue has therefore not yet been re-tested with the diagnostic code; no balance or transaction reconciliation is accepted. Open Analytics in the staging embedded app and read the displayed code/path before changing scopes or query structure.
-- The installed dev-store scope response previously showed `read_store_credit_accounts` and `read_store_credit_account_transactions` granted, but `read_all_orders` absent. That scope is a separate M1 gate.
+- The safe diagnostics passed CI #365. On 2026-12-01, the deployed staging `loadNativeStoreCreditAnalytics` path successfully read the one known account and complete history (1/1, zero failed accounts, zero incomplete histories, no cap warning); separate read-only balance and detailed-history probes returned HTTP 200 without GraphQL errors.
+- An authenticated browser request to `/app/analytics` was not present in the inspected Render request logs, so the UI render/formatting path still needs a browser smoke test. This is distinct from the service-level account-read failure, which is no longer reproduced.
+- The same staging diagnostics confirmed that `read_store_credit_accounts` and `read_store_credit_account_transactions` are granted, while `read_all_orders` is not. The missing all-orders scope is an M1 issue, not the Store Credit analytics permission.
 
 ### Milestone 3 — Refund & Credit Reliability: code and PostgreSQL/CI acceptance accepted; live Shopify reconciliation pending
 
 - Refund arithmetic requires the immutable saved grant snapshot and exact minor-unit currency math. Unique shop/refund/grant reservations serialize under a grant-row lock; confirmed Shopify debit transaction IDs are persisted before local finalization. Missing basis/account data, insufficient credit, timeout or uncertain finalization routes to review; the app never blindly retries an ambiguous debit.
 - GitHub Actions #365 passed clean PostgreSQL migrations, refund reservation concurrency/cumulative partial-full/before-fulfillment/stale-lease tests, and PostgreSQL privacy lifecycle tests for customer export, customer redaction and shop redaction.
-- These database fixtures use deterministic/stubbed Shopify mutation responses. Actual Shopify debit mutation and dev-store reconciliation of debit transaction/account references remain pending.
+- These database fixtures use deterministic/stubbed Shopify mutation responses. Actual Shopify debit mutation and dev-store reconciliation of debit transaction/account references remain pending. Staging diagnostics show one existing `REVIEW_REQUIRED` reversal with zero amount and a generic review-reason category; it must remain for manual reconciliation and must not be blindly retried.
 
 ### Milestone 4 — Branded Customer Email System: code and PostgreSQL/CI acceptance accepted; live Resend acceptance pending
 
 - Shopify-native, branded and disabled modes are exclusive. Branded issue, expiry and confirmed-reversal messages use durable notifications, safe HTML/plain-text templates, stable provider idempotency and provider correlation tags. Signed Svix/Resend events are deduplicated; acceptance is distinct from delivery; permanent bounce/complaint suppression is HMAC-scoped and removed on customer redaction.
 - GitHub Actions #365 passed PostgreSQL provider-event/reversal-link/suppression tests, a retry-claim test proving `firstAttemptAt` is initialized once and preserved across retries, expiry-scan pagination/interruption recovery, and customer privacy cleanup. The full suite also passed the expiry-schedule helper regression ensuring changed settings reset the cursor/lease.
-- Real Resend API send, signed webhook receipt, sender-domain verification and inbox rendering/delivery remain unverified. Configure private `RESEND_API_KEY`, `CREDITFLOW_EMAIL_FROM` and `RESEND_WEBHOOK_SECRET`, register the exact staging `POST /webhooks/resend` endpoint, verify the sender domain, then conduct a controlled inbox test before enabling branded email.
+- Staging diagnostics show the configured `RESEND_API_KEY` is rejected with HTTP 401 by both Resend webhook-list and domain-list endpoints. Therefore sender-domain registration is unknown (not confirmed absent); `RESEND_WEBHOOK_SECRET` is missing. Shopify-native issue email is selected and expiry reminders are disabled. Do not enable branded email until a valid private API key, verified sender domain, signed webhook secret/callback, and real inbox send are verified.
 
 ### Shared validation and release state
 
-- CI run **365** passed the full app-code validation pipeline on `0827b576`, including clean PostgreSQL migrations, all configured database integrations, full tests, TypeScript, ESLint, production build and Docker image build. Runs #366/#367 were created for the first readiness-doc commit; later docs-only commits also trigger validation.
-- Last verified staging web/cron revision: `e27ace0` (older than current app-code revision). Its `/readyz` and worker calls returned HTTP 200 with zero jobs claimed. Current branch deployment and live queue processing remain unverified.
-- PR #1 remains open and draft. No merge, production deployment, Shopify scope/config change, active reward rule change, live refund debit, or real Resend email was performed.
+- CI run **365** passed the app-code revision `0827b576`, including clean PostgreSQL migrations, configured database integrations, tests, TypeScript, ESLint, production build and Docker image build. A temporary diagnostics worker hook was removed in branch commit `01cef332` and its missing crypto helper import was restored in `0ab64b7`; CI #378/#379 is pending for `0ab64b7`.
+- Render's last verified staging web deploy is `0827b576`; the worker most recently deployed the docs branch head `da8561b`. The web `/readyz` endpoint returned repeated HTTP 200 responses, recent HTTP metrics showed only 200 responses (no 500s), and the worker's scheduled runs succeeded roughly every minute. The PostgreSQL resource is available; observed CPU/memory were low. Direct SQL inspection was blocked by the database's empty external IP allowlist, which was not modified.
+- The diagnostics snapshot also showed one `REVIEW_REQUIRED` credit reversal, an invalid/unauthorized Resend API key (HTTP 401), and no Resend webhook secret. Both reward rules are paused.
+- PR #1 remains open and draft. No merge, production deployment, Shopify scope/config update, live refund debit, or real Resend email was performed.
 
 ## Pricing source and external dependency
 
@@ -91,7 +92,7 @@ Branded issuance email and expiry reminders are Professional/Business features. 
 
 ## Current milestone acceptance status
 
-The authoritative M1–M4 decisions and evidence are in **Milestones 1–4 — acceptance decision** above. In short: M1 code/CI accepted but live all-time history is blocked by the missing installed `read_all_orders` grant; M2 safe diagnostics pass CI but the live Analytics failure still needs a fresh request; M3 and M4 code/database acceptance passed current-head CI #365, with live Shopify debit and Resend delivery still outstanding.
+The authoritative M1–M4 decisions and evidence are in **Milestones 1–4 — acceptance decision** above. In short: M1 is blocked on approval/deployment/merchant consent for `read_all_orders`; M2 service-level live account/history reads now pass, but authenticated page rendering remains unverified; M3 code/DB acceptance passes while one live reversal requires manual review and no debit re-test was attempted; M4 code/DB acceptance passes while Resend authentication, sender domain, signing secret and inbox delivery remain outstanding.
 
 ## Validation from the current local worktree
 
@@ -110,12 +111,12 @@ Staging access logs from the earlier deployed `react-router-serve` format record
 
 ## Next safe steps
 
-1. Grant `read_all_orders` to the development-store installation, then test collection targeting, schedules, previous-order history and win-back against real Shopify products/customer history. Review/pause the active ₹1.00 QA reward rule before any fulfillment test.
-2. Diagnose why the Analytics route fails its known account read while Setup's read-only account and transaction probes succeed. Keep diagnostics free of query tokens, customer/order PII, and full GraphQL variables; reconcile balances only after Analytics returns real records.
-3. Validate real native Store Credit redemption, refund reversal, expiry, debit reversal, multiple currencies, and account/transaction pagination limits.
-4. Configure and verify Shopify Partner Dashboard plan handles, meter tiers, trials, App Events permissions and private Partner API credentials; staging currently shows no connected plan/usage data.
-5. Configure a real support address and verify the Resend sender domain, then test email delivery/retry in a real inbox.
-6. Review the reported 39 dependency audit findings (8 moderate, 31 high), complete remaining worker/privacy/install/uninstall tests and the broader route accessibility review, then finish production/privacy/backup/restore gates before any launch decision.
+1. Request/confirm Shopify's protected `read_all_orders` approval in the Partner Dashboard, deploy the updated app config, have the development-store merchant approve the new required scope, and verify the granted scope before testing real previous-order/win-back history. Keep both reward rules paused until the QA plan is ready.
+2. Open `/app/analytics` in an authenticated staging browser and confirm INR balance/transaction UI rendering and coverage messaging; the service-level Shopify account and history query now returns successfully.
+3. Investigate the existing `REVIEW_REQUIRED` reversal using an auditable manual review against the matching Shopify refund and account transaction; do not repeat any uncertain debit. Then validate live checkout redemption, refund debit, expiry, debit reversal and currency handling with controlled tests.
+4. Configure and verify Shopify Partner Dashboard plan handles, meter tiers, trials, App Events permissions and private Partner API credentials; staging billing still needs a separate live Partner API check.
+5. Replace the staging Resend API key that receives HTTP 401, verify the sender domain, register `/webhooks/resend`, set the signing secret privately, then test email delivery/retry in a real inbox. Keep Shopify-native mode selected until these gates pass.
+6. Review the reported 39 dependency audit findings (8 moderate, 31 high), complete install/uninstall and worker concurrency/lease tests, then finish production/privacy/backup/restore gates before any launch decision.
 
 ## Milestone 5 audit and implementation plan — 2026-12-01
 
