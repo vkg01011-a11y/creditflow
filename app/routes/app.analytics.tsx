@@ -116,7 +116,7 @@ export default function StoreCreditAnalyticsPage() {
 
         {coverageIncomplete ? (
           <div className="ppa-warning" role="status">
-            Data coverage is partial. {data.coverage.accountDataCount} of {data.coverage.knownAccountCount} known Native Store Credit accounts were read; {data.coverage.failedAccountCount} account reads failed, {data.coverage.cappedAccountCount} were beyond the per-load account limit, and {data.coverage.transactionHistoryIncompleteCount} histories reached the pagination limit. The figures below cover only data Shopify returned.
+            Data coverage is partial. {data.coverage.accountDataCount} of {data.coverage.knownAccountCount} known Native Store Credit accounts were read; {data.coverage.failedAccountCount} balance reads failed, {data.coverage.cappedAccountCount} accounts were beyond the per-load limit, and {data.coverage.transactionHistoryIncompleteCount} transaction histories are incomplete. The figures below include only data Shopify returned.
           </div>
         ) : null}
         {accountReadDiagnostics.length ? (
