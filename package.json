@@ -73,7 +73,8 @@
   ],
   "overrides": {
     "p-map": "^4.0.0",
-    "qs": "^6.16.0"
+    "qs": "^6.16.0",
+    "cross-spawn": "7.1.0"
   },
   "resolutions": {
     "qs": "^6.16.0"
