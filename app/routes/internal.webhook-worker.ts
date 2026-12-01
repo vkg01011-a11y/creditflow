@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { ActionFunctionArgs } from "react-router";
 import type { Prisma } from "@prisma/client";
 
+import { unauthenticated } from "../shopify.server";
 import db from "../db.server";
 
 
