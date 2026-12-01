@@ -227,14 +227,22 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
   });
 
   const failedAccountResults = accountResults.filter((result) => result.error);
+  const failedAccountDiagnostics: AccountReadDiagnostics[] = accountResults.flatMap((result) =>
+    "diagnostics" in result ? [result.diagnostics] : [],
+  );
+  const uniqueAccountReadDiagnostics = Array.from(
+    new Map<string, AccountReadDiagnostics>(
+      failedAccountDiagnostics.map((diagnostics) => [
+        JSON.stringify(diagnostics),
+        diagnostics,
+      ] as const),
+    ).values(),
+  ).slice(0, 5);
+
   if (failedAccountResults.length > 0) {
-    const uniqueDiagnostics = [...new Map(failedAccountResults.map((result) => [
-      JSON.stringify(result.diagnostics),
-      result.diagnostics,
-    ])).values()].slice(0, 5);
     console.error("[Pikmora Perks] Native Store Credit analytics account reads failed", {
       failedAccountCount: failedAccountResults.length,
-      diagnostics: uniqueDiagnostics,
+      diagnostics: uniqueAccountReadDiagnostics,
     });
   }
 
@@ -280,10 +288,7 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
       transactionHistoryCompleteCount: accountResults.filter((result) => !result.error && result.complete).length,
       transactionHistoryIncompleteCount: accountResults.filter((result) => !result.error && !result.complete).length,
       failedAccountCount: failedAccountResults.length,
-      accountReadDiagnostics: [...new Map(failedAccountResults.map((result) => [
-        JSON.stringify(result.diagnostics),
-        result.diagnostics,
-      ])).values()].slice(0, 5),
+      accountReadDiagnostics: uniqueAccountReadDiagnostics,
       cappedAccountCount: Math.max(0, knownAccountCount - selectedAccountIds.length),
       repeatOrderCount: Number(repeatPurchaseRows[0]?.repeatOrderCount ?? 0),
       repeatCustomerCount: Number(repeatPurchaseRows[0]?.repeatCustomerCount ?? 0),
