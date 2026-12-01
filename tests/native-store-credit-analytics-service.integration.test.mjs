@@ -169,6 +169,32 @@ test("service-boundary fixture: the 1,000-transaction history cap reports incomp
   assert.equal(result.coverage.transactionHistoryCompleteCount, 0);
 });
 
+test("Analytics transaction query requests IDs only on transaction types that expose them", async () => {
+  const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/query-shape", latestIssuedAt: new Date() }];
+  const { db } = makeDb({ accountRows });
+  const { admin, calls } = adminForAccountResponse((variables, _call, query) => ({
+    data: {
+      storeCreditAccount: query.includes("PikmoraAnalyticsAccount")
+        ? { id: variables.id, balance: { amount: "5.00", currencyCode: "USD" } }
+        : {
+            id: variables.id,
+            transactions: {
+              edges: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+    },
+  }));
+
+  await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
+
+  const historyQuery = calls.find((call) => call.query.includes("PikmoraAnalyticsTransactions"))?.query ?? "";
+  assert.match(historyQuery, /\.\.\. on StoreCreditAccountCreditTransaction \{ id \}/);
+  assert.match(historyQuery, /\.\.\. on StoreCreditAccountDebitTransaction \{ id \}/);
+  assert.match(historyQuery, /\.\.\. on StoreCreditAccountDebitRevertTransaction \{ id \}/);
+  assert.doesNotMatch(historyQuery, /\.\.\. on StoreCreditAccountExpirationTransaction \{ id \}/);
+});
+
 test("service-boundary fixture: Store Credit GraphQL failures expose safe codes and field paths without account IDs or raw messages", async () => {
   const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/permission", latestIssuedAt: new Date() }];
   const { db } = makeDb({ accountRows });
