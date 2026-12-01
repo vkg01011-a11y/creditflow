@@ -12,7 +12,13 @@ function customerGid(value:unknown):string|null{
   return null;
 }
 function shopFromDestination(destination:unknown){
-  let url:URL;try{url=new URL(String(destination??""));}catch{throw new Response("Invalid Shopify session destination.",{status:401});}
+  const rawDestination=String(destination??"").trim();
+  let url:URL;
+  try{
+    // Shopify's session token dest claim is commonly a bare host,
+    // for example "example.myshopify.com", rather than an absolute URL.
+    url=new URL(rawDestination.includes("://")?rawDestination:"https://"+rawDestination);
+  }catch{throw new Response("Invalid Shopify session destination.",{status:401});}
   if(url.protocol!=="https:"||!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(url.hostname)) throw new Response("Invalid Shopify session destination.",{status:401});
   return url.hostname.toLowerCase();
 }
