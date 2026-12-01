@@ -6,13 +6,14 @@ Updated: 2026-12-01
 
 - Worktree: `C:\Projects\CreditFlow`
 - Expected branch: `feature/reliability-webhook-queue`
-- Latest application-code revision: `1ce10de34f4ecf6c2735adfd2229ba0cef4a6f5a` — removes full product-webhook payload logging. The worker Shopify Admin client import was restored in `cbda607`; the temporary diagnostics function was removed earlier and its Render feature-flag token has been cleared. This handoff is being refreshed on top of the code revision.
-- Actions run #387 was started for `1ce10de`. Clean PostgreSQL migrations, six focused database integration checks, full automated tests, TypeScript, ESLint and production application build passed. Its Docker-image step was interrupted by the subsequent documentation pushes; the consolidated CI workflow change below adds a non-blocking npm audit report, so the latest branch needs one final complete Actions run.
-- Render staging web is live on commit `cbda607` (deploy `dep-dc7a1e6tlv9c73dr4jng`), with the old diagnostic hook inactive and the flag cleared. Render staging cron worker is live on `1ce10de`; scheduled runs return HTTP 200 with zero jobs claimed. Web `/readyz` logs show repeated HTTP 200 and recent HTTP metrics show no 5xx. The web auto-deploy of `1ce10de` remains gated on passing branch CI.
-- Staging Shopify checks confirm both reward rules are paused. The installation grants Store Credit read/write scopes, but not `read_all_orders`. The known-account analytics service read and complete history pass at 1/1; authenticated page rendering remains unverified.
-- One app reversal remains `REVIEW_REQUIRED` with amount 0 and `OTHER_REVIEW_REASON`. Shopify has recent successful INR refund transactions, but the private Render SQL connector cannot expose the app refund/grant references because the database IP allowlist is empty. No debit was repeated and the allowlist was not changed.
-- Resend's configured staging API key receives HTTP 401 from both domain-list and webhook-list requests; sender domain status is unknown and `RESEND_WEBHOOK_SECRET` is absent. Shopify-native email remains selected; expiry reminders remain disabled.
-- PR #1 remains open and draft. No merge, production deployment, Shopify protected-scope request/deploy, live Store Credit debit, or real customer email occurred.
+- Latest app-code revision: `88640985e01de431daf598f71e7a64755a342d8a` — restores the worker's Shopify Admin client import, removes the temporary diagnostics routine, prevents full product-webhook payload logging, and corrects Resend readiness wording.
+- GitHub Actions runs #398 (push) and #399 (PR) both completed successfully for `8864098`. They passed the non-blocking full/production npm audit report, clean PostgreSQL migrations, all six focused database integration checks, full automated tests, TypeScript, ESLint, production app build and production Docker image build.
+- Render web deploy `dep-dc7abcvb9u1s73889c2g` and cron deploy `dep-dc7a8dk0916s73f2suf0` are live on `8864098`. Both staging services have the old diagnostics token cleared. Web pre-deploy Prisma client generation/migration completed with no pending migrations; post-cutover `/readyz` returns HTTP 200. Recent status metrics show 200/304 only. Worker cron executions succeed with HTTP 200 and zero jobs claimed.
+- Staging Shopify checks: both saved reward rules paused; Store Credit read/write scopes granted; `read_all_orders` not granted. Native Store Credit analytics service reads the one known account and complete transaction history (1/1), with authenticated UI rendering still open.
+- One app refund reversal remains `REVIEW_REQUIRED` with amount 0 and `OTHER_REVIEW_REASON`. Shopify refund rows cannot be correlated to its app refund/grant IDs because the hosted Render SQL connector is blocked by the database's empty external IP allowlist. No debit was repeated; the allowlist was not modified.
+- Resend API key currently returns HTTP 401 for both domain and webhook listing; sender domain status is unknown and `RESEND_WEBHOOK_SECRET` is absent. Shopify-native email remains selected and expiry reminders disabled.
+- Dependency audit: 45 total findings (12 moderate, 32 high, 1 critical); production-only 12 (6 moderate, 6 high, 0 critical). The full-tree critical `cross-spawn@7.0.6` finding is in the development dependency tree. Production advisories include React Router 7.18.2, `minimatch` 9.0.9 and Prisma 6.19.3/config chain. Do not blindly upgrade: React Router patch requires reverse-proxy/action-origin mutation validation; Prisma 7 is a breaking migration and Shopify Prisma session storage 11.0.4 peers on Prisma 6.19.
+- PR #1 remains open and draft. No merge, production deploy, Shopify protected-scope request, live Store Credit debit or real customer email has been performed.
 
 ## Product and architecture invariants
 
@@ -44,7 +45,7 @@ Other major areas:
 
 - Reward conditions, paused-by-default creation, collection targeting, schedule windows, customer-history conditions, read-only simulation and execution history are implemented.
 - Added a fail-closed collection-membership fix: product results are keyed by Shopify GID, collection pages and cursors are validated, page two is fetched when needed for EXCLUDE rules, and an unavailable later page becomes `REVIEW_REQUIRED` rather than a false “not in excluded collection” result.
-- Both service-boundary regressions passed in the latest code-validation run #387. The feature-branch web deployment remains gated on the final CI pass; the worker is current on code commit `1ce10de`.
+- Both service-boundary regressions passed in Actions #398 and #399. Feature-branch web and worker deployments are live on `8864098`.
 - Live all-time previous-order/win-back testing remains blocked because the installed dev store does not grant `read_all_orders`. Current Render diagnostics show both saved reward rules are paused, including `CreditFlow QA - Fixed Credit`; no fulfillment test order was placed during this review. Shopify's Partner Dashboard approval and app-config deployment/merchant scope approval remain external steps.
 
 ### Milestone 2 — Native Shopify Store Credit Analytics: diagnostic code accepted; live analytics acceptance pending
@@ -69,8 +70,8 @@ Other major areas:
 
 ### Shared validation and release state
 
-- CI run **387** for app-code revision `1ce10de` passed clean PostgreSQL migrations, the automation deletion/refund concurrency/email provider/worker SQL/expiry scan/privacy lifecycle database integrations, the full test suite, TypeScript, ESLint, and production build. The Docker-image step was interrupted by subsequent documentation commits; final branch CI must complete the container step. The temporary diagnostics hook is removed, the worker's Shopify Admin import is restored, and the product webhook route logs metadata only.
-- Render staging web deploy `dep-dc7a1e6tlv9c73dr4jng` is live on `cbda607`; its diagnostics token is cleared and its code no longer contains the temporary diagnostics hook. The worker is live on `1ce10de`. `/readyz` returns HTTP 200 repeatedly, recent HTTP metrics contain no 5xx, and scheduled worker requests succeed roughly every minute with zero work claimed. The PostgreSQL resource is available. Direct SQL inspection is blocked by the empty external IP allowlist, which was not modified.
+- CI runs **398** (push) and **399** (PR) for app-code revision `8864098` both completed successfully: clean PostgreSQL migrations, the automation deletion/refund concurrency/email provider/worker SQL/expiry scan/privacy lifecycle database integrations, full tests, TypeScript, ESLint, production build and Docker image. The temporary diagnostics hook is removed, the worker's Shopify Admin import is restored, and the product webhook route logs metadata only.
+- Render staging web deploy `dep-dc7abcvb9u1s73889c2g` and cron deploy `dep-dc7a8dk0916s73f2suf0` are live on `8864098`. The old diagnostics token is cleared on both services. Web pre-deploy completed with no pending migrations; `/readyz` returns HTTP 200 post-cutover, recent HTTP metrics show 200/304 only and no 5xx. Cron runs succeed with HTTP 200 and zero claimed jobs. The PostgreSQL resource is available. Direct SQL inspection is blocked by the empty external IP allowlist, which was not modified.
 - Latest staging diagnostics show one `REVIEW_REQUIRED` reversal, an invalid Resend API key (HTTP 401), and no Resend signing secret. Both saved reward rules are paused; the second rule's name says 10% but its stored percentage field is 2. Verify its intended value before enabling it.
 - PR #1 remains open and draft. No merge, production deployment, Shopify scope/config update, live refund debit, or real Resend email was performed.
 
@@ -99,13 +100,13 @@ The authoritative M1–M4 decisions and evidence are in **Milestones 1–4 — a
 
 ## Validation from the current local worktree
 
-- Current authoritative application-code validation is GitHub Actions run **387** for `1ce10de`: clean PostgreSQL migrations, six focused PostgreSQL integration checks, full automated tests, TypeScript, ESLint and production application build passed. Its Docker image step was cancelled by subsequent documentation changes; the latest consolidated CI run must complete it.
+- Current authoritative application-code validation is GitHub Actions runs **398** and **399** for `8864098`: both passed clean PostgreSQL migrations, six focused PostgreSQL integration checks, full automated tests, TypeScript, ESLint, production application build and Docker image build.
 - Older local validation records below describe earlier commits only and are superseded by run 316 for the current branch head.
 - `npm ci --no-audit --no-fund` passed from the final lockfile, `npm ls --depth=0` passed, and the package/lockfile root dependency declarations match.
 - Docker build was not run because the Docker CLI is unavailable in this environment.
 - A local app server smoke test was blocked because `shopify.server.ts` initializes PostgreSQL session storage and no local PostgreSQL instance is configured. No Render database was used for local testing.
 - GitHub Actions run 269 for `76dd2bf` passed clean PostgreSQL migrations, the automation-deletion, refund-reservation and email-provider DB integration tests, tests, typecheck, lint, production build and Docker build. Render deployed that commit and marked it live after the pre-deploy migration. The direct `/readyz` response was not captured due local DNS resolution failure.
-- Render build logs previously reported 39 dependency audit findings (8 moderate, 31 high) during `npm ci`. They have not yet been inspected or remediated. The validation workflow is being extended to emit advisory names, affected ranges and fix availability so upgrades can be evidence-led.
+- GitHub Actions audit report now enumerates advisories. It reports 45 total findings (12 moderate, 32 high, 1 critical), of which 12 are production-only (6 moderate, 6 high, no critical). The full-tree critical is `cross-spawn@7.0.6` in dev dependencies. Production findings include React Router 7.18.2, `minimatch` 9.0.9 and Prisma 6.19.3. React Router needs proxy/action-origin mutation checks before patching; Prisma 7 has breaking config/driver-adapter/client changes, while Shopify's installed Prisma session adapter 11.0.4 peers on Prisma 6.19. No forced upgrade was made.
 - The Shopify Admin GraphQL query validator accepted all three Setup queries for API `2026-10`. The separate remote schema code-generation check remains unavailable because `shopify.dev` DNS resolution failed in the earlier validation environment.
 
 ## Verified security follow-up
@@ -157,7 +158,7 @@ Staging access logs from the earlier deployed `react-router-serve` format record
 
 ## Latest staging checkpoint — 2026-12-01
 
-- The old temporary worker diagnostic routine is removed from application code, and the Render flag that activated it is cleared. The web deploy on `cbda607` has no diagnostic output after its cutover; the worker's latest `1ce10de` code is live.
+- The old temporary worker diagnostic routine is removed from application code, and its Render flag is cleared on both web and cron services. Both services now run `8864098`; no temporary diagnostic routine is active.
 - A separate privacy hardening commit prevents the unused/unregistered products-update webhook route from serializing full product payloads into logs. It logs only shop, topic and webhook ID.
 - Shopify read-only refund inspection found recent successful INR refunds: order `#1002` has two ₹24.95 refund transactions (₹49.90 total), order `#1007` has a ₹1,449 refund transaction, and order `#1001` has a ₹12 successful refund plus a later ₹0 refund with no transaction. These are observations from Shopify, not a confirmed match for the app's `REVIEW_REQUIRED` row; that match requires the corresponding app refund/grant IDs from the database.
 - Readiness: M1 protected all-orders scope and merchant grant; M2 authenticated analytics-page browser check; M3 auditable reversal correlation; M4 valid Resend key/domain/signing secret/inbox test; Shopify Partner Billing setup; support contact; dependency audit remediation and launch controls remain open.
