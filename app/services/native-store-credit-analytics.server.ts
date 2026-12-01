@@ -40,6 +40,28 @@ type AccountBalanceQueryResponse = ShopifyGraphQLResponse & {
   };
 };
 
+function buildAccountReadDiagnostics(
+  response: { ok: boolean; status: number },
+  body: ShopifyGraphQLResponse,
+): AccountReadDiagnostics {
+  const errors = body.errors ?? [];
+  const failureKind = !response.ok
+    ? "HTTP_ERROR"
+    : errors.length > 0
+      ? "GRAPHQL_ERROR"
+      : "MISSING_ACCOUNT_DATA";
+  return {
+    failureKind,
+    httpStatus: Number.isInteger(response.status) ? response.status : null,
+    graphqlErrorCodes: [...new Set(errors
+      .map((item) => item.extensions?.code)
+      .filter((code): code is string => typeof code === "string" && code.length > 0))].slice(0, 5),
+    graphqlErrorPaths: [...new Set(errors
+      .map((item) => Array.isArray(item.path) ? item.path.map(String).join(".") : "")
+      .filter((path) => path.length > 0))].slice(0, 5),
+  };
+}
+
 type TransactionHistoryQueryResponse = ShopifyGraphQLResponse & {
   data?: {
     storeCreditAccount?: {
