@@ -259,8 +259,8 @@ test("PostgreSQL customer redaction pseudonymizes financial references and remov
       shop: fixture.shop,
       webhookId: redaction.webhookId,
       payload: {
-        customer: { id: fixture.suffix },
-        orders_to_redact: [fixture.suffix],
+        customer: { id: fixture.customerGid },
+        orders_to_redact: [fixture.orderGid],
       },
     });
 
