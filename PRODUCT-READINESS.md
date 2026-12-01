@@ -66,6 +66,15 @@ This is an engineering readiness tracker, not a claim that the app is approved f
 - [x] Keep setup non-blocking and preserve paused-by-default first reward behavior.
 - [x] Add Pikmora design tokens, global keyboard focus treatments, responsive onboarding layouts, and first-time reward explanations.
 
+## Milestones 1–4 acceptance review (2026-12-01)
+
+- **M1 — Advanced Reward Automation:** code/CI/staging accepted. The page-two EXCLUDE and unavailable-page fail-closed regressions passed CI #316 and are deployed. Live all-time history remains blocked because `read_all_orders` is not granted. Do not place a fulfillment test order while `CreditFlow QA - Fixed Credit` is enabled; it awards ₹1.00.
+- **M2 — Native Shopify Store Credit Analytics:** privacy-safe diagnostics and tests are accepted and deployed. No post-deploy Analytics request appeared in the inspected staging logs, so the live account-read outcome is still unverified. Open `/app/analytics` and inspect its GraphQL code/path before changing scopes or query fields.
+- **M3 — Refund & Credit Reliability:** code/database acceptance passed CI #316, including refund concurrency/recovery and PostgreSQL customer export, customer redaction and shop redaction. Live Shopify debit and transaction/account reconciliation remain a release gate; fixtures use deterministic Shopify responses.
+- **M4 — Branded Customer Email:** code/database acceptance passed CI #316, including provider-event persistence, reversal links/suppression, first-attempt timestamp preservation across retry, expiry pagination/interruption recovery and privacy cleanup. Real Resend send, signed callback, sender-domain validation and inbox rendering remain unverified.
+- GitHub Actions #316 passed clean PostgreSQL migrations and configured DB integrations, full tests, TypeScript, ESLint, production build and Docker image build. Staging web and worker are live at `e27ace0`; `/readyz` and scheduled worker requests returned HTTP 200. Sample worker summaries showed zero claimed jobs, so this is idle-worker health evidence, not live merchant processing.
+- PR #1 remains draft/open. No merge, production deployment, Shopify scope change, live refund debit, real email send or active reward-rule change was performed.
+
 ## Verified development-store flows
 
 These checks were performed against the connected development store and local PostgreSQL. They are not a substitute for a clean-install and privacy compliance test pass.
@@ -93,6 +102,7 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Pushed M5 code commit `25edf18` on `feature/reliability-webhook-queue`; GitHub Actions run 265 passed clean PostgreSQL migrations and the automation-deletion integration test, tests, typecheck, lint, production build, and Docker build.
 - [x] Render staging deployed `25edf18`; the additive pre-deploy migration succeeded and the service is marked live with `/readyz` configured. A direct health endpoint response could not be captured because local DNS resolution failed.
 - [x] Added local service-boundary fixtures for reward collection targeting/schedules/history/fail-closed review states, paused rule creation, simulator isolation, and analytics native-balance source/currency/limits/coverage/non-causal repeat counts.
+- [x] GitHub Actions run 316 passed the updated M1 collection pagination regressions, M2 diagnostics privacy regression, M3 PostgreSQL privacy/refund integrations, M4 email retry/expiry-scan persistence integrations, full tests, typecheck, lint, production build and Docker build.
 - [x] Added path-only HTTP access logging with regression tests so Shopify authentication query parameters are excluded from new access-log lines.
 - [x] Clean `npm ci --no-audit --no-fund` passed from the final lockfile; `npm ls --depth=0` is clean.
 - [x] GitHub Actions run 269 applied all migrations to clean PostgreSQL and passed the automation-deletion, refund-reservation, and email-provider persistence integration tests for `76dd2bf`.
