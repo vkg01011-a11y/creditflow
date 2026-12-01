@@ -25,8 +25,14 @@ export async function applyResendEmailEvent(
   db: PrismaClient,
   input: ResendEventInput,
 ) {
-  const status = mapResendEventStatus(input.eventType);
-  if (!status) return { received: true, ignored: true };
+  const mappedStatus = mapResendEventStatus(input.eventType);
+  if (!mappedStatus) return { received: true, ignored: true };
+  const permanentBounce = input.eventType === "email.bounced" &&
+    typeof input.bounceType === "string" &&
+    input.bounceType.toLowerCase() === "permanent";
+  // Temporary bounces can later recover to delivered. Permanent bounces are
+  // terminal suppression states so a later event cannot misreport delivery.
+  const status = permanentBounce ? "SUPPRESSED" : mappedStatus;
 
   const notification = input.notificationId
     ? await db.notification.findUnique({ where: { id: input.notificationId } })
