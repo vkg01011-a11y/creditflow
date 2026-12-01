@@ -12,6 +12,21 @@ type NativeTransaction = {
   origin?: { __typename?: string } | null;
 };
 
+type ShopifyGraphQLError = {
+  message?: string;
+  path?: Array<string | number>;
+  extensions?: { code?: string };
+};
+
+type AccountReadDiagnostics = {
+  failureKind: "GRAPHQL_ERROR" | "HTTP_ERROR" | "MISSING_ACCOUNT_DATA" | "UNKNOWN";
+  httpStatus: number | null;
+  graphqlErrorCodes: string[];
+  graphqlErrorPaths: string[];
+};
+
+type AccountReadError = Error & { analyticsDiagnostics?: AccountReadDiagnostics };
+
 type AccountQueryResponse = {
   data?: {
     storeCreditAccount?: {
@@ -23,8 +38,39 @@ type AccountQueryResponse = {
       } | null;
     } | null;
   };
-  errors?: Array<{ message?: string }>;
+  errors?: ShopifyGraphQLError[];
 };
+
+function buildAccountReadDiagnostics(
+  response: { ok: boolean; status: number },
+  body: AccountQueryResponse,
+): AccountReadDiagnostics {
+  const errors = body.errors ?? [];
+  const failureKind = !response.ok
+    ? "HTTP_ERROR"
+    : errors.length > 0
+      ? "GRAPHQL_ERROR"
+      : "MISSING_ACCOUNT_DATA";
+  return {
+    failureKind,
+    httpStatus: Number.isInteger(response.status) ? response.status : null,
+    graphqlErrorCodes: [...new Set(errors
+      .map((item) => item.extensions?.code)
+      .filter((code): code is string => typeof code === "string" && code.length > 0))].slice(0, 5),
+    graphqlErrorPaths: [...new Set(errors
+      .map((item) => Array.isArray(item.path) ? item.path.map(String).join(".") : "")
+      .filter((path) => path.length > 0))].slice(0, 5),
+  };
+}
+
+function diagnosticsForUnknownAccountError(): AccountReadDiagnostics {
+  return {
+    failureKind: "UNKNOWN",
+    httpStatus: null,
+    graphqlErrorCodes: [],
+    graphqlErrorPaths: [],
+  };
+}
 
 const TRANSACTION_PAGE_SIZE = 100;
 const MAX_TRANSACTION_PAGES_PER_ACCOUNT = 10;
@@ -65,7 +111,12 @@ async function readAccount(admin: ShopifyAdmin, accountGid: string, start: Date,
     const body = await response.json() as AccountQueryResponse;
     const account = body.data?.storeCreditAccount;
     if (!response.ok || body.errors?.length || !account?.balance || !account.transactions) {
-      throw new Error(body.errors?.map((item) => item.message).filter(Boolean).join("; ") || `Shopify returned HTTP ${response.status} or no account data.`);
+      const diagnostics = buildAccountReadDiagnostics(response, body);
+      const message = body.errors?.map((item) => item.message).filter(Boolean).join("; ") ||
+        `Shopify returned HTTP ${response.status} or incomplete account data.`;
+      const error = new Error(message) as AccountReadError;
+      error.analyticsDiagnostics = diagnostics;
+      throw error;
     }
     balance = { amount: String(account.balance.amount ?? "0"), currencyCode: String(account.balance.currencyCode ?? "") };
     const pageNodes = account.transactions.nodes ?? [];
@@ -160,6 +211,9 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
     try {
       return { ...await readAccount(admin, accountGid, start, endExclusive), error: false };
     } catch (error) {
+      const diagnostics = error instanceof Error && "analyticsDiagnostics" in error
+        ? (error as AccountReadError).analyticsDiagnostics ?? diagnosticsForUnknownAccountError()
+        : diagnosticsForUnknownAccountError();
       return {
         account: null,
         transactions: [],
@@ -167,9 +221,22 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
         pages: 0,
         error: true,
         errorName: error instanceof Error ? error.name : "UnknownError",
+        diagnostics,
       };
     }
   });
+
+  const failedAccountResults = accountResults.filter((result) => result.error);
+  if (failedAccountResults.length > 0) {
+    const uniqueDiagnostics = [...new Map(failedAccountResults.map((result) => [
+      JSON.stringify(result.diagnostics),
+      result.diagnostics,
+    ])).values()].slice(0, 5);
+    console.error("[Pikmora Perks] Native Store Credit analytics account reads failed", {
+      failedAccountCount: failedAccountResults.length,
+      diagnostics: uniqueDiagnostics,
+    });
+  }
 
   const transactions = accountResults.flatMap((result) => result.transactions);
   const transactionIds = [...new Set(transactions.map((transaction) => transaction.id).filter((id): id is string => Boolean(id)))];
@@ -212,7 +279,11 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
       accountDataCount: accountResults.filter((result) => !result.error).length,
       transactionHistoryCompleteCount: accountResults.filter((result) => !result.error && result.complete).length,
       transactionHistoryIncompleteCount: accountResults.filter((result) => !result.error && !result.complete).length,
-      failedAccountCount: accountResults.filter((result) => result.error).length,
+      failedAccountCount: failedAccountResults.length,
+      accountReadDiagnostics: [...new Map(failedAccountResults.map((result) => [
+        JSON.stringify(result.diagnostics),
+        result.diagnostics,
+      ])).values()].slice(0, 5),
       cappedAccountCount: Math.max(0, knownAccountCount - selectedAccountIds.length),
       repeatOrderCount: Number(repeatPurchaseRows[0]?.repeatOrderCount ?? 0),
       repeatCustomerCount: Number(repeatPurchaseRows[0]?.repeatCustomerCount ?? 0),
