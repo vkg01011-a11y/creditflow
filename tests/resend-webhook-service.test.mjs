@@ -127,7 +127,7 @@ test("permanent bounce and complaint events suppress a hashed destination withou
       bounceType: "Permanent",
       recipients: ["customer@example.com"],
     }));
-    assert.equal(state.notification.status, "BOUNCED");
+    assert.equal(state.notification.status, "SUPPRESSED");
     assert.equal(state.suppressions.size, 1);
     const expectedHash = hashEmailForShop("resend-fixture.myshopify.com", "customer@example.com", "test-shopify-secret");
     const suppression = [...state.suppressions.values()][0];
@@ -140,6 +140,15 @@ test("permanent bounce and complaint events suppress a hashed destination withou
       eventType: "email.complained",
       occurredAt: new Date("2026-01-01T00:03:00.000Z"),
       recipients: ["customer@example.com"],
+    }));
+    assert.equal(state.notification.status, "SUPPRESSED");
+    assert.equal(state.suppressions.size, 1);
+
+    // A later delivery event must not undo a permanent-bounce suppression.
+    await applyResendEmailEvent(db, event({
+      eventId: "late-delivered-1",
+      eventType: "email.delivered",
+      occurredAt: new Date("2026-01-01T00:04:00.000Z"),
     }));
     assert.equal(state.notification.status, "SUPPRESSED");
     assert.equal(state.suppressions.size, 1);
