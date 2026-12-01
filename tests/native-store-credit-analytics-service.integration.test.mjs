@@ -154,11 +154,15 @@ test("service-boundary fixture: the 1,000-transaction history cap reports incomp
   assert.equal(result.coverage.transactionHistoryCompleteCount, 0);
 });
 
-test("service-boundary fixture: Store Credit account permission failures count as partial coverage", async () => {
+test("service-boundary fixture: Store Credit GraphQL failures expose safe codes and field paths without account IDs or raw messages", async () => {
   const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/permission", latestIssuedAt: new Date() }];
   const { db } = makeDb({ accountRows });
   const { admin } = adminForAccountResponse(() => ({
-    errors: [{ message: "Access denied for storeCreditAccount field" }],
+    errors: [{
+      message: "Access denied for storeCreditAccount field",
+      path: ["storeCreditAccount", "transactions"],
+      extensions: { code: "ACCESS_DENIED", requestId: "sensitive-request-id" },
+    }],
   }));
 
   const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
@@ -167,6 +171,14 @@ test("service-boundary fixture: Store Credit account permission failures count a
   assert.equal(result.coverage.knownAccountCount, 1);
   assert.equal(result.coverage.failedAccountCount, 1);
   assert.equal(result.coverage.accountDataCount, 0);
+  assert.deepEqual(result.coverage.accountReadDiagnostics, [{
+    failureKind: "GRAPHQL_ERROR",
+    httpStatus: 200,
+    graphqlErrorCodes: ["ACCESS_DENIED"],
+    graphqlErrorPaths: ["storeCreditAccount.transactions"],
+  }]);
+  assert.equal(JSON.stringify(result.coverage.accountReadDiagnostics).includes("sensitive-request-id"), false);
+  assert.equal(JSON.stringify(result.coverage.accountReadDiagnostics).includes("gid://shopify/StoreCreditAccount"), false);
 });
 
 test("service-boundary fixture: repeat counts are returned as observed event metrics", async () => {
