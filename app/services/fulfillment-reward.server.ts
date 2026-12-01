@@ -63,6 +63,7 @@ type GraphqlError = {
 
 type CustomerQueryResponse = {
   data?: {
+    currentAppInstallation?: { accessScopes?: Array<{ handle?: string | null }> } | null;
     customer?: CustomerConditionData | null;
     ordersCount?: { count?: number; precision?: string } | null;
     orders?: { nodes?: Array<{ createdAt?: string | null }> } | null;
@@ -248,6 +249,7 @@ async function loadCustomerConditionData(
       orderSearch
         ? `#graphql
           query PikmoraPreviousCustomerOrderData($id: ID!, $orderSearch: String!) {
+            currentAppInstallation { accessScopes { handle } }
             customer(id: $id) { id tags numberOfOrders }
             ordersCount(query: $orderSearch, limit: null) { count precision }
             orders(first: 1, query: $orderSearch, sortKey: CREATED_AT, reverse: true) {
@@ -281,6 +283,22 @@ async function loadCustomerConditionData(
 
     if (!includeOrderHistory || !orderSearch || !orderDate) {
       return { ...customer, tags: customer.tags, previousOrderCount: null, daysSincePreviousOrder: null };
+    }
+
+    // Shopify's ordinary read_orders scope exposes only the most recent
+    // 60 days. An ordersCount response can still look exact within that
+    // window, so never treat it as lifetime history unless this installation
+    // explicitly has read_all_orders.
+    const hasAllOrderHistoryScope = body.data?.currentAppInstallation?.accessScopes
+      ?.some((scope) => scope?.handle === "read_all_orders") === true;
+    if (!hasAllOrderHistoryScope) {
+      console.warn("[CreditFlow] All-time order history scope is not granted; previous-order and win-back conditions will fail closed.");
+      return {
+        ...customer,
+        tags: customer.tags,
+        previousOrderCount: null,
+        daysSincePreviousOrder: null,
+      };
     }
 
     const count = body.data?.ordersCount;
