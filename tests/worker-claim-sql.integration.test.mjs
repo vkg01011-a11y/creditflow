@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import {
   buildNotificationJobClaimSql,
@@ -56,8 +57,8 @@ test("notification claim persists firstAttemptAt unchanged across a retry claim"
   skip: !runDatabaseIntegrationTests,
 }, async () => {
   const db = new PrismaClient();
-  const shop = `notification-retry-${crypto.randomUUID().replaceAll("-", "")}.myshopify.com`;
-  const notificationId = `notification-retry-${crypto.randomUUID()}`;
+  const shop = `notification-retry-${randomUUID().replaceAll("-", "")}.myshopify.com`;
+  const notificationId = `notification-retry-${randomUUID()}`;
 
   try {
     await db.$transaction(async (tx) => {
