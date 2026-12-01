@@ -90,6 +90,11 @@ jobs:
           CREDITFLOW_RUN_DB_TESTS: "1"
         run: node --test tests/worker-claim-sql.integration.test.mjs
 
+      - name: Verify customer export and privacy redaction in PostgreSQL
+        env:
+          CREDITFLOW_RUN_DB_TESTS: "1"
+        run: node --test tests/privacy-lifecycle.integration.test.mjs
+
       - name: Run automated tests
         run: npm test
 
