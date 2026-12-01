@@ -187,19 +187,23 @@ async function runTemporaryStagingDiagnostics() {
       },
     });
 
-    // Keep the known QA rule from issuing credits/Shopify-native emails on any
-    // accidental fulfillment while acceptance prerequisites are incomplete.
+    // Only explicit staging QA mode can enable the known fixed-credit test
+    // rule, and then customer notifications are forcibly disabled. Normal
+    // operation always leaves this QA rule paused.
+    const qaModeEnabled = process.env.PIKMORA_STAGING_QA_MODE === "enable";
     const qaRuleBefore = rules.find((rule) => rule.name === "CreditFlow QA - Fixed Credit");
-    const qaRulePauseResult = await db.automationRule.updateMany({
+    const qaRuleChangeResult = await db.automationRule.updateMany({
       where: {
         shop,
         name: "CreditFlow QA - Fixed Credit",
         archivedAt: null,
-        enabled: true,
+        ...(qaModeEnabled ? {} : { enabled: true }),
       },
-      data: { enabled: false },
+      data: qaModeEnabled
+        ? { enabled: true, notifyCustomer: false }
+        : { enabled: false },
     });
-    const rulesAfterQaPause = await db.automationRule.findMany({
+    const rulesAfterQaChange = await db.automationRule.findMany({
       where: { shop, archivedAt: null },
       orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
       take: 30,
@@ -447,7 +451,7 @@ async function runTemporaryStagingDiagnostics() {
       counts[row.status] = (counts[row.status] ?? 0) + 1;
       return counts;
     }, {});
-    const rulesSummary = rulesAfterQaPause.map((rule) => ({
+    const rulesSummary = rulesAfterQaChange.map((rule) => ({
       name: rule.name,
       enabled: rule.enabled,
       priority: rule.priority,
@@ -520,14 +524,16 @@ async function runTemporaryStagingDiagnostics() {
       existingStoreCreditProbe: accountProbe,
       analyticsCoverage: analytics.coverage,
       rewardRules: {
-        count: rulesAfterQaPause.length,
-        activeCount: rulesAfterQaPause.filter((rule) => rule.enabled).length,
-        pausedCount: rulesAfterQaPause.filter((rule) => !rule.enabled).length,
+        count: rulesAfterQaChange.length,
+        activeCount: rulesAfterQaChange.filter((rule) => rule.enabled).length,
+        pausedCount: rulesAfterQaChange.filter((rule) => !rule.enabled).length,
         qaRuleSafeguard: {
+          mode: qaModeEnabled ? "CONTROLLED_TEST" : "PAUSE",
           found: Boolean(qaRuleBefore),
           wasEnabled: Boolean(qaRuleBefore?.enabled),
-          pauseApplied: qaRulePauseResult.count > 0,
-          enabledAfter: rulesAfterQaPause.find((rule) => rule.name === "CreditFlow QA - Fixed Credit")?.enabled ?? false,
+          changedRows: qaRuleChangeResult.count,
+          enabledAfter: rulesAfterQaChange.find((rule) => rule.name === "CreditFlow QA - Fixed Credit")?.enabled ?? false,
+          notifyCustomerAfter: rulesAfterQaChange.find((rule) => rule.name === "CreditFlow QA - Fixed Credit")?.notifyCustomer ?? null,
         },
         rules: rulesSummary,
       },
