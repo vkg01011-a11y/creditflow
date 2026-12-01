@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import db from "../db.server";
 import { unauthenticated } from "../shopify.server";
+import { loadNativeStoreCreditAnalytics } from "../services/native-store-credit-analytics.server";
 import { MAX_WEBHOOK_ATTEMPTS, getWebhookRetryDelayMs } from "../domain/webhook-retry.mjs";
 import { processFulfilledOrder } from "../services/fulfillment-reward.server";
 import { getBillingStatus, reserveOrderUsageEvent, reserveUnverifiedOrderUsageEvent, deliverOrderUsageEvent } from "../services/billing.server";
@@ -100,6 +101,211 @@ function isAuthorized(request: Request, secret: string) {
     supplied.length === expected.length &&
     timingSafeEqual(supplied, expected)
   );
+}
+
+async function runTemporaryStagingDiagnostics() {
+  const enabled = Boolean(process.env.PIKMORA_STAGING_DIAGNOSTICS_TOKEN);
+  if (!enabled) return;
+
+  const shop = "creditflow-dev-vivek.myshopify.com";
+  try {
+    const [merchant, session, rules, grants, reversals, emailSettings, notificationRows] = await Promise.all([
+      db.merchant.findUnique({
+        where: { shop },
+        select: { status: true, shopName: true, primaryCurrencyCode: true, timezone: true },
+      }),
+      db.session.findFirst({
+        where: { shop, isOnline: false },
+        orderBy: { expires: "desc" },
+        select: { scope: true, expires: true },
+      }),
+      db.automationRule.findMany({
+        where: { shop, archivedAt: null },
+        orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
+        take: 30,
+        select: { name: true, enabled: true, priority: true, trigger: true, conditions: true },
+      }),
+      db.creditGrant.findMany({
+        where: { shop },
+        orderBy: { createdAt: "desc" },
+        take: 500,
+        select: { status: true, shopifyAccountGid: true, issuedAt: true },
+      }),
+      db.creditReversal.findMany({
+        where: { shop },
+        orderBy: { createdAt: "desc" },
+        take: 500,
+        select: { status: true },
+      }),
+      db.emailNotificationSettings.findUnique({
+        where: { shop },
+        select: { issuedEmailMode: true, expiryReminderEnabled: true, expiryReminderDays: true },
+      }),
+      db.notification.findMany({
+        where: { shop },
+        orderBy: { createdAt: "desc" },
+        take: 500,
+        select: { status: true, type: true, provider: true },
+      }),
+    ]);
+
+    const { admin } = await unauthenticated.admin(shop);
+    const accessResponse = await admin.graphql(`#graphql
+      query PikmoraTemporaryReadOnlyDiagnostics {
+        shop { name currencyCode ianaTimezone }
+        currentAppInstallation {
+          accessScopes { handle }
+        }
+      }
+    `);
+    const accessBody = await accessResponse.json() as {
+      data?: {
+        shop?: { name?: string; currencyCode?: string; ianaTimezone?: string };
+        currentAppInstallation?: { accessScopes?: Array<{ handle: string }> };
+      };
+      errors?: Array<{ path?: Array<string | number>; extensions?: { code?: string } }>;
+    };
+    const grantedScopes = (accessBody.data?.currentAppInstallation?.accessScopes ?? [])
+      .map((scope) => scope.handle);
+    const expectedScopes = [
+      "read_orders", "read_all_orders", "read_customers", "read_products",
+      "read_store_credit_accounts", "read_store_credit_account_transactions",
+      "write_store_credit_account_transactions",
+    ];
+    const scopeStatus = Object.fromEntries(expectedScopes.map((scope) => [
+      scope,
+      grantedScopes.includes(scope),
+    ]));
+
+    let accountProbe: Record<string, unknown> = {
+      attempted: false,
+      balanceRead: "NOT_TESTED",
+      transactionRead: "NOT_TESTED",
+    };
+    const accountGid = grants.find((grant) => grant.status === "ISSUED" && grant.shopifyAccountGid)?.shopifyAccountGid;
+    if (accountGid) {
+      accountProbe = { attempted: true, balanceRead: "FAILED", transactionRead: "NOT_TESTED" };
+      const accountResponse = await admin.graphql(`#graphql
+        query PikmoraTemporaryReadOnlyStoreCreditProbe($id: ID!) {
+          storeCreditAccount(id: $id) {
+            id
+            balance { amount currencyCode }
+          }
+        }
+      `, { variables: { id: accountGid } });
+      const accountBody = await accountResponse.json() as {
+        data?: { storeCreditAccount?: { id: string; balance?: { amount: string; currencyCode: string } } | null };
+        errors?: Array<{ path?: Array<string | number>; extensions?: { code?: string } }>;
+      };
+      if (accountResponse.ok && !accountBody.errors?.length && accountBody.data?.storeCreditAccount?.balance) {
+        accountProbe.balanceRead = "VERIFIED";
+        const transactionResponse = await admin.graphql(`#graphql
+          query PikmoraTemporaryReadOnlyTransactionProbe($id: ID!) {
+            storeCreditAccount(id: $id) {
+              transactions(first: 1) {
+                nodes { __typename }
+                pageInfo { hasNextPage }
+              }
+            }
+          }
+        `, { variables: { id: accountGid } });
+        const transactionBody = await transactionResponse.json() as {
+          data?: { storeCreditAccount?: { transactions?: { nodes?: unknown[] } | null } | null };
+          errors?: Array<{ path?: Array<string | number>; extensions?: { code?: string } }>;
+        };
+        accountProbe.transactionRead = transactionResponse.ok &&
+          !transactionBody.errors?.length &&
+          Boolean(transactionBody.data?.storeCreditAccount?.transactions)
+          ? "VERIFIED"
+          : "FAILED";
+      } else {
+        accountProbe.errorCodes = (accountBody.errors ?? []).map((error) => error.extensions?.code ?? "UNKNOWN");
+        accountProbe.errorPaths = (accountBody.errors ?? []).map((error) => (error.path ?? []).map(String).join(".")).filter(Boolean);
+        accountProbe.httpStatus = accountResponse.status;
+      }
+    }
+
+    const now = new Date();
+    const analytics = await loadNativeStoreCreditAnalytics({
+      db,
+      admin,
+      shop,
+      start: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
+      endExclusive: now,
+    });
+
+    const countBy = (rows: Array<{ status: string }>) =>
+      rows.reduce<Record<string, number>>((counts, row) => {
+        counts[row.status] = (counts[row.status] ?? 0) + 1;
+        return counts;
+      }, {});
+    const rulesSummary = rules.map((rule) => ({
+      name: rule.name,
+      enabled: rule.enabled,
+      priority: rule.priority,
+      trigger: rule.trigger,
+      conditionGroupCount: Array.isArray((rule.conditions as { groups?: unknown[] } | null)?.groups)
+        ? ((rule.conditions as { groups: unknown[] }).groups.length)
+        : 0,
+    }));
+
+    console.info("[Pikmora Perks] TEMPORARY READ-ONLY STAGING DIAGNOSTICS", {
+      shop,
+      merchant: merchant ? {
+        status: merchant.status,
+        metadataPresent: Boolean(merchant.shopName && merchant.primaryCurrencyCode && merchant.timezone),
+      } : null,
+      offlineSessionPresent: Boolean(session),
+      offlineSessionHasExpiry: Boolean(session?.expires),
+      offlineSessionExpired: session?.expires ? session.expires.getTime() <= Date.now() : false,
+      sessionScopes: (session?.scope ?? "").split(",").map((scope) => scope.trim()).filter(Boolean),
+      configuredScopes: (process.env.SCOPES ?? "").split(",").map((scope) => scope.trim()).filter(Boolean),
+      shopifyAdminRead: {
+        httpStatus: accessResponse.status,
+        scopeQueryOk: accessResponse.ok && !accessBody.errors?.length,
+        graphQLErrorCodes: (accessBody.errors ?? []).map((error) => error.extensions?.code ?? "UNKNOWN"),
+        graphQLErrorPaths: (accessBody.errors ?? []).map((error) => (error.path ?? []).map(String).join(".")).filter(Boolean),
+        shopMetadata: accessBody.data?.shop ? {
+          currencyCode: accessBody.data.shop.currencyCode,
+          timezonePresent: Boolean(accessBody.data.shop.ianaTimezone),
+        } : null,
+        scopeStatus,
+      },
+      existingStoreCreditProbe: accountProbe,
+      analyticsCoverage: analytics.coverage,
+      rewardRules: {
+        count: rules.length,
+        activeCount: rules.filter((rule) => rule.enabled).length,
+        pausedCount: rules.filter((rule) => !rule.enabled).length,
+        rules: rulesSummary,
+      },
+      financialHistory: {
+        grantsRead: grants.length,
+        grantsByStatus: countBy(grants),
+        reversalsRead: reversals.length,
+        reversalsByStatus: countBy(reversals),
+      },
+      email: {
+        mode: emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE",
+        expiryRemindersEnabled: emailSettings?.expiryReminderEnabled ?? false,
+        resendApiKeyPresent: Boolean(process.env.RESEND_API_KEY),
+        senderPresent: Boolean(process.env.CREDITFLOW_EMAIL_FROM),
+        webhookSecretPresent: Boolean(process.env.RESEND_WEBHOOK_SECRET),
+        notificationRowsRead: notificationRows.length,
+        notificationsByStatus: countBy(notificationRows),
+        providerCounts: notificationRows.reduce<Record<string, number>>((counts, row) => {
+          const provider = row.provider ?? "UNASSIGNED";
+          counts[provider] = (counts[provider] ?? 0) + 1;
+          return counts;
+        }, {}),
+      },
+    });
+  } catch (error) {
+    console.error("[Pikmora Perks] TEMPORARY READ-ONLY STAGING DIAGNOSTICS FAILED", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message.slice(0, 400) : "Unknown error",
+    });
+  }
 }
 
 async function claimWebhookJobs(limit: number, workerId: string) {
@@ -762,6 +968,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (!isAuthorized(request, secret)) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
   }
+
+  // Temporary, opt-in, read-only staging verification. Remove this block and
+  // its environment toggle as soon as one sanitized result has been captured.
+  await runTemporaryStagingDiagnostics();
 
   const requestedLimit = Number(
     new URL(request.url).searchParams.get("limit") ?? "5",
