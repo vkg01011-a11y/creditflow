@@ -7,7 +7,7 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getBillingStatus, getPlanSelectionUrl } from "../services/billing.server";
 import { DEFAULT_ISSUED_MESSAGE, LEGACY_DEFAULT_ISSUED_MESSAGE } from "../domain/email-template.mjs";
-import { hasExpiryReminderScheduleChanged, expiryScanResetFields } from "../domain/email-reminder-schedule.mjs";
+import { hasExpiryReminderScheduleChanged, expiryScanResetFields, normalizeExpiryReminderDays } from "../domain/email-reminder-schedule.mjs";
 
 type ActionResponse = {
   success?: boolean;
