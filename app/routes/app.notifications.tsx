@@ -7,6 +7,7 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getBillingStatus, getPlanSelectionUrl } from "../services/billing.server";
 import { DEFAULT_ISSUED_MESSAGE, LEGACY_DEFAULT_ISSUED_MESSAGE } from "../domain/email-template.mjs";
+import { hasExpiryReminderScheduleChanged, expiryScanResetFields } from "../domain/email-reminder-schedule.mjs";
 
 type ActionResponse = {
   success?: boolean;
@@ -183,11 +184,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
 
     const expiryReminderEnabled = form.get("expiryReminderEnabled") === "true";
-    const expiryReminderDays = [...new Set(
-      form.getAll("expiryReminderDays")
-        .map((value) => Number(value))
-        .filter((day) => [1, 3, 7].includes(day)),
-    )].sort((a, b) => b - a);
+    const expiryReminderDays = normalizeExpiryReminderDays(
+      form.getAll("expiryReminderDays").map((value) => Number(value)),
+    );
 
     if (expiryReminderEnabled && expiryReminderDays.length === 0) {
       throw new Error("Select at least one expiry reminder time.");
@@ -259,13 +258,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         expiryReminderDays: true,
       },
     });
-    const previousReminderDays = Array.isArray(previousSettings?.expiryReminderDays)
-      ? previousSettings.expiryReminderDays.map(Number).filter((day) => [1, 3, 7].includes(day)).sort((a, b) => b - a)
-      : [7, 1];
-    const reminderScheduleChanged = previousSettings !== null && (
-      previousSettings.issuedEmailMode !== issuedEmailMode ||
-      previousSettings.expiryReminderEnabled !== expiryReminderEnabled ||
-      JSON.stringify(previousReminderDays) !== JSON.stringify(expiryReminderDays)
+    const reminderScheduleChanged = hasExpiryReminderScheduleChanged(
+      previousSettings,
+      { issuedEmailMode, expiryReminderEnabled, expiryReminderDays },
     );
 
     const saved = await db.emailNotificationSettings.upsert({
@@ -273,9 +268,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       create: { shop, ...data },
       update: {
         ...data,
-        ...(reminderScheduleChanged
-          ? { lastExpiryScanAt: null, expiryScanInProgress: false, expiryScanCursor: null }
-          : {}),
+        ...expiryScanResetFields(reminderScheduleChanged),
       },
     });
 
