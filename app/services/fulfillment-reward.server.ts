@@ -55,6 +55,7 @@ type CustomerConditionData = {
   numberOfOrders?: number | null;
   previousOrderCount?: number | null;
   daysSincePreviousOrder?: number | null;
+  previousOrderHistoryVerified?: boolean;
 };
 
 type GraphqlError = {
@@ -278,11 +279,23 @@ async function loadCustomerConditionData(
       console.warn("[CreditFlow] Prior-order data unavailable; history conditions will fail closed", {
         shopifyErrorCount: body.errors.length,
       });
-      return { ...customer, tags: customer.tags, previousOrderCount: null, daysSincePreviousOrder: null };
+      return {
+        ...customer,
+        tags: customer.tags,
+        previousOrderCount: null,
+        daysSincePreviousOrder: null,
+        previousOrderHistoryVerified: false,
+      };
     }
 
     if (!includeOrderHistory || !orderSearch || !orderDate) {
-      return { ...customer, tags: customer.tags, previousOrderCount: null, daysSincePreviousOrder: null };
+      return {
+        ...customer,
+        tags: customer.tags,
+        previousOrderCount: null,
+        daysSincePreviousOrder: null,
+        previousOrderHistoryVerified: false,
+      };
     }
 
     // Shopify's ordinary read_orders scope exposes only the most recent
@@ -298,6 +311,7 @@ async function loadCustomerConditionData(
         tags: customer.tags,
         previousOrderCount: null,
         daysSincePreviousOrder: null,
+        previousOrderHistoryVerified: false,
       };
     }
 
@@ -312,7 +326,13 @@ async function loadCustomerConditionData(
       ? Math.floor((orderDate.getTime() - previousOrderDate.getTime()) / 86400000)
       : null;
 
-    return { ...customer, tags: customer.tags, previousOrderCount, daysSincePreviousOrder };
+    return {
+      ...customer,
+      tags: customer.tags,
+      previousOrderCount,
+      daysSincePreviousOrder,
+      previousOrderHistoryVerified: count?.precision === "EXACT" && Number.isInteger(count.count),
+    };
   } catch (error) {
     console.error("[CreditFlow] Unable to load customer condition data:", {
       errorName: error instanceof Error ? error.name : "UnknownError",
@@ -718,6 +738,26 @@ export async function processFulfilledOrder({
       paymentStatus,
       customer,
     });
+    const allTimeHistoryVerified = !hasPreviousOrderConditions(rule.conditions) ||
+      customer?.previousOrderHistoryVerified === true;
+    const guardedConditionEvaluation = allTimeHistoryVerified
+      ? baseConditionEvaluation
+      : {
+          ...baseConditionEvaluation,
+          matches: false,
+          reason: "ALL_TIME_ORDER_HISTORY_UNAVAILABLE",
+          results: [
+            ...baseConditionEvaluation.results,
+            {
+              index: baseConditionEvaluation.results.length,
+              groupIndex: -1,
+              field: "ALL_TIME_ORDER_HISTORY_ACCESS",
+              operator: "REQUIRES_READ_ALL_ORDERS",
+              value: "verified",
+              passed: false,
+            },
+          ],
+        };
     const scheduleEvaluation = evaluateRuleSchedule({
       startsOn: rule.startsOn,
       endsOn: rule.endsOn,
@@ -725,12 +765,14 @@ export async function processFulfilledOrder({
       evaluatedAt: ruleEvaluatedAt,
     });
     const conditionEvaluation = {
-      ...baseConditionEvaluation,
-      matches: baseConditionEvaluation.matches && scheduleEvaluation.active,
-      reason: scheduleEvaluation.active ? undefined : scheduleEvaluation.reason,
+      ...guardedConditionEvaluation,
+      matches: guardedConditionEvaluation.matches && scheduleEvaluation.active,
+      reason: !allTimeHistoryVerified
+        ? "ALL_TIME_ORDER_HISTORY_UNAVAILABLE"
+        : scheduleEvaluation.active ? undefined : scheduleEvaluation.reason,
       schedule: scheduleEvaluation,
       results: [
-        ...baseConditionEvaluation.results,
+        ...guardedConditionEvaluation.results,
         {
           index: baseConditionEvaluation.results.length,
           groupIndex: -1,
