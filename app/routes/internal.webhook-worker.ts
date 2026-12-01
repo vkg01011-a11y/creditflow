@@ -272,7 +272,6 @@ async function runTemporaryStagingDiagnostics() {
                       ... on StoreCreditAccountCreditTransaction { id }
                       ... on StoreCreditAccountDebitTransaction { id }
                       ... on StoreCreditAccountDebitRevertTransaction { id }
-                      ... on StoreCreditAccountExpirationTransaction { id }
                     }
                   }
                   pageInfo { hasNextPage endCursor }
