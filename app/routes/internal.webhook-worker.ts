@@ -109,11 +109,7 @@ async function runTemporaryStagingDiagnostics() {
   const shop = "creditflow-dev-vivek.myshopify.com";
 
   try {
-    const [merchant, sessions, rules, grants, reversals, emailSettings, notificationRows] = await Promise.all([
-      db.merchant.findUnique({
-        where: { shop },
-        select: { status: true, shopName: true, primaryCurrencyCode: true, timezone: true },
-      }),
+    const [sessions, rules, grants, reversals, emailSettings, notificationRows] = await Promise.all([
       db.session.findMany({
         where: { shop },
         orderBy: { expires: "desc" },
