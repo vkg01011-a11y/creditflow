@@ -1,0 +1,19 @@
+
+<div class="pikmora-promo-root" data-pikmora-promo data-placement="CART"
+  data-currency="{{ cart.currency.iso_code | default: shop.currency | escape }}"
+  data-order-subtotal="{{ cart.items_subtotal_price }}" hidden>
+  {% for item in cart.items %}
+    <span data-pikmora-line data-variant-id="{{ item.variant_id }}"
+      data-quantity="{{ item.quantity }}" data-line-total="{{ item.final_line_price }}"></span>
+  {% endfor %}
+</div>
+{{ 'pikmora-promotional-widgets.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'pikmora-promotional-widgets.js' | asset_url }}" defer></script>
+{% schema %}
+{
+  "name": "Pikmora cart reward",
+  "target": "section",
+  "settings": [],
+  "presets": [{ "name": "Pikmora cart reward" }]
+}
+{% endschema %}

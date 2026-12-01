@@ -1,0 +1,14 @@
+
+api_version = "2026-10"
+
+[[extensions]]
+name = "Pikmora Perks Customer Account Widget"
+handle = "pikmora-perks-customer-account"
+type = "ui_extension"
+
+[[extensions.targeting]]
+target = "customer-account.profile.block.render"
+module = "./src/CustomerProfile.jsx"
+
+[extensions.capabilities]
+network_access = true
