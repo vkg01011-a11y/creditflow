@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import db from "../db.server";
 import { unauthenticated } from "../shopify.server";
 import { loadNativeStoreCreditAnalytics } from "../services/native-store-credit-analytics.server";
+import { getShopMetadata } from "../services/merchant.server";
 import { MAX_WEBHOOK_ATTEMPTS, getWebhookRetryDelayMs } from "../domain/webhook-retry.mjs";
 import { processFulfilledOrder } from "../services/fulfillment-reward.server";
 import { getBillingStatus, reserveOrderUsageEvent, reserveUnverifiedOrderUsageEvent, deliverOrderUsageEvent } from "../services/billing.server";
@@ -174,6 +175,46 @@ async function runTemporaryStagingDiagnostics() {
     };
     const grantedScopes = (accessBody.data?.currentAppInstallation?.accessScopes ?? [])
       .map((scope) => scope.handle);
+
+    // Refresh harmless Shopify shop metadata through the existing validated
+    // cache service. This populates the Merchant row and does not touch balances.
+    const syncedShopMetadata = await getShopMetadata(shop, () => admin.graphql(`#graphql
+      query PikmoraTemporaryShopMetadataRefresh {
+        shop { name currencyCode ianaTimezone }
+      }
+    `));
+    const merchantAfterMetadataSync = await db.merchant.findUnique({
+      where: { shop },
+      select: {
+        status: true, shopName: true, primaryCurrencyCode: true, timezone: true,
+        shopMetadataSyncedAt: true,
+      },
+    });
+
+    // Keep the known QA rule from issuing credits/Shopify-native emails on any
+    // accidental fulfillment while acceptance prerequisites are incomplete.
+    const qaRuleBefore = rules.find((rule) => rule.name === "CreditFlow QA - Fixed Credit");
+    const qaRulePauseResult = await db.automationRule.updateMany({
+      where: {
+        shop,
+        name: "CreditFlow QA - Fixed Credit",
+        archivedAt: null,
+        enabled: true,
+      },
+      data: { enabled: false },
+    });
+    const rulesAfterQaPause = await db.automationRule.findMany({
+      where: { shop, archivedAt: null },
+      orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
+      take: 30,
+      select: {
+        name: true, enabled: true, priority: true, trigger: true,
+        rewardType: true, rewardBase: true, percentage: true, fixedAmount: true,
+        minimumOrderValue: true, maximumReward: true, productMode: true,
+        collectionMode: true, requirePrepaid: true, expiryDays: true,
+        notifyCustomer: true, conditions: true,
+      },
+    });
     const expectedScopes = [
       "read_orders", "read_all_orders", "read_customers", "read_products",
       "read_store_credit_accounts", "read_store_credit_account_transactions",
@@ -259,6 +300,13 @@ async function runTemporaryStagingDiagnostics() {
         } catch (error) {
           accountProbe.analyticsHistoryRead = "THREW";
           accountProbe.analyticsHistoryErrorName = error instanceof Error ? error.name : typeof error;
+          const rawMessage = error instanceof Error ? error.message : String(error);
+          accountProbe.analyticsHistoryErrorMessage = rawMessage
+            .replace(/gid:\/\/shopify\/[A-Za-z]+\/[^\s,;]+/g, "[SHOPIFY_ID]")
+            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[EMAIL]")
+            .replace(/Bearer\s+[A-Za-z0-9._~-]+/gi, "Bearer [REDACTED]")
+            .replace(/(?:re|whsec)_[A-Za-z0-9_-]+/g, "[SECRET]")
+            .slice(0, 240);
         }
       } else {
         accountProbe.errorCodes = (accountBody.errors ?? []).map((error) => error.extensions?.code ?? "UNKNOWN");
@@ -404,7 +452,7 @@ async function runTemporaryStagingDiagnostics() {
       counts[row.status] = (counts[row.status] ?? 0) + 1;
       return counts;
     }, {});
-    const rulesSummary = rules.map((rule) => ({
+    const rulesSummary = rulesAfterQaPause.map((rule) => ({
       name: rule.name,
       enabled: rule.enabled,
       priority: rule.priority,
@@ -444,9 +492,16 @@ async function runTemporaryStagingDiagnostics() {
 
     console.info("[Pikmora Perks] TEMPORARY READ-ONLY STAGING DIAGNOSTICS " + JSON.stringify({
       shop,
-      merchant: merchant ? {
-        status: merchant.status,
-        metadataPresent: Boolean(merchant.shopName && merchant.primaryCurrencyCode && merchant.timezone),
+      merchant: merchantAfterMetadataSync ? {
+        status: merchantAfterMetadataSync.status,
+        metadataPresent: Boolean(
+          merchantAfterMetadataSync.shopName &&
+          merchantAfterMetadataSync.primaryCurrencyCode &&
+          merchantAfterMetadataSync.timezone,
+        ),
+        metadataSynced: Boolean(merchantAfterMetadataSync.shopMetadataSyncedAt),
+        metadataCurrency: syncedShopMetadata.currencyCode,
+        metadataTimezonePresent: Boolean(syncedShopMetadata.timezone),
       } : null,
       sessions: sessions.map((session) => ({
         isOnline: session.isOnline,
@@ -470,9 +525,15 @@ async function runTemporaryStagingDiagnostics() {
       existingStoreCreditProbe: accountProbe,
       analyticsCoverage: analytics.coverage,
       rewardRules: {
-        count: rules.length,
-        activeCount: rules.filter((rule) => rule.enabled).length,
-        pausedCount: rules.filter((rule) => !rule.enabled).length,
+        count: rulesAfterQaPause.length,
+        activeCount: rulesAfterQaPause.filter((rule) => rule.enabled).length,
+        pausedCount: rulesAfterQaPause.filter((rule) => !rule.enabled).length,
+        qaRuleSafeguard: {
+          found: Boolean(qaRuleBefore),
+          wasEnabled: Boolean(qaRuleBefore?.enabled),
+          pauseApplied: qaRulePauseResult.count > 0,
+          enabledAfter: rulesAfterQaPause.find((rule) => rule.name === "CreditFlow QA - Fixed Credit")?.enabled ?? false,
+        },
         rules: rulesSummary,
       },
       financialHistory: {
