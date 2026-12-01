@@ -117,6 +117,16 @@ export default function StoreCreditAnalyticsPage() {
             Data coverage is partial. {data.coverage.accountDataCount} of {data.coverage.knownAccountCount} known Native Store Credit accounts were read; {data.coverage.failedAccountCount} account reads failed, {data.coverage.cappedAccountCount} were beyond the per-load account limit, and {data.coverage.transactionHistoryIncompleteCount} histories reached the pagination limit. The figures below cover only data Shopify returned.
           </div>
         ) : null}
+        {data.coverage.accountReadDiagnostics?.length ? (
+          <p className="ppa-help" role="note">
+            Shopify account-read diagnostics: {data.coverage.accountReadDiagnostics.map((item) => [
+              item.failureKind,
+              item.httpStatus ? `HTTP ${item.httpStatus}` : null,
+              item.graphqlErrorCodes.length ? `codes ${item.graphqlErrorCodes.join(", ")}` : null,
+              item.graphqlErrorPaths.length ? `fields ${item.graphqlErrorPaths.join(", ")}` : null,
+            ].filter(Boolean).join(" · ")).join("; ")}
+          </p>
+        ) : null}
 
         {data.coverage.knownAccountCount > 0 && data.coverage.failedAccountCount === data.coverage.knownAccountCount ? (
           <div className="ppa-warning" role="alert">Shopify could not read the Native Store Credit accounts. Confirm the installation has `read_store_credit_accounts` and `read_store_credit_account_transactions` access, then reinstall or reauthorize the app.</div>
