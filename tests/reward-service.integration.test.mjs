@@ -225,6 +225,12 @@ function makeFulfillmentHarness({
       if (query.includes("PikmoraPreviousCustomerOrderData")) {
         return response(customerHistory ?? {
           data: {
+            currentAppInstallation: {
+              accessScopes: [
+                { handle: "read_orders" },
+                { handle: "read_all_orders" },
+              ],
+            },
             customer: { id: "gid://shopify/Customer/42", tags: [], numberOfOrders: 4 },
             ordersCount: { count: 3, precision: "EXACT" },
             orders: { nodes: [{ createdAt: "2026-08-31T12:00:00.000Z" }] },
@@ -453,6 +459,47 @@ test("service-boundary fixture: exact customer history beyond 60 days passes pri
   assert.match(harness.calls.graphql[0].query, /ordersCount\(query: \$orderSearch, limit: null\)/);
   assert.match(harness.calls.graphql[0].variables.orderSearch, /created_at:<'2026-11-30T12:00:00.000Z'/);
   assert.equal(harness.calls.mutations.length, 1);
+});
+
+test("service-boundary fixture: an exact 60-day count without read_all_orders cannot qualify as lifetime first-purchase history", async () => {
+  const harness = makeFulfillmentHarness({
+    rules: [makeRule({
+      rewardBase: "ORDER_SUBTOTAL",
+      conditions: {
+        version: 2,
+        logic: "AND",
+        groups: [{ logic: "AND", rules: [
+          { field: "CUSTOMER_PREVIOUS_ORDER_COUNT", operator: "EQUALS", value: "0" },
+        ] }],
+      },
+    })],
+    customerHistory: {
+      data: {
+        currentAppInstallation: {
+          accessScopes: [{ handle: "read_orders" }],
+        },
+        customer: { id: "gid://shopify/Customer/42", tags: [], numberOfOrders: 5 },
+        // Shopify can report an exact count inside the default 60-day
+        // accessible window; without read_all_orders this is not lifetime history.
+        ordersCount: { count: 0, precision: "EXACT" },
+        orders: { nodes: [] },
+      },
+    },
+  });
+  const result = await processFulfilledOrder({
+    ...harness,
+    shop,
+    order,
+    evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "SKIPPED");
+  assert.equal(harness.calls.mutations.length, 0);
+  assert.equal(harness.calls.grants.length, 0);
+  assert.match(
+    harness.calls.graphql[0].query,
+    /currentAppInstallation\s*\{\s*accessScopes\s*\{\s*handle\s*\}/,
+  );
 });
 
 test("service-boundary fixture: unavailable Shopify history fails conditions closed without a reward", async () => {
