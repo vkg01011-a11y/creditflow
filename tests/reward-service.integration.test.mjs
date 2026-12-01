@@ -118,7 +118,9 @@ function response(body, { ok = true, status = 200 } = {}) {
 function makeFulfillmentHarness({
   rules = [makeRule()],
   memberships = { "101": ["70"], "202": [] },
+  membershipPages = null,
   collectionFailure = false,
+  collectionNextPageUnavailable = false,
   customerHistory,
   emailSettings = null,
 } = {}) {
@@ -161,6 +163,38 @@ function makeFulfillmentHarness({
         return response({ data: { shop: { id: "gid://shopify/Shop/acceptance-fixture" } } });
       }
 
+      if (query.includes("PikmoraProductCollectionsAfter")) {
+        if (collectionNextPageUnavailable) {
+          return response({
+            data: {
+              product: {
+                id: options.variables.id,
+                collections: null,
+              },
+            },
+          });
+        }
+        const productId = options.variables.id.split("/").at(-1);
+        const pages = membershipPages?.[productId] ?? [memberships[productId] ?? []];
+        const pageIndex = Number(String(options.variables.after).split(":").at(-1));
+        const pageIds = pages[pageIndex] ?? [];
+        const hasNextPage = pageIndex < pages.length - 1;
+        return response({
+          data: {
+            product: {
+              id: options.variables.id,
+              collections: {
+                nodes: pageIds.map((id) => ({ id: `gid://shopify/Collection/${id}` })),
+                pageInfo: {
+                  hasNextPage,
+                  endCursor: hasNextPage ? `page:${productId}:${pageIndex + 1}` : null,
+                },
+              },
+            },
+          },
+        });
+      }
+
       if (query.includes("PikmoraProductCollections(")) {
         if (collectionFailure) {
           return response({ errors: [{ message: "Fixture collection lookup denied" }] });
@@ -169,13 +203,18 @@ function makeFulfillmentHarness({
           data: {
             nodes: options.variables.ids.map((gid) => {
               const productId = gid.split("/").at(-1);
+              const pages = membershipPages?.[productId] ?? [memberships[productId] ?? []];
+              const hasNextPage = pages.length > 1;
               return {
                 id: gid,
                 collections: {
-                  nodes: (memberships[productId] ?? []).map((id) => ({
+                  nodes: (pages[0] ?? []).map((id) => ({
                     id: `gid://shopify/Collection/${id}`,
                   })),
-                  pageInfo: { hasNextPage: false, endCursor: null },
+                  pageInfo: {
+                    hasNextPage,
+                    endCursor: hasNextPage ? `page:${productId}:1` : null,
+                  },
                 },
               };
             }),
@@ -247,6 +286,58 @@ test("service-boundary fixture: collection INCLUDE and EXCLUDE use Shopify-retur
 
   assert.equal(excludeResult.status, "ISSUED");
   assert.equal(exclude.calls.mutations[0].creditInput.creditAmount.amount, "5.00");
+});
+
+test("service-boundary fixture: EXCLUDE checks later collection pages before qualifying a product", async () => {
+  const firstPage = Array.from({ length: 50 }, (_value, index) => String(index + 1));
+  const harness = makeFulfillmentHarness({
+    rules: [makeRule({
+      collectionMode: "EXCLUDE",
+      collectionIds: '["70"]',
+    })],
+    membershipPages: {
+      "101": [firstPage, ["70"]],
+      "202": [[]],
+    },
+  });
+
+  const result = await processFulfilledOrder({
+    ...harness,
+    shop,
+    order,
+    evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "ISSUED");
+  assert.equal(harness.calls.mutations[0].creditInput.creditAmount.amount, "5.00");
+  assert.equal(harness.calls.graphql.filter((call) => call.query.includes("PikmoraProductCollectionsAfter")).length, 1);
+});
+
+test("service-boundary fixture: an unavailable later collection page becomes review work, never an EXCLUDE match", async () => {
+  const firstPage = Array.from({ length: 50 }, (_value, index) => String(index + 1));
+  const harness = makeFulfillmentHarness({
+    rules: [makeRule({
+      collectionMode: "EXCLUDE",
+      collectionIds: '["70"]',
+    })],
+    membershipPages: {
+      "101": [firstPage, []],
+      "202": [[]],
+    },
+    collectionNextPageUnavailable: true,
+  });
+
+  const result = await processFulfilledOrder({
+    ...harness,
+    shop,
+    order,
+    evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "REVIEW_REQUIRED");
+  assert.equal(result.reason, "COLLECTION_MEMBERSHIP_UNAVAILABLE");
+  assert.equal(harness.calls.mutations.length, 0);
+  assert.equal(harness.calls.grants.length, 0);
 });
 
 test("service-boundary fixture: custom issuance queues one transactional email and suppresses Shopify's native issue notice", async () => {
