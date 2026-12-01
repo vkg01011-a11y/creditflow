@@ -55,6 +55,10 @@ test("provider status ordering does not regress delivered evidence and allows re
     nextStatus: "DELIVERED", nextAt: deliveredAt,
   }), true);
   assert.equal(shouldApplyProviderStatus({
+    currentStatus: "SUPPRESSED", currentAt: deliveredAt,
+    nextStatus: "DELIVERED", nextAt: new Date("2026-01-01T00:00:30.000Z"),
+  }), false);
+  assert.equal(shouldApplyProviderStatus({
     currentStatus: "ACCEPTED", currentAt: deliveredAt,
     nextStatus: "BOUNCED", nextAt: bouncedAt,
   }), false);
