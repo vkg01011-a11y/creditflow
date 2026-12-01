@@ -72,10 +72,8 @@ export default function App() {
       </header>
       <s-app-nav>
         <s-link href="/app">Overview</s-link>
-        <s-link href="/app/setup">Get started</s-link>
         <s-link href="/app/automations">Rewards</s-link>
         <s-link href="/app/automation-history">Store credit &amp; activity</s-link>
-        <s-link href="/app/analytics">Store Credit analytics</s-link>
         <s-link href="/app/notifications">Customer emails</s-link>
         <s-link href="/app/billing">Plan &amp; billing</s-link>
         <s-link href="/app/support">Settings &amp; support</s-link>
