@@ -25,6 +25,7 @@ import {
   processShopRedaction,
 } from "../services/privacy.server";
 import { allocateWorkerQueueLimits } from "../domain/worker-batch.mjs";
+import { buildNotificationJobClaimSql, buildPrivacyJobClaimSql } from "../domain/worker-claim-sql.mjs";
 
 type WebhookJob = {
   id: string;
@@ -193,39 +194,11 @@ async function processBillingUsageJob(job: BillingUsageJob, workerId: string, co
 }
 
 async function claimPrivacyJobs(limit: number, workerId: string) {
-  const sql = [
-    'WITH picked AS (',
-    '  SELECT "id"',
-    '  FROM "PrivacyRequest"',
-    '  WHERE (',
-    '    "status" IN (',
-    '      \'RECEIVED\'::"PrivacyRequestStatus",',
-    '      \'RETRY_PENDING\'::"PrivacyRequestStatus"',
-    '    )',
-    '    AND ("nextAttemptAt" IS NULL OR "nextAttemptAt" <= NOW())',
-    '  ) OR (',
-    '    "status" = \'PROCESSING\'::"PrivacyRequestStatus"',
-    '    AND ("lockedAt" IS NULL OR "lockedAt" <= NOW() - INTERVAL \'15 minutes\')',
-    '  )',
-    '  ORDER BY "receivedAt" ASC',
-    '  LIMIT $1',
-    '  FOR UPDATE SKIP LOCKED',
-    ')',
-    'UPDATE "PrivacyRequest" AS item',
-    'SET',
-    '  "status" = \'PROCESSING\'::"PrivacyRequestStatus",',
-    '  "attemptCount" = item."attemptCount" + 1,',
-    '  "firstAttemptAt" = COALESCE(item."firstAttemptAt", NOW()),',
-    '  "lockedAt" = NOW(),',
-    '  "lockedBy" = $2,',
-    '  "nextAttemptAt" = NULL,',
-    '  "lastError" = NULL',
-    'FROM picked',
-    'WHERE item."id" = picked."id"',
-    'RETURNING item."id", item."shop", item."webhookId", item."type", item."payload", item."attemptCount"',
-  ].join("\n");
-
-  return db.$queryRawUnsafe<PrivacyJob[]>(sql, limit, workerId);
+  return db.$queryRawUnsafe<PrivacyJob[]>(
+    buildPrivacyJobClaimSql(),
+    limit,
+    workerId,
+  );
 }
 
 async function claimNotificationJobs(
@@ -233,42 +206,12 @@ async function claimNotificationJobs(
   workerId: string,
   excludedShops: string[],
 ) {
-  const placeholders = excludedShops
-    .map((_, index) => "$" + String(index + 3))
-    .join(", ");
-  const exclusion = excludedShops.length > 0
-    ? 'NOT ("shop" IN (' + placeholders + ')) AND '
-    : "";
-  const sql = [
-    'WITH picked AS (',
-    '  SELECT "id"',
-    '  FROM "Notification"',
-    '  WHERE ' + exclusion + '((',
-    '    "status" = \'QUEUED\'::"NotificationStatus"',
-    '    AND ("scheduledAt" IS NULL OR "scheduledAt" <= NOW())',
-    '  ) OR (',
-    '    "status" = \'PROCESSING\'::"NotificationStatus"',
-    '    AND ("lockedAt" IS NULL OR "lockedAt" <= NOW() - INTERVAL \'15 minutes\')',
-    '  ))',
-    '  ORDER BY "scheduledAt" ASC NULLS FIRST, "createdAt" ASC',
-    '  LIMIT $1',
-    '  FOR UPDATE SKIP LOCKED',
-    ')',
-    'UPDATE "Notification" AS item',
-    'SET',
-    '  "status" = \'PROCESSING\'::"NotificationStatus",',
-    '  "attemptCount" = item."attemptCount" + 1,',
-    '  "lockedAt" = NOW(),',
-    '  "lockedBy" = $2,',
-    '  "scheduledAt" = NULL,',
-    '  "lastError" = NULL,',
-    '  "updatedAt" = NOW()',
-    'FROM picked',
-    'WHERE item."id" = picked."id"',
-    'RETURNING item."id", item."shop", item."customerGid", item."dedupeKey", item."type", item."templateKey", item."metadata", item."attemptCount", item."firstAttemptAt"',
-  ].join("\n");
-
-  return db.$queryRawUnsafe<NotificationJob[]>(sql, limit, workerId, ...excludedShops);
+  return db.$queryRawUnsafe<NotificationJob[]>(
+    buildNotificationJobClaimSql(excludedShops.length),
+    limit,
+    workerId,
+    ...excludedShops,
+  );
 }
 
 async function updateWebhookJob(
