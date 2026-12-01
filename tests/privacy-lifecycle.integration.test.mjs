@@ -8,22 +8,27 @@ import { PrismaClient } from "@prisma/client";
 import { build } from "esbuild";
 
 const runDatabaseIntegrationTests = process.env.CREDITFLOW_RUN_DB_TESTS === "1";
-const cacheDirectory = path.resolve("node_modules/.cache/creditflow-tests");
-await mkdir(cacheDirectory, { recursive: true });
-const serviceBundle = path.join(cacheDirectory, `privacy-lifecycle-db-${process.pid}.mjs`);
-await build({
-  entryPoints: [path.resolve("app/services/privacy.server.ts")],
-  outfile: serviceBundle,
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  packages: "external",
-});
+let serviceBundle;
+let privacyWorkflows = {};
+if (runDatabaseIntegrationTests) {
+  const cacheDirectory = path.resolve("node_modules/.cache/creditflow-tests");
+  await mkdir(cacheDirectory, { recursive: true });
+  serviceBundle = path.join(cacheDirectory, `privacy-lifecycle-db-${process.pid}.mjs`);
+  await build({
+    entryPoints: [path.resolve("app/services/privacy.server.ts")],
+    outfile: serviceBundle,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    packages: "external",
+  });
+  privacyWorkflows = await import(pathToFileURL(serviceBundle).href);
+}
 const {
   processCustomerDataRequest,
   processCustomerRedaction,
   processShopRedaction,
-} = await import(pathToFileURL(serviceBundle).href);
+} = privacyWorkflows;
 
 const originalShopifySecret = process.env.SHOPIFY_API_SECRET;
 
@@ -358,5 +363,5 @@ test("PostgreSQL shop redaction removes shop-owned merchant, sessions and privac
 test.after(async () => {
   if (originalShopifySecret === undefined) delete process.env.SHOPIFY_API_SECRET;
   else process.env.SHOPIFY_API_SECRET = originalShopifySecret;
-  await rm(serviceBundle, { force: true });
+  if (serviceBundle) await rm(serviceBundle, { force: true });
 });
