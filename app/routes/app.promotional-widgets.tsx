@@ -7,7 +7,7 @@ import db from "../db.server";
 import "../styles/promotional-widgets.css";
 import {normalizePromotionalWidgetSettings,PROMOTIONAL_WIDGET_PLACEMENTS} from "../domain/promotional-widgets.mjs";
 type WidgetRecord={id:string;name:string;placements:string[];headline:string;message:string;profileHeadline:string;profileMessage:string;style:string;accentColor:string;backgroundColor:string;textColor:string;priority:number;enabled:boolean;};
-type ActionResult={success:boolean;message:string;};
+type ActionResult={success:boolean;message:string;id?:string;};
 const LABELS:Record<string,string>={PRODUCT:"Product page",CART:"Cart page",CHECKOUT:"Checkout",CUSTOMER_PROFILE:"Customer account"};
 export async function loader({request}:LoaderFunctionArgs){
   const {session}=await authenticate.admin(request);
