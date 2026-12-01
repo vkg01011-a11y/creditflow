@@ -425,8 +425,8 @@ export default function NotificationsPage() {
           </div>
         ) : (
           <div className="cfe-notice">
-            <span className="cfe-status cfe-status--ok">Email provider configured</span>
-            <span> Resend is available for Pikmora Perks-branded delivery. The sending domain must remain verified.</span>
+            <strong>Provider credentials detected.</strong>
+            <span> This only confirms that the Resend API key and sender address are present in the hosting environment. It does not verify that the key is valid or that the sender domain is verified. Confirm both in Resend and send a test email before enabling branded delivery.</span>
           </div>
         )}
 
