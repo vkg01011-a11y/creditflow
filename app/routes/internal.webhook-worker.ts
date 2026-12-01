@@ -183,7 +183,7 @@ async function runTemporaryStagingDiagnostics() {
       scope, grantedScopes.includes(scope),
     ]));
 
-    let accountGid: string | null = grants.find((grant) =>
+    const accountGid: string | null = grants.find((grant) =>
       grant.status === "ISSUED" && grant.shopifyAccountGid,
     )?.shopifyAccountGid ?? null;
     let accountProbe: Record<string, unknown> = {
