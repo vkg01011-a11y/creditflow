@@ -5,6 +5,12 @@
 - Debit the exact saved Shopify Store Credit account from the grant and send legacy grants without that reference to manual review.
 - Add refund reliability coverage for partial/out-of-order/full refunds, duplicate/concurrent processing, refund-before-fulfillment, insufficient credit, missing basis data, ambiguous timeouts and interrupted workers.
 - Complete the branded transactional email lifecycle with linked confirmed reversal notices, exact currency formatting, safe HTML/text output, stable Resend idempotency and provider correlation tags.
+- Fail closed on incomplete paginated Shopify collection membership for EXCLUDE reward rules; add page-two match and unavailable-page review regressions.
+- Add privacy-safe Native Store Credit Analytics diagnostics (HTTP status, GraphQL codes and field paths only) and test that raw messages, account identifiers and request IDs are not exposed.
+- Add PostgreSQL integration coverage for customer export, customer redaction and shop redaction.
+- Add a database retry-claim test proving notification `firstAttemptAt` is initialized once and preserved across retries; add expiry-scan pagination, interruption recovery and schedule-reset tests.
+- GitHub Actions run 316 passed the complete pipeline, including clean PostgreSQL migrations/integrations, full tests, typecheck, lint, production build and Docker build. Render staging web and worker are live at `e27ace0`; scheduled worker requests return HTTP 200 while idle.
+- M1 code/CI/staging and M3/M4 code/database acceptance are recorded as accepted; live M1 order-history, M2 Analytics reconciliation, M3 Shopify refund debit and M4 Resend delivery remain explicit external acceptance gates.
 - Add signed, idempotent Resend event processing for acceptance/delivery/failure/bounce/suppression; tie hashed permanent suppressions to the Shopify customer key so privacy redaction can remove them.
 - Add provider delivery and reversal metadata migrations, normalize legacy `SENT` rows to acceptance-only evidence, and show all provider statuses in Operations.
 - Add local M3/M4 tests; GitHub Actions run 269 passed clean PostgreSQL migrations/integrations and Docker build, and Render deployed `76dd2bf` to staging after the pre-deploy migration succeeded. Staging Resend webhook secret/registration, sender verification, real inbox delivery, and live Shopify refund reconciliation remain to be verified.
