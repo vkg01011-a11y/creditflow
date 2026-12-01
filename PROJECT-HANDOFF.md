@@ -6,9 +6,9 @@ Updated: 2026-12-01
 
 - Worktree: `C:\Projects\CreditFlow`
 - Expected branch: `feature/reliability-webhook-queue`
-- Current feature-branch head: `e27ace0559cad58af2dd8c7e4ef3f97a348302cc` (`fix: import expiry reminder day normalizer`), pushed to `origin/feature/reliability-webhook-queue`.
-- GitHub Actions run **316** passed clean PostgreSQL migrations, automation deletion, refund reservation concurrency/recovery, email provider events/reversal links, worker claim SQL, expiry scan pagination/crash recovery, privacy lifecycle, full automated tests, TypeScript, ESLint, production build and Docker build.
-- Render staging web and worker are live at `e27ace0`. The web logs show `/readyz` HTTP 200; scheduled worker invocations return HTTP 200. Sample worker summaries reported zero jobs claimed, so this confirms an idle worker is healthy, not that real merchant work has been processed.
+- Latest app-code revision reviewed: `0827b576134564a7150608ede8ff88f57ddc8dfe` (`chore: add controlled notification-free staging QA mode`), on `feature/reliability-webhook-queue`. Readiness documentation was reconciled in commit `95357996fa04672c4e87b7d37793470eef87e3dc`; the current branch head may advance with subsequent documentation-only updates.
+- GitHub Actions runs **365** and **364** both passed on app-code revision `0827b576`. Run #365 passed clean PostgreSQL migrations, permanent automation deletion, refund reservation concurrency/recovery, email provider events/reversal links, worker-claim SQL, expiry-scan pagination/interruption recovery, customer export/redaction, full tests, typecheck, ESLint, production build and Docker image build. The full suite also includes the expiry-settings cursor-reset regression.
+- The last separately verified Render staging deployment recorded in the previous handoff is `e27ace0`; `/readyz` and scheduled worker calls returned HTTP 200 on that deployed revision, with zero jobs claimed. This is idle-worker health evidence only. Deployment of the newer `0827b576` app-code revision has not yet been verified, so do not treat the current branch as deployed.
 - PR #1 remains open and draft. No merge or production deployment occurred. The follow-up acceptance and documentation update is limited to the existing feature branch.
 
 ## Product and architecture invariants
@@ -41,33 +41,33 @@ Other major areas:
 
 - Reward conditions, paused-by-default creation, collection targeting, schedule windows, customer-history conditions, read-only simulation and execution history are implemented.
 - Added a fail-closed collection-membership fix: product results are keyed by Shopify GID, collection pages and cursors are validated, page two is fetched when needed for EXCLUDE rules, and an unavailable later page becomes `REVIEW_REQUIRED` rather than a false “not in excluded collection” result.
-- Both new service-boundary regressions passed in CI #316; this code is deployed to staging.
+- Both service-boundary regressions passed in current-head code CI #365. The collection-targeting implementation was previously reported deployed, but deployment of the later branch revision is not verified.
 - Live all-time previous-order/win-back testing remains blocked because the installed dev store does not grant `read_all_orders`. Do not place a fulfillment test order while the active `CreditFlow QA - Fixed Credit` rule is enabled; it awards ₹1.00 and must be reviewed/paused by the merchant first.
 
 ### Milestone 2 — Native Shopify Store Credit Analytics: diagnostic code accepted; live analytics acceptance pending
 
 - Analytics continues to use Shopify Native Store Credit balances and transactions as the authority; it does not infer balances from the Pikmora ledger.
 - The service now captures safe per-account failure diagnostics (HTTP status, GraphQL error codes and field paths only). It avoids raw GraphQL messages, account/customer identifiers and query variables. The UI displays these diagnostics, and a CI regression verifies sensitive request identifiers and account GIDs are not exposed.
-- The diagnostic implementation passed CI #316 and is deployed to staging.
+- The safe diagnostic implementation passed current-head code CI #365. Its live failure code/path still needs a fresh `/app/analytics` request on the current staging deployment.
 - No `/app/analytics` request or diagnostic event appeared in the inspected post-deploy Render log window. The live 0/1 account-read issue has therefore not yet been re-tested with the diagnostic code; no balance or transaction reconciliation is accepted. Open Analytics in the staging embedded app and read the displayed code/path before changing scopes or query structure.
 - The installed dev-store scope response previously showed `read_store_credit_accounts` and `read_store_credit_account_transactions` granted, but `read_all_orders` absent. That scope is a separate M1 gate.
 
 ### Milestone 3 — Refund & Credit Reliability: code and PostgreSQL/CI acceptance accepted; live Shopify reconciliation pending
 
 - Refund arithmetic requires the immutable saved grant snapshot and exact minor-unit currency math. Unique shop/refund/grant reservations serialize under a grant-row lock; confirmed Shopify debit transaction IDs are persisted before local finalization. Missing basis/account data, insufficient credit, timeout or uncertain finalization routes to review; the app never blindly retries an ambiguous debit.
-- GitHub Actions #316 passed clean PostgreSQL migrations, refund reservation concurrency/cumulative partial-full/before-fulfillment/stale-lease tests, and PostgreSQL privacy lifecycle tests for customer export, customer redaction and shop redaction.
+- GitHub Actions #365 passed clean PostgreSQL migrations, refund reservation concurrency/cumulative partial-full/before-fulfillment/stale-lease tests, and PostgreSQL privacy lifecycle tests for customer export, customer redaction and shop redaction.
 - These database fixtures use deterministic/stubbed Shopify mutation responses. Actual Shopify debit mutation and dev-store reconciliation of debit transaction/account references remain pending.
 
 ### Milestone 4 — Branded Customer Email System: code and PostgreSQL/CI acceptance accepted; live Resend acceptance pending
 
 - Shopify-native, branded and disabled modes are exclusive. Branded issue, expiry and confirmed-reversal messages use durable notifications, safe HTML/plain-text templates, stable provider idempotency and provider correlation tags. Signed Svix/Resend events are deduplicated; acceptance is distinct from delivery; permanent bounce/complaint suppression is HMAC-scoped and removed on customer redaction.
-- GitHub Actions #316 passed PostgreSQL provider-event/reversal-link/suppression tests, a retry-claim test proving `firstAttemptAt` is initialized once and preserved across retries, expiry-scan pagination/interruption recovery, and customer privacy cleanup. It also passed the expiry-schedule helper regression ensuring changed settings reset the cursor/lease.
+- GitHub Actions #365 passed PostgreSQL provider-event/reversal-link/suppression tests, a retry-claim test proving `firstAttemptAt` is initialized once and preserved across retries, expiry-scan pagination/interruption recovery, and customer privacy cleanup. The full suite also passed the expiry-schedule helper regression ensuring changed settings reset the cursor/lease.
 - Real Resend API send, signed webhook receipt, sender-domain verification and inbox rendering/delivery remain unverified. Configure private `RESEND_API_KEY`, `CREDITFLOW_EMAIL_FROM` and `RESEND_WEBHOOK_SECRET`, register the exact staging `POST /webhooks/resend` endpoint, verify the sender domain, then conduct a controlled inbox test before enabling branded email.
 
 ### Shared validation and release state
 
-- CI run **316** passed the entire pipeline, including PostgreSQL migrations and all configured DB integration tests, full tests, TypeScript, ESLint, production build and Docker image build.
-- Staging web and cron worker are live at `e27ace0`. `/readyz` returned 200 and scheduled worker runs returned HTTP 200; sample worker summaries showed zero jobs claimed. This proves the worker is healthy while idle, not that a live merchant queue has been processed.
+- CI run **365** passed the full app-code validation pipeline on `0827b576`, including clean PostgreSQL migrations, all configured database integrations, full tests, TypeScript, ESLint, production build and Docker image build. Runs #366/#367 were created for the first readiness-doc commit; later docs-only commits also trigger validation.
+- Last verified staging web/cron revision: `e27ace0` (older than current app-code revision). Its `/readyz` and worker calls returned HTTP 200 with zero jobs claimed. Current branch deployment and live queue processing remain unverified.
 - PR #1 remains open and draft. No merge, production deployment, Shopify scope/config change, active reward rule change, live refund debit, or real Resend email was performed.
 
 ## Pricing source and external dependency
@@ -91,11 +91,11 @@ Branded issuance email and expiry reminders are Professional/Business features. 
 
 ## Current milestone acceptance status
 
-The authoritative M1–M4 decisions and evidence are in **Milestones 1–4 — acceptance decision** above. In short: M1 code/CI/staging accepted but live order-history testing is blocked; M2 diagnostics are deployed but live Analytics remains unverified; M3 and M4 code/database acceptance passed CI #316, with live Shopify debit and Resend delivery still outstanding.
+The authoritative M1–M4 decisions and evidence are in **Milestones 1–4 — acceptance decision** above. In short: M1 code/CI accepted but live all-time history is blocked by the missing installed `read_all_orders` grant; M2 safe diagnostics pass CI but the live Analytics failure still needs a fresh request; M3 and M4 code/database acceptance passed current-head CI #365, with live Shopify debit and Resend delivery still outstanding.
 
 ## Validation from the current local worktree
 
-- Current authoritative validation is GitHub Actions run **316** for head `e27ace0`: clean PostgreSQL migrations and all configured integration tests, full automated suite, TypeScript typecheck, ESLint, production build and Docker image build all passed.
+- Current authoritative app-code validation is GitHub Actions run **365** for `0827b576`; clean PostgreSQL migrations and all configured integration tests, full automated suite, TypeScript typecheck, ESLint, production build and Docker image build passed. Documentation-only changes after that revision are validated separately by their own GitHub Actions runs.
 - Older local validation records below describe earlier commits only and are superseded by run 316 for the current branch head.
 - `npm ci --no-audit --no-fund` passed from the final lockfile, `npm ls --depth=0` passed, and the package/lockfile root dependency declarations match.
 - Docker build was not run because the Docker CLI is unavailable in this environment.
