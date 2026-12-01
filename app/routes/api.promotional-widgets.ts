@@ -46,6 +46,7 @@ export async function loader({request}:LoaderFunctionArgs){
   }
 }
 export async function action({request}:ActionFunctionArgs){
+  if(request.method==="OPTIONS") return new Response(null,{status:204,headers:CORS});
   if(request.method!=="POST") return jsonResponse(emptyPayload(),405);
   const url=new URL(request.url),surface=String(url.searchParams.get("surface")||"").toUpperCase();
   if(surface!=="CHECKOUT"&&surface!=="CUSTOMER_PROFILE") return jsonResponse(emptyPayload(),404);
