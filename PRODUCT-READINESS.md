@@ -73,6 +73,7 @@ This is an engineering readiness tracker, not a claim that the app is approved f
 - **M3 — Refund & Credit Reliability:** code/database acceptance passed CI #316, including refund concurrency/recovery and PostgreSQL customer export, customer redaction and shop redaction. Live Shopify debit and transaction/account reconciliation remain a release gate; fixtures use deterministic Shopify responses.
 - **M4 — Branded Customer Email:** code/database acceptance passed CI #316, including provider-event persistence, reversal links/suppression, first-attempt timestamp preservation across retry, expiry pagination/interruption recovery and privacy cleanup. Real Resend send, signed callback, sender-domain validation and inbox rendering remain unverified.
 - GitHub Actions #316 passed clean PostgreSQL migrations and configured DB integrations, full tests, TypeScript, ESLint, production build and Docker image build. Staging web and worker are live at `e27ace0`; `/readyz` and scheduled worker requests returned HTTP 200. Sample worker summaries showed zero claimed jobs, so this is idle-worker health evidence, not live merchant processing.
+- GitHub Actions #365 and #364 both passed for current feature-branch head `0827b576`; run #365 additionally verified clean PostgreSQL migrations, permanent rule deletion, refund concurrency/recovery, email provider events/reversal links, worker claim SQL, expiry-scan pagination/crash recovery, customer export/redaction, full tests, typecheck, lint, production build, and Docker image build.
 - PR #1 remains draft/open. No merge, production deployment, Shopify scope change, live refund debit, real email send or active reward-rule change was performed.
 
 ## Verified development-store flows
@@ -118,10 +119,11 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Add refund-before-fulfillment unit and PostgreSQL integration fixtures; tests stub Shopify responses and do not claim live mutation acceptance.
 - [x] Add tests for insufficient Store Credit, missing currency/product/subtotal data, legacy grant snapshots, ambiguous debit timeout, post-debit metadata failure and stale reservation lease; uncertain states stay review-only without a second debit.
 - [x] Add and run PostgreSQL tests for concurrent duplicate reservations, incremental partial/full totals, persisted Shopify transaction refs and stale lease recovery; GitHub Actions run 269 passed these cases.
-- [ ] Integration-test expiry-scan cursor continuation, crash recovery, and reset when reminder settings change.
-- [ ] Verify customer data request exports reversal and refund-event records.
-- [ ] Verify customer redaction removes/pseudonymizes customer-linked refund references.
-- [ ] Verify shop redaction removes shop-owned records and sessions.
+- [x] Integration-test expiry-scan cursor continuation and crash recovery against clean PostgreSQL; GitHub Actions #365 passed both bounded-page continuation and simulated worker-interruption recovery.
+- [ ] Verify expiry-scan cursor reset when reminder settings change.
+- [x] Verify customer data request exports linked refund reversals and refund webhook records; GitHub Actions #365 passed the clean-PostgreSQL privacy integration test.
+- [x] Verify customer redaction pseudonymizes refund references and removes customer-linked data; GitHub Actions #365 passed the clean-PostgreSQL privacy integration test.
+- [x] Verify shop redaction removes shop-owned merchant records, sessions, and privacy inbox data; GitHub Actions #365 passed the clean-PostgreSQL privacy integration test.
 - [ ] Test install, reauthorization/scope changes, uninstall/reinstall, offline token expiry, and app removal.
 
 ## Reward schedule and Native Store Credit analytics gates
@@ -141,7 +143,7 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Staging Customer emails reports that Resend is available (provider configuration is present).
 - [x] Add linked reversal notifications, exact currency formatting, safe HTML/text rendering, provider-event idempotency, signed webhook verification, and provider-evidence delivery statuses.
 - [x] Add unit fixtures for API rejection, network timeout/retry backoff, stable provider idempotency, expiry amount/date changes, partial reversal messages, bounce/complaint suppression and customer-redaction cleanup.
-- [ ] Run the new clean-PostgreSQL email event/reversal/suppression test in CI for the M3/M4 commit.
+- [x] Run the clean-PostgreSQL email provider-event, reversal-link, and suppression integration test; GitHub Actions #365 passed it on the current branch head.
 - [ ] Configure private staging `RESEND_WEBHOOK_SECRET`, register the app's `/webhooks/resend` endpoint in Resend, and verify signed delivery/bounce events against a test inbox.
 - [ ] Verify the Resend sender domain and send credit-issued/expiry test messages to a real inbox.
 - [ ] Configure a real `CREDITFLOW_SUPPORT_EMAIL` in staging; the environment template intentionally contains no support address.
