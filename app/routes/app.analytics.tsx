@@ -84,6 +84,7 @@ export default function StoreCreditAnalyticsPage() {
     ...Object.keys(data.balances),
     ...Object.keys(data.transactionsByCurrency),
   ])].sort();
+  const accountReadDiagnostics = data.coverage.accountReadDiagnostics ?? [];
   const coverageIncomplete = data.coverage.cappedAccountCount > 0 ||
     data.coverage.failedAccountCount > 0 ||
     data.coverage.transactionHistoryIncompleteCount > 0;
@@ -117,9 +118,9 @@ export default function StoreCreditAnalyticsPage() {
             Data coverage is partial. {data.coverage.accountDataCount} of {data.coverage.knownAccountCount} known Native Store Credit accounts were read; {data.coverage.failedAccountCount} account reads failed, {data.coverage.cappedAccountCount} were beyond the per-load account limit, and {data.coverage.transactionHistoryIncompleteCount} histories reached the pagination limit. The figures below cover only data Shopify returned.
           </div>
         ) : null}
-        {data.coverage.accountReadDiagnostics?.length ? (
+        {accountReadDiagnostics.length ? (
           <p className="ppa-help" role="note">
-            Shopify account-read diagnostics: {data.coverage.accountReadDiagnostics.map((item) => [
+            Shopify account-read diagnostics: {accountReadDiagnostics.map((item) => [
               item.failureKind,
               item.httpStatus ? `HTTP ${item.httpStatus}` : null,
               item.graphqlErrorCodes.length ? `codes ${item.graphqlErrorCodes.join(", ")}` : null,
