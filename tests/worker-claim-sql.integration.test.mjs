@@ -15,8 +15,8 @@ test("worker queue claim SQL matches the migrated PostgreSQL schema", {
   const db = new PrismaClient();
 
   try {
-    // LIMIT 0 validates the complete UPDATE/RETURNING statements against the
-    // real schema without claiming or mutating any queued merchant work.
+    // LIMIT 0 validates complete UPDATE/RETURNING statements against the real
+    // schema without claiming or mutating queued merchant work.
     const privacyRows = await db.$queryRawUnsafe(
       buildPrivacyJobClaimSql(),
       0,
@@ -31,7 +31,7 @@ test("worker queue claim SQL matches the migrated PostgreSQL schema", {
     );
     assert.deepEqual(notificationRows, []);
 
-    // Also validate parameter numbering when privacy work excludes shops from
+    // Validate parameter numbering when privacy work excludes shops from
     // customer-email delivery.
     const excludedShopRows = await db.$queryRawUnsafe(
       buildNotificationJobClaimSql(2),
@@ -45,13 +45,6 @@ test("worker queue claim SQL matches the migrated PostgreSQL schema", {
     await db.$disconnect();
   }
 });
-
-import test from "node:test";
-import assert from "node:assert/strict";
-import { PrismaClient } from "@prisma/client";
-import { buildNotificationJobClaimSql } from "../app/domain/worker-claim-sql.mjs";
-
-const runDatabaseIntegrationTests = process.env.CREDITFLOW_RUN_DB_TESTS === "1";
 
 test("notification claim persists firstAttemptAt unchanged across a retry claim", {
   skip: !runDatabaseIntegrationTests,
