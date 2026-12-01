@@ -104,26 +104,32 @@ function isAuthorized(request: Request, secret: string) {
 }
 
 async function runTemporaryStagingDiagnostics() {
-  const enabled = Boolean(process.env.PIKMORA_STAGING_DIAGNOSTICS_TOKEN);
-  if (!enabled) return;
-
+  if (!process.env.PIKMORA_STAGING_DIAGNOSTICS_TOKEN) return;
   const shop = "creditflow-dev-vivek.myshopify.com";
+
   try {
-    const [merchant, session, rules, grants, reversals, emailSettings, notificationRows] = await Promise.all([
+    const [merchant, sessions, rules, grants, reversals, emailSettings, notificationRows] = await Promise.all([
       db.merchant.findUnique({
         where: { shop },
         select: { status: true, shopName: true, primaryCurrencyCode: true, timezone: true },
       }),
-      db.session.findFirst({
-        where: { shop, isOnline: false },
+      db.session.findMany({
+        where: { shop },
         orderBy: { expires: "desc" },
-        select: { scope: true, expires: true },
+        take: 5,
+        select: { isOnline: true, scope: true, expires: true },
       }),
       db.automationRule.findMany({
         where: { shop, archivedAt: null },
         orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
         take: 30,
-        select: { name: true, enabled: true, priority: true, trigger: true, conditions: true },
+        select: {
+          name: true, enabled: true, priority: true, trigger: true,
+          rewardType: true, rewardBase: true, percentage: true, fixedAmount: true,
+          minimumOrderValue: true, maximumReward: true, productMode: true,
+          collectionMode: true, requirePrepaid: true, expiryDays: true,
+          notifyCustomer: true, conditions: true,
+        },
       }),
       db.creditGrant.findMany({
         where: { shop },
@@ -134,8 +140,11 @@ async function runTemporaryStagingDiagnostics() {
       db.creditReversal.findMany({
         where: { shop },
         orderBy: { createdAt: "desc" },
-        take: 500,
-        select: { status: true },
+        take: 10,
+        select: {
+          status: true, amount: true, refundedBaseAmount: true,
+          currencyCode: true, errorMessage: true, createdAt: true,
+        },
       }),
       db.emailNotificationSettings.findUnique({
         where: { shop },
@@ -153,9 +162,7 @@ async function runTemporaryStagingDiagnostics() {
     const accessResponse = await admin.graphql(`#graphql
       query PikmoraTemporaryReadOnlyDiagnostics {
         shop { name currencyCode ianaTimezone }
-        currentAppInstallation {
-          accessScopes { handle }
-        }
+        currentAppInstallation { accessScopes { handle } }
       }
     `);
     const accessBody = await accessResponse.json() as {
@@ -173,24 +180,21 @@ async function runTemporaryStagingDiagnostics() {
       "write_store_credit_account_transactions",
     ];
     const scopeStatus = Object.fromEntries(expectedScopes.map((scope) => [
-      scope,
-      grantedScopes.includes(scope),
+      scope, grantedScopes.includes(scope),
     ]));
 
+    let accountGid: string | null = grants.find((grant) =>
+      grant.status === "ISSUED" && grant.shopifyAccountGid,
+    )?.shopifyAccountGid ?? null;
     let accountProbe: Record<string, unknown> = {
-      attempted: false,
-      balanceRead: "NOT_TESTED",
-      transactionRead: "NOT_TESTED",
+      attempted: false, balanceRead: "NOT_TESTED", transactionRead: "NOT_TESTED",
+      analyticsHistoryRead: "NOT_TESTED",
     };
-    const accountGid = grants.find((grant) => grant.status === "ISSUED" && grant.shopifyAccountGid)?.shopifyAccountGid;
     if (accountGid) {
-      accountProbe = { attempted: true, balanceRead: "FAILED", transactionRead: "NOT_TESTED" };
+      accountProbe = { attempted: true, balanceRead: "FAILED", transactionRead: "NOT_TESTED", analyticsHistoryRead: "NOT_TESTED" };
       const accountResponse = await admin.graphql(`#graphql
         query PikmoraTemporaryReadOnlyStoreCreditProbe($id: ID!) {
-          storeCreditAccount(id: $id) {
-            id
-            balance { amount currencyCode }
-          }
+          storeCreditAccount(id: $id) { id balance { amount currencyCode } }
         }
       `, { variables: { id: accountGid } });
       const accountBody = await accountResponse.json() as {
@@ -199,25 +203,63 @@ async function runTemporaryStagingDiagnostics() {
       };
       if (accountResponse.ok && !accountBody.errors?.length && accountBody.data?.storeCreditAccount?.balance) {
         accountProbe.balanceRead = "VERIFIED";
-        const transactionResponse = await admin.graphql(`#graphql
+        const simpleHistoryResponse = await admin.graphql(`#graphql
           query PikmoraTemporaryReadOnlyTransactionProbe($id: ID!) {
             storeCreditAccount(id: $id) {
-              transactions(first: 1) {
-                nodes { __typename }
-                pageInfo { hasNextPage }
-              }
+              transactions(first: 1) { nodes { __typename } pageInfo { hasNextPage } }
             }
           }
         `, { variables: { id: accountGid } });
-        const transactionBody = await transactionResponse.json() as {
+        const simpleHistoryBody = await simpleHistoryResponse.json() as {
           data?: { storeCreditAccount?: { transactions?: { nodes?: unknown[] } | null } | null };
           errors?: Array<{ path?: Array<string | number>; extensions?: { code?: string } }>;
         };
-        accountProbe.transactionRead = transactionResponse.ok &&
-          !transactionBody.errors?.length &&
-          Boolean(transactionBody.data?.storeCreditAccount?.transactions)
-          ? "VERIFIED"
-          : "FAILED";
+        accountProbe.transactionRead = simpleHistoryResponse.ok &&
+          !simpleHistoryBody.errors?.length &&
+          Boolean(simpleHistoryBody.data?.storeCreditAccount?.transactions)
+          ? "VERIFIED" : "FAILED";
+
+        try {
+          const detailedHistoryResponse = await admin.graphql(`#graphql
+            query PikmoraTemporaryDetailedHistoryProbe($id: ID!, $first: Int!, $after: String) {
+              storeCreditAccount(id: $id) {
+                id
+                transactions(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
+                  edges {
+                    node {
+                      __typename
+                      amount { amount currencyCode }
+                      createdAt
+                      event
+                      origin { __typename }
+                      ... on StoreCreditAccountCreditTransaction { id }
+                      ... on StoreCreditAccountDebitTransaction { id }
+                      ... on StoreCreditAccountDebitRevertTransaction { id }
+                      ... on StoreCreditAccountExpirationTransaction { id }
+                    }
+                  }
+                  pageInfo { hasNextPage endCursor }
+                }
+              }
+            }
+          `, { variables: { id: accountGid, first: 100, after: null } });
+          const detailedHistoryBody = await detailedHistoryResponse.json() as {
+            data?: { storeCreditAccount?: { transactions?: { edges?: unknown[]; pageInfo?: unknown } | null } | null };
+            errors?: Array<{ path?: Array<string | number>; extensions?: { code?: string } }>;
+          };
+          accountProbe.analyticsHistoryRead = detailedHistoryResponse.ok &&
+            !detailedHistoryBody.errors?.length &&
+            Boolean(detailedHistoryBody.data?.storeCreditAccount?.transactions?.pageInfo)
+            ? "VERIFIED" : "FAILED";
+          accountProbe.analyticsHistoryHttpStatus = detailedHistoryResponse.status;
+          accountProbe.analyticsHistoryErrorCodes = (detailedHistoryBody.errors ?? [])
+            .map((error) => error.extensions?.code ?? "UNKNOWN");
+          accountProbe.analyticsHistoryErrorPaths = (detailedHistoryBody.errors ?? [])
+            .map((error) => (error.path ?? []).map(String).join(".")).filter(Boolean);
+        } catch (error) {
+          accountProbe.analyticsHistoryRead = "THREW";
+          accountProbe.analyticsHistoryErrorName = error instanceof Error ? error.name : typeof error;
+        }
       } else {
         accountProbe.errorCodes = (accountBody.errors ?? []).map((error) => error.extensions?.code ?? "UNKNOWN");
         accountProbe.errorPaths = (accountBody.errors ?? []).map((error) => (error.path ?? []).map(String).join(".")).filter(Boolean);
@@ -227,38 +269,66 @@ async function runTemporaryStagingDiagnostics() {
 
     const now = new Date();
     const analytics = await loadNativeStoreCreditAnalytics({
-      db,
-      admin,
-      shop,
+      db, admin, shop,
       start: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
       endExclusive: now,
     });
 
-    const countBy = (rows: Array<{ status: string }>) =>
-      rows.reduce<Record<string, number>>((counts, row) => {
-        counts[row.status] = (counts[row.status] ?? 0) + 1;
-        return counts;
-      }, {});
+    const countBy = (rows: Array<{ status: string }>) => rows.reduce<Record<string, number>>((counts, row) => {
+      counts[row.status] = (counts[row.status] ?? 0) + 1;
+      return counts;
+    }, {});
     const rulesSummary = rules.map((rule) => ({
       name: rule.name,
       enabled: rule.enabled,
       priority: rule.priority,
       trigger: rule.trigger,
+      rewardType: rule.rewardType,
+      rewardBase: rule.rewardBase,
+      percentage: rule.percentage?.toString() ?? null,
+      fixedAmount: rule.fixedAmount?.toString() ?? null,
+      minimumOrderValue: rule.minimumOrderValue?.toString() ?? null,
+      maximumReward: rule.maximumReward?.toString() ?? null,
+      productMode: rule.productMode,
+      collectionMode: rule.collectionMode,
+      requirePrepaid: rule.requirePrepaid,
+      expiryDays: rule.expiryDays,
+      notifyCustomer: rule.notifyCustomer,
       conditionGroupCount: Array.isArray((rule.conditions as { groups?: unknown[] } | null)?.groups)
-        ? ((rule.conditions as { groups: unknown[] }).groups.length)
-        : 0,
+        ? ((rule.conditions as { groups: unknown[] }).groups.length) : 0,
     }));
+    const reversalSummary = reversals.map((reversal) => {
+      const message = (reversal.errorMessage ?? "").toLowerCase();
+      const reasonCategory =
+        message.includes("snapshot") ? "MISSING_RULE_SNAPSHOT" :
+        message.includes("currency") ? "CURRENCY_MISMATCH" :
+        message.includes("product id") ? "MISSING_PRODUCT_ID" :
+        message.includes("subtotal") ? "MISSING_REFUND_SUBTOTAL" :
+        message.includes("account") ? "ACCOUNT_REFERENCE" :
+        message.includes("graphql") || message.includes("shopify") ? "SHOPIFY_API_ERROR" :
+        message ? "OTHER_REVIEW_REASON" : "NO_ERROR_MESSAGE";
+      return {
+        status: reversal.status,
+        amount: reversal.amount.toString(),
+        refundedBaseAmount: reversal.refundedBaseAmount.toString(),
+        currencyCode: reversal.currencyCode,
+        reasonCategory,
+      };
+    });
 
-    console.info("[Pikmora Perks] TEMPORARY READ-ONLY STAGING DIAGNOSTICS", {
+    console.info("[Pikmora Perks] TEMPORARY READ-ONLY STAGING DIAGNOSTICS " + JSON.stringify({
       shop,
       merchant: merchant ? {
         status: merchant.status,
         metadataPresent: Boolean(merchant.shopName && merchant.primaryCurrencyCode && merchant.timezone),
       } : null,
-      offlineSessionPresent: Boolean(session),
-      offlineSessionHasExpiry: Boolean(session?.expires),
-      offlineSessionExpired: session?.expires ? session.expires.getTime() <= Date.now() : false,
-      sessionScopes: (session?.scope ?? "").split(",").map((scope) => scope.trim()).filter(Boolean),
+      sessions: sessions.map((session) => ({
+        isOnline: session.isOnline,
+        hasScope: Boolean(session.scope),
+        scopes: (session.scope ?? "").split(",").map((scope) => scope.trim()).filter(Boolean),
+        hasExpiry: Boolean(session.expires),
+        expired: session.expires ? session.expires.getTime() <= Date.now() : null,
+      })),
       configuredScopes: (process.env.SCOPES ?? "").split(",").map((scope) => scope.trim()).filter(Boolean),
       shopifyAdminRead: {
         httpStatus: accessResponse.status,
@@ -284,6 +354,7 @@ async function runTemporaryStagingDiagnostics() {
         grantsByStatus: countBy(grants),
         reversalsRead: reversals.length,
         reversalsByStatus: countBy(reversals),
+        recentReversals: reversalSummary,
       },
       email: {
         mode: emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE",
@@ -299,7 +370,7 @@ async function runTemporaryStagingDiagnostics() {
           return counts;
         }, {}),
       },
-    });
+    }));
   } catch (error) {
     console.error("[Pikmora Perks] TEMPORARY READ-ONLY STAGING DIAGNOSTICS FAILED", {
       errorName: error instanceof Error ? error.name : "UnknownError",
