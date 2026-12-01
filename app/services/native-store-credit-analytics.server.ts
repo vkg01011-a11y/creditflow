@@ -227,9 +227,10 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
   });
 
   const failedAccountResults = accountResults.filter((result) => result.error);
-  const failedAccountDiagnostics: AccountReadDiagnostics[] = accountResults.flatMap((result) =>
-    "diagnostics" in result ? [result.diagnostics] : [],
-  );
+  const failedAccountDiagnostics: AccountReadDiagnostics[] = accountResults.flatMap((result) => {
+    if (!("diagnostics" in result) || !result.diagnostics) return [];
+    return [result.diagnostics];
+  });
   const uniqueAccountReadDiagnostics = Array.from(
     new Map<string, AccountReadDiagnostics>(
       failedAccountDiagnostics.map((diagnostics) => [
