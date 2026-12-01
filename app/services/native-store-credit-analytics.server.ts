@@ -27,41 +27,31 @@ type AccountReadDiagnostics = {
 
 type AccountReadError = Error & { analyticsDiagnostics?: AccountReadDiagnostics };
 
-type AccountQueryResponse = {
+type ShopifyGraphQLResponse = {
+  errors?: ShopifyGraphQLError[];
+};
+
+type AccountBalanceQueryResponse = ShopifyGraphQLResponse & {
   data?: {
     storeCreditAccount?: {
       id: string;
       balance?: { amount?: string; currencyCode?: string } | null;
+    } | null;
+  };
+};
+
+type TransactionHistoryQueryResponse = ShopifyGraphQLResponse & {
+  data?: {
+    storeCreditAccount?: {
+      id: string;
       transactions?: {
-        nodes?: NativeTransaction[];
+        edges?: Array<{ node: NativeTransaction }>;
         pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
       } | null;
     } | null;
   };
-  errors?: ShopifyGraphQLError[];
 };
 
-function buildAccountReadDiagnostics(
-  response: { ok: boolean; status: number },
-  body: AccountQueryResponse,
-): AccountReadDiagnostics {
-  const errors = body.errors ?? [];
-  const failureKind = !response.ok
-    ? "HTTP_ERROR"
-    : errors.length > 0
-      ? "GRAPHQL_ERROR"
-      : "MISSING_ACCOUNT_DATA";
-  return {
-    failureKind,
-    httpStatus: Number.isInteger(response.status) ? response.status : null,
-    graphqlErrorCodes: [...new Set(errors
-      .map((item) => item.extensions?.code)
-      .filter((code): code is string => typeof code === "string" && code.length > 0))].slice(0, 5),
-    graphqlErrorPaths: [...new Set(errors
-      .map((item) => Array.isArray(item.path) ? item.path.map(String).join(".") : "")
-      .filter((path) => path.length > 0))].slice(0, 5),
-  };
-}
 
 function diagnosticsForUnknownAccountError(): AccountReadDiagnostics {
   return {
@@ -77,64 +67,123 @@ const MAX_TRANSACTION_PAGES_PER_ACCOUNT = 10;
 const MAX_ACCOUNTS_PER_LOAD = 100;
 const ACCOUNT_CONCURRENCY = 5;
 
-async function readAccount(admin: ShopifyAdmin, accountGid: string, start: Date, endExclusive: Date) {
+async function readAccount(
+  admin: ShopifyAdmin,
+  accountGid: string,
+  start: Date,
+  endExclusive: Date,
+) {
+  // Read the authoritative balance independently from transaction history. A
+  // transaction-field/schema error must not discard a valid Shopify balance.
+  const accountResponse = await admin.graphql(`#graphql
+    query PikmoraAnalyticsAccount($id: ID!) {
+      storeCreditAccount(id: $id) {
+        id
+        balance { amount currencyCode }
+      }
+    }
+  `, { variables: { id: accountGid } });
+  const accountBody = await accountResponse.json() as AccountBalanceQueryResponse;
+  const account = accountBody.data?.storeCreditAccount;
+
+  if (
+    !accountResponse.ok ||
+    accountBody.errors?.length ||
+    !account?.id ||
+    account.id !== accountGid ||
+    !account.balance
+  ) {
+    const diagnostics = buildAccountReadDiagnostics(accountResponse, accountBody);
+    const message = accountBody.errors?.map((item) => item.message).filter(Boolean).join("; ") ||
+      `Shopify returned HTTP ${accountResponse.status} or incomplete account balance data.`;
+    const error = new Error(message) as AccountReadError;
+    error.analyticsDiagnostics = diagnostics;
+    throw error;
+  }
+
+  const balance = {
+    amount: String(account.balance.amount ?? "0"),
+    currencyCode: String(account.balance.currencyCode ?? ""),
+  };
   const transactions: NativeTransaction[] = [];
-  let balance: { amount: string; currencyCode: string } | null = null;
   let after: string | null = null;
   let complete = false;
   let pages = 0;
+  let historyDiagnostics: AccountReadDiagnostics | null = null;
 
   while (pages < MAX_TRANSACTION_PAGES_PER_ACCOUNT) {
-    const response = await admin.graphql(`#graphql
-      query PikmoraNativeStoreCreditAnalytics($id: ID!, $first: Int!, $after: String) {
-        storeCreditAccount(id: $id) {
-          id
-          balance { amount currencyCode }
-          transactions(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
-            nodes {
-              __typename
-              amount { amount currencyCode }
-              createdAt
-              event
-              origin { __typename }
-              ... on StoreCreditAccountCreditTransaction { id }
-              ... on StoreCreditAccountDebitTransaction { id }
-              ... on StoreCreditAccountDebitRevertTransaction { id }
-              ... on StoreCreditAccountExpirationTransaction { id }
+    try {
+      const historyResponse = await admin.graphql(`#graphql
+        query PikmoraAnalyticsTransactions($id: ID!, $first: Int!, $after: String) {
+          storeCreditAccount(id: $id) {
+            id
+            transactions(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
+              edges {
+                node {
+                  __typename
+                  amount { amount currencyCode }
+                  createdAt
+                  event
+                  origin { __typename }
+                  ... on StoreCreditAccountCreditTransaction { id }
+                  ... on StoreCreditAccountDebitTransaction { id }
+                  ... on StoreCreditAccountDebitRevertTransaction { id }
+                  ... on StoreCreditAccountExpirationTransaction { id }
+                }
+              }
+              pageInfo { hasNextPage endCursor }
             }
-            pageInfo { hasNextPage endCursor }
           }
         }
+      `, { variables: { id: accountGid, first: TRANSACTION_PAGE_SIZE, after } });
+
+      const historyBody = await historyResponse.json() as TransactionHistoryQueryResponse;
+      const historyAccount = historyBody.data?.storeCreditAccount;
+      const connection = historyAccount?.transactions;
+
+      if (
+        !historyResponse.ok ||
+        historyBody.errors?.length ||
+        !historyAccount?.id ||
+        historyAccount.id !== accountGid ||
+        !connection?.pageInfo ||
+        !Array.isArray(connection.edges)
+      ) {
+        const diagnostics = buildAccountReadDiagnostics(historyResponse, historyBody);
+        const message = historyBody.errors?.map((item) => item.message).filter(Boolean).join("; ") ||
+          `Shopify returned HTTP ${historyResponse.status} or incomplete transaction history data.`;
+        const error = new Error(message) as AccountReadError;
+        error.analyticsDiagnostics = diagnostics;
+        throw error;
       }
-    `, { variables: { id: accountGid, first: TRANSACTION_PAGE_SIZE, after } });
 
-    const body = await response.json() as AccountQueryResponse;
-    const account = body.data?.storeCreditAccount;
-    if (!response.ok || body.errors?.length || !account?.balance || !account.transactions) {
-      const diagnostics = buildAccountReadDiagnostics(response, body);
-      const message = body.errors?.map((item) => item.message).filter(Boolean).join("; ") ||
-        `Shopify returned HTTP ${response.status} or incomplete account data.`;
-      const error = new Error(message) as AccountReadError;
-      error.analyticsDiagnostics = diagnostics;
-      throw error;
-    }
-    balance = { amount: String(account.balance.amount ?? "0"), currencyCode: String(account.balance.currencyCode ?? "") };
-    const pageNodes = account.transactions.nodes ?? [];
-    const inRange = pageNodes.filter((transaction) => {
-      const at = new Date(transaction.createdAt ?? "").getTime();
-      return Number.isFinite(at) && at >= start.getTime() && at < endExclusive.getTime();
-    });
-    transactions.push(...inRange);
-    pages += 1;
+      const pageNodes = connection.edges.map((edge) => edge.node);
+      const inRange = pageNodes.filter((transaction) => {
+        const at = new Date(transaction.createdAt ?? "").getTime();
+        return Number.isFinite(at) && at >= start.getTime() && at < endExclusive.getTime();
+      });
+      transactions.push(...inRange);
+      pages += 1;
 
-    const oldestAt = pageNodes.length > 0 ? new Date(pageNodes[pageNodes.length - 1].createdAt ?? "").getTime() : Number.POSITIVE_INFINITY;
-    if (!account.transactions.pageInfo?.hasNextPage || (Number.isFinite(oldestAt) && oldestAt < start.getTime())) {
-      complete = true;
+      const oldestAt = pageNodes.length > 0
+        ? new Date(pageNodes[pageNodes.length - 1].createdAt ?? "").getTime()
+        : Number.POSITIVE_INFINITY;
+      if (!connection.pageInfo.hasNextPage ||
+          (Number.isFinite(oldestAt) && oldestAt < start.getTime())) {
+        complete = true;
+        break;
+      }
+      const cursor = connection.pageInfo.endCursor;
+      if (!cursor) {
+        throw new Error("Shopify did not return a transaction pagination cursor.");
+      }
+      after = cursor;
+    } catch (error) {
+      historyDiagnostics = error instanceof Error && "analyticsDiagnostics" in error
+        ? (error as AccountReadError).analyticsDiagnostics ?? diagnosticsForUnknownAccountError()
+        : diagnosticsForUnknownAccountError();
       break;
     }
-    const cursor = account.transactions.pageInfo.endCursor;
-    if (!cursor) throw new Error("Shopify did not return a transaction pagination cursor.");
-    after = cursor;
   }
 
   return {
@@ -142,6 +191,7 @@ async function readAccount(admin: ShopifyAdmin, accountGid: string, start: Date,
     transactions,
     complete,
     pages,
+    historyDiagnostics,
   };
 }
 
@@ -231,6 +281,11 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
     if (!("diagnostics" in result) || !result.diagnostics) return [];
     return [result.diagnostics];
   });
+  const transactionHistoryDiagnostics: AccountReadDiagnostics[] = accountResults.flatMap((result) =>
+    "historyDiagnostics" in result && result.historyDiagnostics
+      ? [result.historyDiagnostics]
+      : [],
+  );
   const uniqueAccountReadDiagnostics = Array.from(
     new Map<string, AccountReadDiagnostics>(
       failedAccountDiagnostics.map((diagnostics) => [
@@ -239,11 +294,20 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
       ] as const),
     ).values(),
   ).slice(0, 5);
+  const uniqueTransactionHistoryDiagnostics = Array.from(
+    new Map<string, AccountReadDiagnostics>(
+      transactionHistoryDiagnostics.map((diagnostics) => [
+        JSON.stringify(diagnostics),
+        diagnostics,
+      ] as const),
+    ).values(),
+  ).slice(0, 5);
 
-  if (failedAccountResults.length > 0) {
-    console.error("[Pikmora Perks] Native Store Credit analytics account reads failed", {
+  if (failedAccountResults.length > 0 || uniqueTransactionHistoryDiagnostics.length > 0) {
+    console.error("[Pikmora Perks] Native Store Credit analytics reads were incomplete", {
       failedAccountCount: failedAccountResults.length,
-      diagnostics: uniqueAccountReadDiagnostics,
+      accountDiagnostics: uniqueAccountReadDiagnostics,
+      transactionHistoryDiagnostics: uniqueTransactionHistoryDiagnostics,
     });
   }
 
@@ -290,6 +354,7 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
       transactionHistoryIncompleteCount: accountResults.filter((result) => !result.error && !result.complete).length,
       failedAccountCount: failedAccountResults.length,
       accountReadDiagnostics: uniqueAccountReadDiagnostics,
+      transactionReadDiagnostics: uniqueTransactionHistoryDiagnostics,
       cappedAccountCount: Math.max(0, knownAccountCount - selectedAccountIds.length),
       repeatOrderCount: Number(repeatPurchaseRows[0]?.repeatOrderCount ?? 0),
       repeatCustomerCount: Number(repeatPurchaseRows[0]?.repeatCustomerCount ?? 0),
