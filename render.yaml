@@ -55,6 +55,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerCommand: npm run worker:once
     schedule: "*/1 * * * *"
+    autoDeployTrigger: checksPass
     envVars:
       - key: WORKER_APP_URL
         value: https://creditflow-staging-web.onrender.com
