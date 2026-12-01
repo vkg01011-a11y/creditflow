@@ -1,4 +1,8 @@
 import db from "../db.server";
+import {
+  shouldServeCachedShopMetadata,
+  shopMetadataRefreshClaimCondition,
+} from "../domain/shop-metadata-cache.mjs";
 
 const SHOP_METADATA_TTL_MS = 24 * 60 * 60 * 1000;
 const SHOP_METADATA_REFRESH_LEASE_MS = 60 * 1000;
@@ -98,12 +102,11 @@ export async function getShopMetadata(
   }
 
   const now = Date.now();
-  const syncedAt = merchant.shopMetadataSyncedAt?.getTime() ?? 0;
-  const retryAfter = merchant.shopMetadataRetryAfter?.getTime() ?? 0;
-  const cacheIsFresh = syncedAt > 0 && now - syncedAt < SHOP_METADATA_TTL_MS;
-  const retryIsBackedOff = retryAfter > now;
 
-  if ((cacheIsFresh && merchant.timezone) || retryIsBackedOff) {
+  if (shouldServeCachedShopMetadata(merchant, {
+    now,
+    ttlMs: SHOP_METADATA_TTL_MS,
+  })) {
     return {
       storeName: merchant.shopName || shop,
       currencyCode: merchant.primaryCurrencyCode,
@@ -111,25 +114,18 @@ export async function getShopMetadata(
     };
   }
 
-  // Claim a short shared refresh lease. updateMany is conditional and atomic:
-  // only one app instance can refresh a stale merchant row at a time.
-  const nowDate = new Date(now);
-  const staleMetadataCondition = merchant.shopMetadataSyncedAt
-    ? {
-        shopMetadataSyncedAt: {
-          lte: new Date(now - SHOP_METADATA_TTL_MS),
-        },
-      }
-    : { shopMetadataSyncedAt: null };
+  // Claim a short shared refresh lease. Complete metadata respects the normal
+  // TTL/backoff. Incomplete metadata may bypass a stale backoff, but uses
+  // compare-and-swap on the exact retry timestamp so only one instance wins.
+  const refreshClaimCondition = shopMetadataRefreshClaimCondition(merchant, {
+    now,
+    ttlMs: SHOP_METADATA_TTL_MS,
+  });
 
   const refreshClaim = await db.merchant.updateMany({
     where: {
       shop,
-      ...staleMetadataCondition,
-      OR: [
-        { shopMetadataRetryAfter: null },
-        { shopMetadataRetryAfter: { lte: nowDate } },
-      ],
+      ...refreshClaimCondition,
     },
     data: {
       shopMetadataRetryAfter: new Date(
@@ -145,13 +141,10 @@ export async function getShopMetadata(
       where: { shop },
       select,
     });
-    const latestSyncedAt = latest?.shopMetadataSyncedAt?.getTime() ?? 0;
-
-    if (
-      latest &&
-      latestSyncedAt > 0 &&
-      Date.now() - latestSyncedAt < SHOP_METADATA_TTL_MS
-    ) {
+    if (latest && shouldServeCachedShopMetadata(latest, {
+      now: Date.now(),
+      ttlMs: SHOP_METADATA_TTL_MS,
+    })) {
       return {
         storeName: latest.shopName || shop,
         currencyCode: latest.primaryCurrencyCode,
