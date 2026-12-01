@@ -4,6 +4,15 @@ Updated: 2026-12-01
 
 This is an engineering readiness tracker, not a claim that the app is approved for production or the Shopify App Store.
 
+## Latest staging health checkpoint — 2026-12-01 12:30 UTC
+
+- GitHub Actions push and PR validations for branch head `e10f353` both passed (runs #422 and #423), including clean PostgreSQL migrations, six focused database integrations, the full test suite, TypeScript, ESLint, production build and Docker image build.
+- Render web deploy `dep-dc7blsojo6nc73f9v5l0` and worker deploy `dep-dc7blt0jo6nc73f9v5u0` are live on `e10f353`; both use `checksPass` auto-deploy gating. Both deployment pre-deploy migration steps succeeded.
+- A staging incident earlier today caused 78 worker attempts to fail from 06:00:36Z through 07:17:17Z because the database lacked `Notification.firstAttemptAt`. The existing migration `20261201120000_email_delivery_and_reversal_notifications` adds this column. The last matching Postgres error was 07:17:17Z; no matching column error appeared through 12:30Z. Worker samples from 12:00Z to 12:22Z returned HTTP 200 and `success=true`, with zero jobs claimed and zero queue failures. This is an idle-queue check, not evidence of successful live notification/reward delivery.
+- No recent 5xx request logs were returned for the final 30-minute window checked. The earlier HTTP 500 burst corresponds to the missing-column errors above; keep this incident in the record rather than describing the whole day as error-free.
+- The remaining gates are unchanged: Partner approval/deployment/merchant reauthorization for `read_all_orders`; authenticated browser verification of Analytics; manual refund reconciliation without a debit retry; valid Resend API key, verified domain and webhook signing secret; Partner Dashboard plans/meters and private Partner API credentials; dependency-advisory remediation; and install/uninstall/privacy/backup/restore acceptance.
+- Both saved reward rules remain paused. The rule named “10% store credit” stores 2 as its percentage value and must be confirmed before activation. PR #1 remains draft/open; production has not been deployed.
+
 ## Implemented on the feature branch
 
 - [x] Embedded Shopify React Router app shell.
