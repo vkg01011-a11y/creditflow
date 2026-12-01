@@ -47,9 +47,9 @@ function adminForAccountResponse(makeBody) {
   return {
     calls,
     admin: {
-      graphql: async (_query, { variables }) => {
-        calls.push(variables);
-        return shopifyResponse(makeBody(variables, calls.length));
+      graphql: async (query, { variables }) => {
+        calls.push({ query, variables });
+        return shopifyResponse(makeBody(variables, calls.length, query));
       },
     },
   };
@@ -64,19 +64,31 @@ test("service-boundary fixture: analytics gets balances from Shopify and keeps c
     accountRows,
     grantReferences: [{ shopifyTransactionGid: "shopify-tx-1", amount: "999999.00" }],
   });
-  const { admin, calls: adminCalls } = adminForAccountResponse((variables) => {
+  const { admin, calls: adminCalls } = adminForAccountResponse((variables, _call, query) => {
     const isInr = variables.id.endsWith("/inr");
+    if (query.includes("PikmoraAnalyticsAccount")) {
+      return {
+        data: {
+          storeCreditAccount: {
+            id: variables.id,
+            balance: { amount: isInr ? "250.00" : "12.34", currencyCode: isInr ? "INR" : "USD" },
+          },
+        },
+      };
+    }
     return {
       data: {
         storeCreditAccount: {
           id: variables.id,
-          balance: { amount: isInr ? "250.00" : "12.34", currencyCode: isInr ? "INR" : "USD" },
           transactions: {
-            nodes: [{
-              id: "shopify-tx-1",
-              __typename: "StoreCreditAccountCreditTransaction",
-              createdAt: "2026-11-15T12:00:00.000Z",
-              amount: { amount: "5.00", currencyCode: isInr ? "INR" : "USD" },
+            edges: [{
+              node: {
+                id: "shopify-tx-1",
+                __typename: "StoreCreditAccountCreditTransaction",
+                createdAt: "2026-11-15T12:00:00.000Z",
+                event: "ADJUSTMENT",
+                amount: { amount: "5.00", currencyCode: isInr ? "INR" : "USD" },
+              },
             }],
             pageInfo: { hasNextPage: false, endCursor: null },
           },
@@ -93,7 +105,8 @@ test("service-boundary fixture: analytics gets balances from Shopify and keeps c
   ]);
   assert.equal(result.coverage.accountDataCount, 2);
   assert.equal(result.creditFlowTransactionIds.has("shopify-tx-1"), true);
-  assert.equal(adminCalls.length, 2);
+  assert.equal(adminCalls.filter((call) => call.query.includes("PikmoraAnalyticsAccount")).length, 2);
+  assert.equal(adminCalls.filter((call) => call.query.includes("PikmoraAnalyticsTransactions")).length, 2);
   assert.ok(dbCalls.grantReads.every((query) => "shopifyTransactionGid" in query.where));
   assert.equal(JSON.stringify(result.accounts).includes("999999.00"), false);
 });
@@ -104,19 +117,17 @@ test("service-boundary fixture: the 100-account cap reports accounts it did not 
     latestIssuedAt: new Date(),
   }));
   const { db } = makeDb({ accountRows, knownAccountCount: 101 });
-  const { admin, calls } = adminForAccountResponse((variables) => ({
+  const { admin, calls } = adminForAccountResponse((variables, _call, query) => ({
     data: {
-      storeCreditAccount: {
-        id: variables.id,
-        balance: { amount: "0.00", currencyCode: "USD" },
-        transactions: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-      },
+      storeCreditAccount: query.includes("PikmoraAnalyticsAccount")
+        ? { id: variables.id, balance: { amount: "0.00", currencyCode: "USD" } }
+        : { id: variables.id, transactions: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } },
     },
   }));
 
   const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
 
-  assert.equal(calls.length, 100);
+  assert.equal(calls.filter((call) => call.query.includes("PikmoraAnalyticsAccount")).length, 100);
   assert.deepEqual({
     known: result.coverage.knownAccountCount,
     queried: result.coverage.queriedAccountCount,
@@ -128,27 +139,31 @@ test("service-boundary fixture: the 100-account cap reports accounts it did not 
 test("service-boundary fixture: the 1,000-transaction history cap reports incomplete history", async () => {
   const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/deep", latestIssuedAt: new Date() }];
   const { db } = makeDb({ accountRows });
-  const { admin, calls } = adminForAccountResponse((variables, page) => ({
+  const { admin, calls } = adminForAccountResponse((variables, page, query) => ({
     data: {
-      storeCreditAccount: {
-        id: variables.id,
-        balance: { amount: "40.00", currencyCode: "USD" },
-        transactions: {
-          nodes: Array.from({ length: 100 }, (_, index) => ({
-            id: `transaction-${page}-${index}`,
-            __typename: "StoreCreditAccountCreditTransaction",
-            createdAt: "2026-11-15T12:00:00.000Z",
-            amount: { amount: "1.00", currencyCode: "USD" },
-          })),
-          pageInfo: { hasNextPage: true, endCursor: `cursor-${page}` },
-        },
-      },
+      storeCreditAccount: query.includes("PikmoraAnalyticsAccount")
+        ? { id: variables.id, balance: { amount: "40.00", currencyCode: "USD" } }
+        : {
+            id: variables.id,
+            transactions: {
+              edges: Array.from({ length: 100 }, (_, index) => ({
+                node: {
+                  id: `transaction-${page}-${index}`,
+                  __typename: "StoreCreditAccountCreditTransaction",
+                  createdAt: "2026-11-15T12:00:00.000Z",
+                  event: "ADJUSTMENT",
+                  amount: { amount: "1.00", currencyCode: "USD" },
+                },
+              })),
+              pageInfo: { hasNextPage: true, endCursor: `cursor-${page}` },
+            },
+          },
     },
   }));
 
   const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
 
-  assert.equal(calls.length, 10);
+  assert.equal(calls.filter((call) => call.query.includes("PikmoraAnalyticsTransactions")).length, 10);
   assert.equal(result.transactions.length, 1000);
   assert.equal(result.coverage.transactionHistoryIncompleteCount, 1);
   assert.equal(result.coverage.transactionHistoryCompleteCount, 0);
@@ -160,7 +175,7 @@ test("service-boundary fixture: Store Credit GraphQL failures expose safe codes 
   const { admin } = adminForAccountResponse(() => ({
     errors: [{
       message: "Access denied for storeCreditAccount field",
-      path: ["storeCreditAccount", "transactions"],
+      path: ["storeCreditAccount"],
       extensions: { code: "ACCESS_DENIED", requestId: "sensitive-request-id" },
     }],
   }));
@@ -175,7 +190,7 @@ test("service-boundary fixture: Store Credit GraphQL failures expose safe codes 
     failureKind: "GRAPHQL_ERROR",
     httpStatus: 200,
     graphqlErrorCodes: ["ACCESS_DENIED"],
-    graphqlErrorPaths: ["storeCreditAccount.transactions"],
+    graphqlErrorPaths: ["storeCreditAccount"],
   }]);
   assert.equal(JSON.stringify(result.coverage.accountReadDiagnostics).includes("sensitive-request-id"), false);
   assert.equal(JSON.stringify(result.coverage.accountReadDiagnostics).includes("gid://shopify/StoreCreditAccount"), false);
@@ -192,4 +207,47 @@ test("service-boundary fixture: repeat counts are returned as observed event met
   assert.equal(result.coverage.repeatCustomerCount, 1);
   assert.equal(adminCalls.length, 0);
   assert.ok(dbCalls.rawQueries.some((query) => query.includes("WITH rewarded_customers")));
+});
+
+
+test("service-boundary fixture: transaction-history failure preserves the Shopify balance and exposes a separate safe diagnostic", async () => {
+  const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/history-error", latestIssuedAt: new Date() }];
+  const { db } = makeDb({ accountRows });
+  const { admin } = adminForAccountResponse((variables, _call, query) => {
+    if (query.includes("PikmoraAnalyticsAccount")) {
+      return {
+        data: {
+          storeCreditAccount: {
+            id: variables.id,
+            balance: { amount: "42.75", currencyCode: "USD" },
+          },
+        },
+      };
+    }
+    return {
+      errors: [{
+        message: "Transaction history is unavailable for this account",
+        path: ["storeCreditAccount", "transactions"],
+        extensions: { code: "ACCESS_DENIED", requestId: "private-history-request" },
+      }],
+    };
+  });
+
+  const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range });
+
+  assert.equal(result.accounts.length, 1);
+  assert.deepEqual(result.accounts[0].balance, { amount: "42.75", currencyCode: "USD" });
+  assert.equal(result.coverage.accountDataCount, 1);
+  assert.equal(result.coverage.failedAccountCount, 0);
+  assert.equal(result.coverage.transactionHistoryIncompleteCount, 1);
+  assert.deepEqual(result.coverage.accountReadDiagnostics, []);
+  assert.deepEqual(result.coverage.transactionReadDiagnostics, [{
+    failureKind: "GRAPHQL_ERROR",
+    httpStatus: 200,
+    graphqlErrorCodes: ["ACCESS_DENIED"],
+    graphqlErrorPaths: ["storeCreditAccount.transactions"],
+  }]);
+  const diagnostics = JSON.stringify(result.coverage.transactionReadDiagnostics);
+  assert.equal(diagnostics.includes("private-history-request"), false);
+  assert.equal(diagnostics.includes("gid://shopify/StoreCreditAccount"), false);
 });
