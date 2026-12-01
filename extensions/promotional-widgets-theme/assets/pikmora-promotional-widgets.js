@@ -15,13 +15,15 @@
     try { variants = JSON.parse(root.dataset.variants || "[]"); } catch (error) {}
     var form = root.closest("main")?.querySelector('form[action*="/cart/add"]') || document.querySelector('form[action*="/cart/add"]');
     var input = form?.querySelector('[name="id"]');
+    var quantityInput = form?.querySelector('[name="quantity"]');
+    var quantity = Math.max(1, Math.min(999, Number(quantityInput?.value || 1)));
     if (input && input.value) {
       variantId = input.value;
       var selected = variants.find(function (item) { return String(item.id) === String(variantId); });
       if (selected) price = Number(selected.price || price);
     }
-    if (!variantId || !price) return [];
-    return [{variantId:String(variantId),quantity:1,lineTotal:moneyFromMinor(price,root.dataset.currency).toFixed(digits(root.dataset.currency))}];
+    if (!variantId || !price || !Number.isSafeInteger(quantity)) return [];
+    return [{variantId:String(variantId),quantity:quantity,lineTotal:moneyFromMinor(price * quantity,root.dataset.currency).toFixed(digits(root.dataset.currency))}];
   }
   function cartLines(root) {
     return Array.from(root.querySelectorAll("[data-pikmora-line]")).map(function (line) {
@@ -68,12 +70,17 @@
   }
   document.addEventListener("change",function(event){
     var target=event.target;
-    if(!(target instanceof HTMLElement)||!target.matches('form[action*="/cart/add"] [name="id"]'))return;
+    if(!(target instanceof HTMLElement))return;
+    var isVariant=target.matches('form[action*="/cart/add"] [name="id"]');
+    var isQuantity=target.matches('form[action*="/cart/add"] [name="quantity"]');
+    if(!isVariant&&!isQuantity)return;
     document.querySelectorAll('[data-pikmora-promo][data-placement="PRODUCT"]').forEach(function(root){
-      root.dataset.variantId=target.value;
-      var variants=[];try{variants=JSON.parse(root.dataset.variants||"[]");}catch(error){}
-      var variant=variants.find(function(item){return String(item.id)===String(target.value);});
-      if(variant)root.dataset.variantPrice=String(variant.price);
+      if(isVariant){
+        root.dataset.variantId=target.value;
+        var variants=[];try{variants=JSON.parse(root.dataset.variants||"[]");}catch(error){}
+        var variant=variants.find(function(item){return String(item.id)===String(target.value);});
+        if(variant)root.dataset.variantPrice=String(variant.price);
+      }
       void update(root);
     });
   });
