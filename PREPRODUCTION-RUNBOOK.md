@@ -38,7 +38,7 @@ Set these values in the provider's secret environment manager:
 | `SHOPIFY_API_KEY` | Shopify app client ID |
 | `SHOPIFY_API_SECRET` | Shopify app secret |
 | `SHOPIFY_APP_URL` | Final public HTTPS app URL |
-| `SCOPES` | `read_orders,read_customers,read_products,read_store_credit_accounts,read_store_credit_account_transactions,write_store_credit_account_transactions` |
+| `SCOPES` | `read_orders,read_all_orders,read_customers,read_products,read_store_credit_accounts,read_store_credit_account_transactions,write_store_credit_account_transactions` |
 | `DATABASE_URL` | Private production PostgreSQL connection string |
 | `SHADOW_DATABASE_URL` | Separate shadow database connection string for Prisma schema tooling |
 | `CREDITFLOW_WORKER_SECRET` | Unique cryptographically random secret, at least 32 characters |
@@ -74,7 +74,7 @@ Before deploying the Shopify app configuration, edit `shopify.app.toml` and repl
 - `application_url` with the final public HTTPS URL.
 - `auth.redirect_urls` with the exact OAuth callback URL under that domain.
 
-Keep the configured API scopes aligned with the provider's `SCOPES` environment variable. Review the webhook subscription list, then deploy the configuration with:
+Keep the configured API scopes aligned with the provider's `SCOPES` environment variable. `read_all_orders` is a Shopify protected scope: request/obtain Shopify approval before deploying a version that requires it, then have each installed merchant approve the expanded access when prompted. Until the development-store installation actually grants it, previous-order and win-back conditions must remain unverified/fail-closed. Review the webhook subscription list, then deploy the configuration with:
 
 ```bash
 npm run deploy
