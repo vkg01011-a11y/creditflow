@@ -496,9 +496,13 @@ test("service-boundary fixture: an exact 60-day count without read_all_orders ca
   assert.equal(result.status, "SKIPPED");
   assert.equal(harness.calls.mutations.length, 0);
   assert.equal(harness.calls.grants.length, 0);
-  assert.match(
-    harness.calls.graphql[0].query,
-    /currentAppInstallation\s*\{\s*accessScopes\s*\{\s*handle\s*\}/,
+  assert.equal(
+    harness.calls.graphql.some((call) => call.query.includes("PikmoraPreviousCustomerOrderData")),
+    true,
+  );
+  assert.equal(
+    harness.calls.executionUpdates.some((update) => update.reason === "ALL_TIME_ORDER_HISTORY_UNAVAILABLE"),
+    true,
   );
 });
 
