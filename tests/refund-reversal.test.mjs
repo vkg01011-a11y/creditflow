@@ -88,3 +88,19 @@ test("rejects zero grant, zero basis and invalid currency precision", () => {
     currencyCode: "USD",
   }), /fractional digits/);
 });
+
+test("rejects negative refund and prior financial amounts", () => {
+  for (const input of [
+    { refundBaseAmount: "-1.00" },
+    { previouslyRefundedBaseAmount: "-1.00" },
+    { previouslyReversedAmount: "-1.00" },
+  ]) {
+    assert.throws(() => calculateProportionalReversal({
+      grantAmount: "10.00",
+      rewardBaseAmount: "100.00",
+      refundBaseAmount: "1.00",
+      currencyCode: "USD",
+      ...input,
+    }), /negative/);
+  }
+});

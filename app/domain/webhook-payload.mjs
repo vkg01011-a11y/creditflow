@@ -167,10 +167,10 @@ export function normalizeRefundPayload(payload) {
       ? line.subtotal_set.shop_money
       : null;
 
-    const subtotal = optionalText(shopMoney?.amount ?? line.subtotal);
-    if (!subtotal || !/^\d+(?:\.\d+)?$/.test(subtotal)) {
-      throw new TypeError("Refund line item is missing a valid subtotal.");
-    }
+    const rawSubtotal = optionalText(shopMoney?.amount ?? line.subtotal);
+    const subtotal = rawSubtotal && /^\d+(?:\.\d+)?$/.test(rawSubtotal)
+      ? rawSubtotal
+      : null;
 
     const productId = optionalText(rawLineItem?.product_id);
 

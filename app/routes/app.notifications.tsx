@@ -31,6 +31,10 @@ type Settings = {
   expiryHeadline: string;
   expiryMessage: string;
   expiryCtaLabel: string;
+  reversalSubject: string;
+  reversalHeadline: string;
+  reversalMessage: string;
+  reversalCtaLabel: string;
   footerText: string;
 };
 
@@ -50,6 +54,10 @@ const DEFAULT_SETTINGS: Settings = {
   expiryHeadline: "A little reminder before it expires",
   expiryMessage: "You still have {{ remaining_amount }} in store credit. Use it before {{ expiry_date }}.",
   expiryCtaLabel: "Use my credit",
+  reversalSubject: "Your store credit was adjusted after a refund",
+  reversalHeadline: "Your reward credit was adjusted",
+  reversalMessage: "We adjusted {{ reversed_amount }} from your Shopify Store Credit after refund {{ refund_reference }}. Any remaining Store Credit is still available in Shopify.",
+  reversalCtaLabel: "Continue shopping",
   footerText: "",
 };
 
@@ -65,6 +73,10 @@ const STRING_LIMITS: Record<string, number> = {
   expiryHeadline: 120,
   expiryMessage: 500,
   expiryCtaLabel: 40,
+  reversalSubject: 180,
+  reversalHeadline: 120,
+  reversalMessage: 500,
+  reversalCtaLabel: 40,
   footerText: 240,
 };
 
@@ -114,6 +126,10 @@ function serializeSettings(settings: Awaited<ReturnType<typeof db.emailNotificat
     expiryHeadline: settings.expiryHeadline,
     expiryMessage: settings.expiryMessage,
     expiryCtaLabel: settings.expiryCtaLabel,
+    reversalSubject: settings.reversalSubject,
+    reversalHeadline: settings.reversalHeadline,
+    reversalMessage: settings.reversalMessage,
+    reversalCtaLabel: settings.reversalCtaLabel,
     footerText: settings.footerText ?? "",
   };
 }
@@ -143,6 +159,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     emailProviderConfigured: Boolean(
       process.env.RESEND_API_KEY && process.env.CREDITFLOW_EMAIL_FROM,
     ),
+    emailTrackingConfigured: Boolean(process.env.RESEND_WEBHOOK_SECRET),
+    emailWebhookUrl: (process.env.SHOPIFY_APP_URL ?? "").replace(/\/$/, "") + "/webhooks/resend",
     customEmailEntitled: Boolean(billing?.emailEntitled),
     currentPlanName: billing?.planName ?? "Billing status unavailable",
     billingUrl: getPlanSelectionUrl(shop),
@@ -173,6 +191,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     if (expiryReminderEnabled && expiryReminderDays.length === 0) {
       throw new Error("Select at least one expiry reminder time.");
+    }
+    if (expiryReminderEnabled && issuedEmailMode !== "CREDITFLOW_CUSTOM") {
+      throw new Error("Expiry reminders require Pikmora Perks-branded email mode.");
     }
 
     const senderName = safeText(form, "senderName");
@@ -209,8 +230,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       expiryHeadline: safeText(form, "expiryHeadline"),
       expiryMessage: safeText(form, "expiryMessage"),
       expiryCtaLabel: safeText(form, "expiryCtaLabel"),
+      reversalSubject: safeText(form, "reversalSubject"),
+      reversalHeadline: safeText(form, "reversalHeadline"),
+      reversalMessage: safeText(form, "reversalMessage"),
+      reversalCtaLabel: safeText(form, "reversalCtaLabel"),
       footerText: safeText(form, "footerText") || null,
     };
+
+    if ((issuedEmailMode === "CREDITFLOW_CUSTOM" || expiryReminderEnabled) &&
+        !process.env.RESEND_WEBHOOK_SECRET) {
+      throw new Error("Configure RESEND_WEBHOOK_SECRET on the host and register the Resend webhook before enabling branded notifications.");
+    }
 
     if (
       (issuedEmailMode === "CREDITFLOW_CUSTOM" || expiryReminderEnabled) &&
@@ -224,6 +254,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const previousSettings = await db.emailNotificationSettings.findUnique({
       where: { shop },
       select: {
+        issuedEmailMode: true,
         expiryReminderEnabled: true,
         expiryReminderDays: true,
       },
@@ -232,6 +263,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       ? previousSettings.expiryReminderDays.map(Number).filter((day) => [1, 3, 7].includes(day)).sort((a, b) => b - a)
       : [7, 1];
     const reminderScheduleChanged = previousSettings !== null && (
+      previousSettings.issuedEmailMode !== issuedEmailMode ||
       previousSettings.expiryReminderEnabled !== expiryReminderEnabled ||
       JSON.stringify(previousReminderDays) !== JSON.stringify(expiryReminderDays)
     );
@@ -328,8 +360,8 @@ export default function NotificationsPage() {
   const fetcher = useFetcher<ActionResponse>();
   const testFetcher = useFetcher<ActionResponse>();
   const [settings, setSettings] = useState<Settings>(data.settings ?? DEFAULT_SETTINGS);
-  const [previewType, setPreviewType] = useState<"issued" | "expiry">("issued");
-  const [testType, setTestType] = useState<"issued" | "expiring">("issued");
+  const [previewType, setPreviewType] = useState<"issued" | "expiry" | "reversed">("issued");
+  const [testType, setTestType] = useState<"issued" | "expiring" | "reversed">("issued");
   const [testRecipient, setTestRecipient] = useState("");
   const [previewSubmissionId, setPreviewSubmissionId] = useState("");
 
@@ -344,8 +376,8 @@ export default function NotificationsPage() {
   }, [testFetcher.data]);
 
   const preview = useMemo(() => {
-    const issued = previewType === "issued";
-    const text = issued ? settings.issuedMessage : settings.expiryMessage;
+    const text = previewType === "issued" ? settings.issuedMessage
+      : previewType === "expiry" ? settings.expiryMessage : settings.reversalMessage;
     const values = {
       shop_name: "Your Store",
       customer_first_name: "Alex",
@@ -353,23 +385,31 @@ export default function NotificationsPage() {
       remaining_amount: "₹180.00",
       expiry_date: "30 November 2026",
       reward_reason: "your example order #1001",
+      reversed_amount: "₹50.00",
+      refund_reference: "#1001",
     };
     return {
       subject: replacePreviewTokens(
-        issued ? settings.issuedSubject : settings.expirySubject,
+        previewType === "issued" ? settings.issuedSubject : previewType === "expiry" ? settings.expirySubject : settings.reversalSubject,
         values,
       ),
       headline: replacePreviewTokens(
-        issued ? settings.issuedHeadline : settings.expiryHeadline,
+        previewType === "issued" ? settings.issuedHeadline : previewType === "expiry" ? settings.expiryHeadline : settings.reversalHeadline,
         values,
       ),
       message: replacePreviewTokens(text, values),
-      cta: issued ? settings.issuedCtaLabel : settings.expiryCtaLabel,
+      cta: previewType === "issued" ? settings.issuedCtaLabel : previewType === "expiry" ? settings.expiryCtaLabel : settings.reversalCtaLabel,
     };
   }, [settings, previewType]);
 
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
-    setSettings((current) => ({ ...current, [key]: value }));
+    setSettings((current) => ({
+      ...current,
+      [key]: value,
+      ...(key === "issuedEmailMode" && value !== "CREDITFLOW_CUSTOM"
+        ? { expiryReminderEnabled: false }
+        : {}),
+    }));
   };
 
   const days = [7, 3, 1];
@@ -383,7 +423,7 @@ export default function NotificationsPage() {
         <style>{`.cfe-page{display:grid;gap:18px;padding:8px 0 36px;color:#202a26}.cfe-intro{margin:0;color:#65736b;font-size:13px;line-height:1.65;max-width:900px}.cfe-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);gap:16px;align-items:start}.cfe-card{background:#fff;border:1px solid #e2e8e4;border-radius:14px;padding:18px;display:grid;gap:15px;min-width:0}.cfe-card h2{font-size:15px;margin:0}.cfe-card p{margin:0;color:#65736b;font-size:12px;line-height:1.6}.cfe-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cfe-field{display:grid;gap:6px;min-width:0}.cfe-field-label{font-size:12px;font-weight:650;color:#35443c}.cfe-field input,.cfe-field textarea,.cfe-select{width:100%;box-sizing:border-box;border:1px solid #d7dfda;border-radius:8px;background:#fff;padding:10px 11px;font:inherit;font-size:13px;color:#202a26}.cfe-field textarea{resize:vertical;line-height:1.5}.cfe-hint{font-size:11px;color:#78847d;line-height:1.45}.cfe-divider{height:1px;background:#edf0ed}.cfe-section-title{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#64736a}.cfe-mode{border:1px solid #e3e9e5;border-radius:10px;padding:12px;display:grid;gap:8px}.cfe-mode label{display:flex;gap:9px;align-items:flex-start;font-size:13px}.cfe-checks{display:flex;flex-wrap:wrap;gap:14px}.cfe-checks label{display:flex;gap:6px;align-items:center;font-size:12px}.cfe-status{font-size:11px;border-radius:20px;padding:5px 9px;font-weight:700;background:#f3f5f3;color:#55635b}.cfe-status--ok{background:#e8f4ec;color:#236240}.cfe-status--bad{background:#fff1dd;color:#80571d}.cfe-preview{border:1px solid #e2e8e4;border-radius:14px;background:#f4f7f5;padding:16px;display:grid;gap:12px;position:sticky;top:16px}.cfe-preview-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.cfe-preview-subject{color:#6c7972;font-size:11px}.cfe-mail{max-width:520px;margin:0 auto;background:white;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(22,42,30,.07);width:100%}.cfe-mail-head{padding:30px 24px;text-align:center;border-top:5px solid #176B5B}.cfe-mail-brand{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#75827b;font-weight:700;margin-bottom:18px}.cfe-mail-title{font-size:25px;line-height:1.18;font-weight:750;letter-spacing:-.5px;margin:0 0 14px;color:#202a26}.cfe-mail-copy{font-size:13px;line-height:1.7;color:#65736b;margin:0 0 22px;white-space:pre-wrap}.cfe-mail-button{display:inline-block;border-radius:8px;padding:12px 18px;color:#fff;font-size:12px;font-weight:750}.cfe-mail-foot{background:#f8faf8;text-align:center;padding:16px;color:#7b8780;font-size:10px;line-height:1.5}.cfe-notice{background:#f7f9f7;border:1px solid #e5ebe6;border-radius:10px;padding:12px;font-size:12px;line-height:1.6;color:#5f6e65}.cfe-alert{border-radius:9px;padding:11px 13px;font-size:12px;line-height:1.5}.cfe-alert--error{background:#fff0ee;color:#933d32}.cfe-alert--success{background:#eaf5ed;color:#27623f}.cfe-save{border:0;border-radius:9px;background:#193c31;color:white;font-weight:700;padding:12px 18px;font-size:13px;cursor:pointer}.cfe-save:disabled{opacity:.55;cursor:wait}.cfe-colour{width:46px;height:38px;padding:2px;border:1px solid #d7dfda;border-radius:8px;background:#fff}.cfe-inline{display:flex;gap:12px;align-items:center;flex-wrap:wrap}@media(max-width:900px){.cfe-grid{grid-template-columns:1fr}.cfe-preview{position:static}}@media(max-width:600px){.cfe-fields{grid-template-columns:1fr}}`}</style>
 
         <p className="cfe-intro">
-          Design helpful, on-brand emails that make customers aware of their store credit and remind them before it expires. Shopify remains the source of truth for every credit balance and expiry.
+          Configure transactional emails for store-credit rewards, expiry reminders and confirmed refund reversals. Shopify remains the source of truth for every credit balance and expiry.
         </p>
 
         {!data.emailProviderConfigured ? (
@@ -396,6 +436,12 @@ export default function NotificationsPage() {
             <span> Resend is available for Pikmora Perks-branded delivery. The sending domain must remain verified.</span>
           </div>
         )}
+
+        {!data.emailTrackingConfigured ? (
+          <div className="cfe-notice">
+            Provider delivery tracking is not configured yet. Add <strong>RESEND_WEBHOOK_SECRET</strong> to the host and register the Resend endpoint at <code>{data.emailWebhookUrl}</code> before enabling branded notifications.
+          </div>
+        ) : null}
 
         {error ? <div className="cfe-alert cfe-alert--error">{error}</div> : null}
         {success ? <div className="cfe-alert cfe-alert--success">{success}</div> : null}
@@ -412,8 +458,8 @@ export default function NotificationsPage() {
           <div className="cfe-grid">
             <div className="cfe-card">
               <div>
-                <h2>Credit issued email</h2>
-                <p>Choose which service sends the customer their credit-issued message. Only one sender is used per credit grant.</p>
+                <h2>Customer notification mode</h2>
+                <p>Choose one channel for the reward lifecycle. Branded issue emails, opt-in expiry reminders, and confirmed reward-reversal messages use Pikmora Perks mode. Shopify native mode sends only Shopify&apos;s standard credit-issued notice.</p>
               </div>
 
               <div className="cfe-mode">
@@ -438,9 +484,9 @@ export default function NotificationsPage() {
                     checked={settings.issuedEmailMode === "CREDITFLOW_CUSTOM"}
                     onChange={() => update("issuedEmailMode", "CREDITFLOW_CUSTOM")}
                   />
-                  <span><strong>Pikmora Perks branded email</strong><br /><span className="cfe-hint">Pikmora Perks sends the custom design shown in the preview. Shopify&apos;s native email is disabled for this grant to prevent duplicates.</span></span>
+                  <span><strong>Pikmora Perks branded email</strong><br /><span className="cfe-hint">Send the custom issue design, and enable opt-in expiry and confirmed reversal messages. Shopify&apos;s native email is disabled for this grant to prevent duplicates.</span></span>
                 </label>
-                <label htmlFor="issued-email-mode-disabled" aria-label="Disable credit-issued email">
+                <label htmlFor="issued-email-mode-disabled" aria-label="Disable customer emails">
                   <input
                     id="issued-email-mode-disabled"
                     type="radio"
@@ -449,7 +495,7 @@ export default function NotificationsPage() {
                     checked={settings.issuedEmailMode === "DISABLED"}
                     onChange={() => update("issuedEmailMode", "DISABLED")}
                   />
-                  <span><strong>Do not email on issue</strong><br /><span className="cfe-hint">Credit is still issued normally; only the email notification is disabled.</span></span>
+                  <span><strong>Disable customer emails</strong><br /><span className="cfe-hint">Credit is still issued normally; Shopify-native and Pikmora Perks customer emails are disabled for new rewards.</span></span>
                 </label>
               </div>
 
@@ -476,12 +522,20 @@ export default function NotificationsPage() {
               <Field label="Button text" name="issuedCtaLabel" value={settings.issuedCtaLabel} onChange={(v) => update("issuedCtaLabel", v)} maxLength={40} />
 
               <div className="cfe-divider" />
+              <div className="cfe-section-title">Refund and reward reversal content</div>
+              <p>Customers are notified only after Shopify confirms that the reward credit debit succeeded. The email explains the reward amount adjusted and preserves any remaining Store Credit.</p>
+              <Field label="Email subject" name="reversalSubject" value={settings.reversalSubject} onChange={(v) => update("reversalSubject", v)} maxLength={180} />
+              <Field label="Headline" name="reversalHeadline" value={settings.reversalHeadline} onChange={(v) => update("reversalHeadline", v)} maxLength={120} />
+              <MessageField label="Message" name="reversalMessage" value={settings.reversalMessage} onChange={(v) => update("reversalMessage", v)} maxLength={500} hint="Tokens: {{ shop_name }}, {{ customer_first_name }}, {{ reversed_amount }}, {{ refund_reference }}" />
+              <Field label="Button text" name="reversalCtaLabel" value={settings.reversalCtaLabel} onChange={(v) => update("reversalCtaLabel", v)} maxLength={40} />
+
+              <div className="cfe-divider" />
               <div className="cfe-inline">
                 <input
                   type="checkbox"
                   name="expiryReminderEnabled"
                   value="true"
-                  disabled={!data.customEmailEntitled}
+                  disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM"}
                   checked={settings.expiryReminderEnabled}
                   onChange={(e) => update("expiryReminderEnabled", e.currentTarget.checked)}
                 />
@@ -495,7 +549,7 @@ export default function NotificationsPage() {
                       type="checkbox"
                       name="expiryReminderDays"
                       value={String(day)}
-                      disabled={!data.customEmailEntitled}
+                      disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM"}
                       checked={settings.expiryReminderDays.includes(day)}
                       onChange={(e) => {
                         const next = e.currentTarget.checked
@@ -531,6 +585,7 @@ export default function NotificationsPage() {
                 <div className="cfe-inline">
                   <button type="button" className="cfe-save" style={{padding:"7px 10px",fontSize:11,background:previewType === "issued" ? "#193c31" : "#84928a"}} onClick={() => setPreviewType("issued")}>Issued</button>
                   <button type="button" className="cfe-save" style={{padding:"7px 10px",fontSize:11,background:previewType === "expiry" ? "#193c31" : "#84928a"}} onClick={() => setPreviewType("expiry")}>Expiry</button>
+                  <button type="button" className="cfe-save" style={{padding:"7px 10px",fontSize:11,background:previewType === "reversed" ? "#193c31" : "#84928a"}} onClick={() => setPreviewType("reversed")}>Refund</button>
                 </div>
               </div>
               <div className="cfe-mail">
@@ -567,9 +622,10 @@ export default function NotificationsPage() {
             </label>
             <label className="cfe-field">
               <span className="cfe-field-label">Preview email</span>
-              <select className="cfe-select" name="type" value={testType} onChange={(event) => setTestType(event.currentTarget.value as "issued" | "expiring")}>
+              <select className="cfe-select" name="type" value={testType} onChange={(event) => setTestType(event.currentTarget.value as "issued" | "expiring" | "reversed")}>
                 <option value="issued">Credit issued</option>
                 <option value="expiring">Credit expiring</option>
+                <option value="reversed">Reward reversed after refund</option>
               </select>
             </label>
             <div className="cfe-field" style={{ gridColumn: "1 / -1" }}>

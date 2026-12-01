@@ -77,7 +77,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       db.notification.findMany({
         where: {
           shop,
-          status: { in: ["QUEUED", "PROCESSING", "FAILED"] },
+          status: { in: [
+            "QUEUED", "PROCESSING", "ACCEPTED", "DELIVERED", "BOUNCED", "SUPPRESSED", "FAILED",
+          ] },
         },
         orderBy: { createdAt: "desc" },
         take: 30,
@@ -90,6 +92,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           createdAt: true,
           scheduledAt: true,
           sentAt: true,
+          providerStatusAt: true,
           providerMessageId: true,
         },
       }),
@@ -124,7 +127,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     .filter((item) => item.status === "FAILED" || item.status === "REVIEW_REQUIRED")
     .reduce((sum, item) => sum + item._count._all, 0);
   const actionRequiredNotifications = notificationGroups
-    .filter((item) => item.status === "FAILED")
+    .filter((item) => item.status === "FAILED" || item.status === "BOUNCED")
     .reduce((sum, item) => sum + item._count._all, 0);
   const actionRequiredBillingUsage = billingUsageGroups
     .filter((item) => item.status === "REVIEW_REQUIRED")
@@ -164,6 +167,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       createdAt: item.createdAt.toISOString(),
       scheduledAt: item.scheduledAt?.toISOString() ?? null,
       sentAt: item.sentAt?.toISOString() ?? null,
+      providerStatusAt: item.providerStatusAt?.toISOString() ?? null,
     })),
     webhookRows: webhookRows.map((item) => ({
       ...item,
@@ -372,7 +376,7 @@ export default function OperationsPage() {
         <section className="cfo-panel">
           <div className="cfo-panel-head">
             <div className="cfo-panel-title">Customer email queue</div>
-            <div className="cfo-panel-sub">Transactional credit-issued and expiry-reminder messages</div>
+            <div className="cfo-panel-sub">Transactional issue, expiry and confirmed reversal messages</div>
           </div>
           {data.notificationGroups.length === 0 ? (
             <div className="cfo-empty">No customer email notifications recorded yet.</div>
@@ -387,11 +391,11 @@ export default function OperationsPage() {
             </div>
           )}
           {data.notificationRows.length === 0 ? (
-            <div className="cfo-empty">No queued or failed customer emails.</div>
+            <div className="cfo-empty">No customer email events recorded.</div>
           ) : (
             <div className="cfo-scroll">
               <table className="cfo-table">
-                <thead><tr><th>Type</th><th>Status</th><th>Attempts</th><th>Created</th><th>Next attempt / Error</th></tr></thead>
+                <thead><tr><th>Type</th><th>Status</th><th>Attempts</th><th>Created</th><th>Provider update</th><th>Next attempt / Error</th></tr></thead>
                 <tbody>
                   {data.notificationRows.map((item) => (
                     <tr key={item.id}>
@@ -399,6 +403,7 @@ export default function OperationsPage() {
                       <td><span className={statusClass(item.status)}>{humanize(item.status)}</span></td>
                       <td>{item.attemptCount}</td>
                       <td>{formatDate(item.createdAt)}</td>
+                      <td>{item.providerStatusAt ? formatDate(item.providerStatusAt) : item.sentAt ? formatDate(item.sentAt) : "—"}</td>
                       <td>
                         {item.scheduledAt ? <div>{formatDate(item.scheduledAt)}</div> : null}
                         {item.lastError ? <div className="cfo-error">{item.lastError}</div> : null}

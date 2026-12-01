@@ -120,11 +120,13 @@ function makeFulfillmentHarness({
   memberships = { "101": ["70"], "202": [] },
   collectionFailure = false,
   customerHistory,
+  emailSettings = null,
 } = {}) {
   const calls = {
     graphql: [],
     mutations: [],
     grants: [],
+    notifications: [],
     executionUpdates: [],
   };
 
@@ -135,7 +137,7 @@ function makeFulfillmentHarness({
       upsert: async () => ({}),
       update: async (input) => { calls.executionUpdates.push(input.data); return {}; },
     },
-    emailNotificationSettings: { findUnique: async () => null },
+    emailNotificationSettings: { findUnique: async () => emailSettings },
     creditGrant: {
       create: async ({ data }) => {
         calls.grants.push(data);
@@ -146,7 +148,7 @@ function makeFulfillmentHarness({
     $transaction: async (callback) => callback({
       creditGrant: { update: async () => ({}) },
       creditLedgerEntry: { create: async () => ({}) },
-      notification: { create: async () => ({}) },
+      notification: { create: async ({ data }) => { calls.notifications.push(data); return data; } },
       automationExecution: { update: async () => ({}) },
     }),
   };
@@ -154,6 +156,10 @@ function makeFulfillmentHarness({
   const admin = {
     graphql: async (query, options = {}) => {
       calls.graphql.push({ query, variables: options.variables ?? {} });
+
+      if (query.includes("CreditFlowShopId")) {
+        return response({ data: { shop: { id: "gid://shopify/Shop/acceptance-fixture" } } });
+      }
 
       if (query.includes("PikmoraProductCollections(")) {
         if (collectionFailure) {
@@ -241,6 +247,49 @@ test("service-boundary fixture: collection INCLUDE and EXCLUDE use Shopify-retur
 
   assert.equal(excludeResult.status, "ISSUED");
   assert.equal(exclude.calls.mutations[0].creditInput.creditAmount.amount, "5.00");
+});
+
+test("service-boundary fixture: custom issuance queues one transactional email and suppresses Shopify's native issue notice", async () => {
+  const envKeys = [
+    "SHOPIFY_PARTNER_ID", "SHOPIFY_PARTNER_API_ACCESS_TOKEN", "SHOPIFY_APP_GID",
+    "SHOPIFY_API_KEY", "SHOPIFY_API_SECRET",
+  ];
+  const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  const previousFetch = globalThis.fetch;
+  Object.assign(process.env, {
+    SHOPIFY_PARTNER_ID: "123456",
+    SHOPIFY_PARTNER_API_ACCESS_TOKEN: "test-token",
+    SHOPIFY_APP_GID: "gid://shopify/App/1",
+    SHOPIFY_API_KEY: "test-key",
+    SHOPIFY_API_SECRET: "test-secret",
+  });
+  globalThis.fetch = async () => Response.json({ data: { activeSubscription: {
+    trialEndsAt: null,
+    items: [{ handle: "business_plan" }],
+  } } });
+  try {
+    const harness = makeFulfillmentHarness({
+      rules: [makeRule({ rewardBase: "ORDER_SUBTOTAL", notifyCustomer: true })],
+      emailSettings: { issuedEmailMode: "CREDITFLOW_CUSTOM" },
+    });
+    const result = await processFulfilledOrder({
+      ...harness,
+      shop,
+      order,
+      evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+    });
+    assert.equal(result.status, "ISSUED");
+    assert.equal(harness.calls.notifications.length, 1);
+    assert.equal(harness.calls.notifications[0].type, "CREDIT_ISSUED");
+    assert.equal(harness.calls.notifications[0].metadata.issuedEmailMode, "CREDITFLOW_CUSTOM");
+    assert.equal(harness.calls.mutations[0].creditInput.notify, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const key of envKeys) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+  }
 });
 
 test("service-boundary fixture: inclusive schedule dates use the saved Shopify timezone at both UTC boundaries", async () => {

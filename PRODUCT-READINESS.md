@@ -19,6 +19,9 @@ This is an engineering readiness tracker, not a claim that the app is approved f
 - [x] Refund webhook inbox and proportional cashback reversal logic.
 - [x] Unique refund/grant reservations before Shopify Store Credit debit.
 - [x] Manual-review state for uncertain debit outcomes and legacy grants without a stored reward basis.
+- [x] Immutable grant snapshot is mandatory for refund math; Shopify debit transaction references are saved before local reversal/ledger finalization.
+- [x] Refund debits use the exact Native Store Credit account ID returned during issuance; missing account references are review-only rather than targeting an ambiguous customer account.
+- [x] Expired interrupted refund reservations become `REVIEW_REQUIRED`; the worker never repeats an ambiguous debit.
 - [x] Refund reversals history page.
 - [x] Operations page for webhook/privacy queue visibility.
 - [x] New automation rules start paused.
@@ -34,6 +37,9 @@ This is an engineering readiness tracker, not a claim that the app is approved f
 - [x] Resend delivery queue with retry and idempotency protection.
 - [x] Opt-in 7/3/1-day credit-expiry reminders, checked against Shopify's exact remaining credit transaction amount before delivery.
 - [x] Operations visibility for customer email queue states and failures.
+- [x] Reversal emails are linked to refund/reversal records and queued only after Shopify confirms the debit, when both the saved customer preference and current branded-email mode allow it.
+- [x] Signed Resend webhook tracks provider acceptance/delivery/failure/bounce/suppression separately; provider acceptance is not treated as delivery.
+- [x] Permanent bounce/complaint suppression uses a shop/customer-scoped HMAC and customer redaction deletes the associated suppression record.
 - [x] Operations visibility for Shopify usage billing queue states, without showing customer/order identifiers.
 - [x] Merchant billing page keeps Shopify-hosted plan management available and explains status outages in plain language.
 - [x] Plan page shows trial countdown, included order allowance, usage returned by Shopify, cancellation-at-cycle-end status, and explains the overage model without presenting it as a final invoice.
@@ -80,6 +86,7 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Previous production-operations baseline passed clean PostgreSQL migration deployment, tests, TypeScript, ESLint, production build, and Docker image build.
 - [x] 2026-11-30 acceptance working tree: `npm test` passed 119 tests with 1 PostgreSQL rule-deletion integration test skipped; TypeScript typecheck, ESLint, production build, and Prisma schema validation passed. Prisma validation used a temporary localhost placeholder URL and did not connect to a database. Render Blueprint YAML parsing passed in the prior validation pass.
 - [x] 2026-12-01 Milestone 5 working tree: `npm test` passed 134 tests with the existing PostgreSQL rule-deletion integration test skipped; Prisma validation and client generation, React Router type generation/typecheck, ESLint, and production build passed. Fifteen onboarding tests cover scope response errors, missing grants, Store Credit probes, store configuration, progress persistence/shop isolation, setup completion gates, paused rewards, accessibility and responsive CSS contracts.
+- [x] 2026-12-01 Milestones 3/4 local validation: `npm test` passed 169 tests and skipped 6 database-gated tests; Prisma validation/client generation, TypeScript typecheck, ESLint, and production build passed. Prisma validation used a temporary localhost placeholder `DATABASE_URL`; it did not connect to PostgreSQL. Production build emitted existing React Router future-flag warnings.
 - [x] Validated all three read-only onboarding Admin GraphQL queries against Shopify Admin API `2026-10`; no Shopify scope change or configuration deploy was performed.
 - [x] Manually inspected Setup at 1440, 1920, 1280, 768, 375, and 390 px. No visible horizontal overflow or clipped controls appeared. Keyboard navigation reached links and progress controls with a visible focus ring; no onboarding form or store setting was submitted.
 - [x] Desktop read-only route smoke check covered Overview, Rewards, Activity, Analytics, Customer emails, Plan & usage, Settings & support, and Operations. This does not cover responsive behavior, every modal, dense table, or full keyboard paths on those routes.
@@ -88,8 +95,8 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Added local service-boundary fixtures for reward collection targeting/schedules/history/fail-closed review states, paused rule creation, simulator isolation, and analytics native-balance source/currency/limits/coverage/non-causal repeat counts.
 - [x] Added path-only HTTP access logging with regression tests so Shopify authentication query parameters are excluded from new access-log lines.
 - [x] Clean `npm ci --no-audit --no-fund` passed from the final lockfile; `npm ls --depth=0` is clean.
-- [ ] Smoke-test the new server entry against a non-production PostgreSQL instance. Local startup attempted but stopped because no local PostgreSQL server is configured; no staging or production database was used.
-- [x] GitHub Actions run 265 built the production Docker image and applied migrations to clean PostgreSQL for commit `25edf18`; the automation-deletion database integration test passed. Docker CLI is unavailable locally.
+- [ ] Apply the new email/reversal migrations to a clean PostgreSQL database and run all database-gated integrations in GitHub Actions; the local workspace has no PostgreSQL service. No staging or production database was used locally.
+- [x] GitHub Actions run 265 built the production Docker image and applied migrations to clean PostgreSQL for commit `25edf18`; the automation-deletion database integration test passed. Docker CLI is unavailable locally. The new Milestone 3/4 commit still needs its own CI result.
 - [x] GitHub Actions run 265 completed successfully for pushed commit `25edf18`.
 - [ ] Shopify GraphQL code generation could not load the remote Admin API schema during this run because `shopify.dev` DNS resolution failed; rerun when network access is available.
 - [x] Historical GitHub Actions run 261 and Render deploy for `d95f14b` are retained as the earlier baseline; run 265 / `25edf18` is the current M5 code evidence.
@@ -97,9 +104,9 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 
 ## Remaining application reliability tests
 
-- [ ] Test refund-before-fulfillment worker ordering.
-- [ ] Test insufficient Store Credit, missing currency/product data, legacy grant, and worker interruption; verify manual-review state and no blind debit retry.
-- [ ] Test stale worker lease recovery and concurrent worker invocations.
+- [x] Add refund-before-fulfillment unit and PostgreSQL integration fixtures; tests stub Shopify responses and do not claim live mutation acceptance.
+- [x] Add tests for insufficient Store Credit, missing currency/product/subtotal data, legacy grant snapshots, ambiguous debit timeout, post-debit metadata failure and stale reservation lease; uncertain states stay review-only without a second debit.
+- [x] Add PostgreSQL tests for concurrent duplicate reservations, incremental partial/full totals, persisted Shopify transaction refs and stale lease recovery; execute these in CI after push.
 - [ ] Integration-test expiry-scan cursor continuation, crash recovery, and reset when reminder settings change.
 - [ ] Verify customer data request exports reversal and refund-event records.
 - [ ] Verify customer redaction removes/pseudonymizes customer-linked refund references.
@@ -121,11 +128,15 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Implement a plan-gated test email send for the saved merchant design.
 - [x] Implement opt-in expiry reminders with Shopify remainingAmount verification and idempotent queued delivery.
 - [x] Staging Customer emails reports that Resend is available (provider configuration is present).
+- [x] Add linked reversal notifications, exact currency formatting, safe HTML/text rendering, provider-event idempotency, signed webhook verification, and provider-evidence delivery statuses.
+- [x] Add unit fixtures for API rejection, network timeout/retry backoff, stable provider idempotency, expiry amount/date changes, partial reversal messages, bounce/complaint suppression and customer-redaction cleanup.
+- [ ] Run the new clean-PostgreSQL email event/reversal/suppression test in CI for the M3/M4 commit.
+- [ ] Configure private staging `RESEND_WEBHOOK_SECRET`, register the app's `/webhooks/resend` endpoint in Resend, and verify signed delivery/bounce events against a test inbox.
 - [ ] Verify the Resend sender domain and send credit-issued/expiry test messages to a real inbox.
 - [ ] Configure a real `CREDITFLOW_SUPPORT_EMAIL` in staging; the environment template intentionally contains no support address.
 - [ ] Send and review test credit-issued and expiry emails in a real inbox across desktop/mobile clients.
-- [ ] Verify suppression after the credit has been spent or expiry has been removed.
-- [ ] Verify provider rejection, network timeout, retry, and duplicate delivery behavior.
+- [x] Fixture-test suppression after Shopify reports spent credit or an expiry date no longer matches the queued window; repeat against live native transactions before launch.
+- [x] Fixture-test provider rejection, network timeout, bounded retry, stable idempotency, signed webhook and duplicate delivery-event handling; provider acceptance/live delivery remains unverified.
 
 ## Pre-production infrastructure gates
 

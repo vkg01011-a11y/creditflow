@@ -75,6 +75,16 @@ jobs:
           CREDITFLOW_RUN_DB_TESTS: "1"
         run: node --test tests/automation-rule-delete.integration.test.mjs
 
+      - name: Verify refund reservation concurrency and recovery in PostgreSQL
+        env:
+          CREDITFLOW_RUN_DB_TESTS: "1"
+        run: node --test tests/refund-reversal.integration.test.mjs
+
+      - name: Verify email provider events and reversal links in PostgreSQL
+        env:
+          CREDITFLOW_RUN_DB_TESTS: "1"
+        run: node --test tests/email-delivery.integration.test.mjs
+
       - name: Run automated tests
         run: npm test
 

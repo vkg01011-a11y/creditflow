@@ -4,6 +4,7 @@ import db from "../db.server";
 import { sessionStorage } from "../shopify.server";
 import { normalizeCustomerPrivacyPayload } from "../domain/webhook-payload.mjs";
 import { buildAutomationExecutionKey } from "../domain/automation-execution.mjs";
+import { deleteCustomerEmailSuppressions } from "./email-suppression.server";
 
 type NormalizedCustomerPrivacyPayload = {
   customerGid: string;
@@ -473,6 +474,7 @@ export async function processCustomerRedaction({
     }
 
     await tx.notification.deleteMany({ where: { shop, customerGid } });
+    await deleteCustomerEmailSuppressions(tx, shop, customerGid);
 
     const customerOrderIds = Array.from(new Set([
       ...normalized.requestedOrderIds,

@@ -15,6 +15,7 @@ import {
   processCreditEmailNotification,
   queueExpiringCreditNotifications,
   getNotificationRetryAt,
+  isRetryableEmailFailure,
   shouldFailNotification,
   safeEmailError,
 } from "../services/email-notifications.server";
@@ -50,10 +51,11 @@ type NotificationJob = {
   shop: string;
   customerGid: string;
   dedupeKey: string;
-  type: "CREDIT_ISSUED" | "CREDIT_EXPIRING";
+  type: "CREDIT_ISSUED" | "CREDIT_EXPIRING" | "CREDIT_REVERSED";
   templateKey: string;
   metadata: Prisma.JsonValue | null;
   attemptCount: number;
+  firstAttemptAt: Date | null;
 };
 
 type BillingUsageJob = {
@@ -213,6 +215,7 @@ async function claimPrivacyJobs(limit: number, workerId: string) {
     'SET',
     '  "status" = \'PROCESSING\'::"PrivacyRequestStatus",',
     '  "attemptCount" = item."attemptCount" + 1,',
+    '  "firstAttemptAt" = COALESCE(item."firstAttemptAt", NOW()),',
     '  "lockedAt" = NOW(),',
     '  "lockedBy" = $2,',
     '  "nextAttemptAt" = NULL,',
@@ -262,7 +265,7 @@ async function claimNotificationJobs(
     '  "updatedAt" = NOW()',
     'FROM picked',
     'WHERE item."id" = picked."id"',
-    'RETURNING item."id", item."shop", item."customerGid", item."dedupeKey", item."type", item."templateKey", item."metadata", item."attemptCount"',
+    'RETURNING item."id", item."shop", item."customerGid", item."dedupeKey", item."type", item."templateKey", item."metadata", item."attemptCount", item."firstAttemptAt"',
   ].join("\n");
 
   return db.$queryRawUnsafe<NotificationJob[]>(sql, limit, workerId, ...excludedShops);
@@ -321,7 +324,7 @@ async function updateNotificationJob(
   job: NotificationJob,
   workerId: string,
   data: {
-    status: "QUEUED" | "SENT" | "SKIPPED" | "FAILED";
+    status: "QUEUED" | "ACCEPTED" | "SUPPRESSED" | "SENT" | "SKIPPED" | "FAILED";
     sentAt?: Date | null;
     scheduledAt?: Date | null;
     provider?: string | null;
@@ -683,8 +686,19 @@ async function processNotificationJob(
       return;
     }
 
+    if (result.status === "SUPPRESSED") {
+      await updateNotificationJob(job, workerId, {
+        status: "SUPPRESSED",
+        provider: null,
+        providerMessageId: null,
+        lastError: "Recipient is on this shop's privacy-preserving suppression list.",
+      });
+      counts.notificationsSkipped += 1;
+      return;
+    }
+
     await updateNotificationJob(job, workerId, {
-      status: "SENT",
+      status: "ACCEPTED",
       sentAt: new Date(),
       provider: "resend",
       providerMessageId: result.providerMessageId ?? null,
@@ -694,7 +708,7 @@ async function processNotificationJob(
   } catch (error) {
     const message = safeEmailError(error);
 
-    if (shouldFailNotification(job.attemptCount)) {
+    if (!isRetryableEmailFailure(error) || shouldFailNotification(job.attemptCount)) {
       await updateNotificationJob(job, workerId, {
         status: "FAILED",
         lastError: message,

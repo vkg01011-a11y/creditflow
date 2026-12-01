@@ -76,6 +76,34 @@ test("renders expiry reminder values", () => {
   assert.match(result.html, /Spend credit/);
 });
 
+test("renders an accurate partial reward reversal with escaped merchant content and a text alternative", () => {
+  const result = renderCreditEmail({
+    type: "reversed",
+    settings: {
+      reversalSubject: "Refund {{ refund_reference }} adjusted",
+      reversalHeadline: "Your reward changed",
+      reversalMessage: "We adjusted {{ reversed_amount }}. Your remaining Shopify Store Credit stays available.",
+      reversalCtaLabel: "Shop again",
+      accentColor: "#ffffff",
+    },
+    data: {
+      shopName: "North & Co",
+      customerFirstName: "Ava",
+      reversedAmount: "$2.50",
+      refundReference: "#1042",
+      shopUrl: "https://north.example.com",
+    },
+  });
+
+  assert.equal(result.subject, "Refund #1042 adjusted");
+  assert.match(result.text, /adjusted \$2\.50/);
+  assert.match(result.text, /remaining Shopify Store Credit stays available/);
+  assert.match(result.html, /Your remaining Shopify Store Credit stays available/);
+  assert.match(result.html, /Pikmora Perks/);
+  assert.match(result.html, /color:#24133f/);
+  assert.match(result.html, /Shop again/);
+});
+
 test("adds the fulfilled order as the reward reason while upgrading the legacy default template", () => {
   const result = renderCreditEmail({
     type: "issued",

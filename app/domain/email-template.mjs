@@ -10,6 +10,10 @@ const DEFAULTS = {
   expiryHeadline: "A little reminder before it expires",
   expiryMessage: "You still have {{ remaining_amount }} in store credit. Use it before {{ expiry_date }}.",
   expiryCtaLabel: "Use my credit",
+  reversalSubject: "Your store credit was adjusted after a refund",
+  reversalHeadline: "Your reward credit was adjusted",
+  reversalMessage: "We adjusted {{ reversed_amount }} from your Shopify Store Credit after refund {{ refund_reference }}. Any remaining Store Credit is still available in Shopify.",
+  reversalCtaLabel: "Continue shopping",
   accentColor: "#5B21B6",
 };
 
@@ -54,22 +58,33 @@ function normalizeColor(value) {
     : DEFAULTS.accentColor;
 }
 
+function contrastTextColor(background) {
+  const channels = background.slice(1).match(/.{2}/g)?.map((part) => parseInt(part, 16) / 255) ?? [0, 0, 0];
+  const luminance = channels.map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  ).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  const darkContrast = (luminance + 0.05) / 0.05;
+  return whiteContrast >= darkContrast ? "#ffffff" : "#24133f";
+}
+
 export function renderCreditEmail({ type, settings = {}, data = {} }) {
-  if (type !== "issued" && type !== "expiring") {
+  if (type !== "issued" && type !== "expiring" && type !== "reversed") {
     throw new Error("Unsupported credit email type.");
   }
 
   const issued = type === "issued";
-  const subjectTemplate = settings[issued ? "issuedSubject" : "expirySubject"]
-    || DEFAULTS[issued ? "issuedSubject" : "expirySubject"];
-  const headlineTemplate = settings[issued ? "issuedHeadline" : "expiryHeadline"]
-    || DEFAULTS[issued ? "issuedHeadline" : "expiryHeadline"];
-  const configuredMessage = settings[issued ? "issuedMessage" : "expiryMessage"];
+  const prefix = type === "issued" ? "issued" : type === "expiring" ? "expiry" : "reversal";
+  const subjectTemplate = settings[prefix + "Subject"]
+    || DEFAULTS[prefix + "Subject"];
+  const headlineTemplate = settings[prefix + "Headline"]
+    || DEFAULTS[prefix + "Headline"];
+  const configuredMessage = settings[prefix + "Message"];
   const messageTemplate = issued && configuredMessage === LEGACY_DEFAULT_ISSUED_MESSAGE
     ? DEFAULT_ISSUED_MESSAGE
-    : configuredMessage || DEFAULTS[issued ? "issuedMessage" : "expiryMessage"];
-  const ctaLabel = settings[issued ? "issuedCtaLabel" : "expiryCtaLabel"]
-    || DEFAULTS[issued ? "issuedCtaLabel" : "expiryCtaLabel"];
+    : configuredMessage || DEFAULTS[prefix + "Message"];
+  const ctaLabel = settings[prefix + "CtaLabel"]
+    || DEFAULTS[prefix + "CtaLabel"];
 
   const values = {
     shop_name: data.shopName ?? "",
@@ -78,6 +93,8 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     remaining_amount: data.remainingAmount ?? "",
     expiry_date: data.expiryDate ?? "",
     reward_reason: data.rewardReason ?? "your qualifying order",
+    reversed_amount: data.reversedAmount ?? "",
+    refund_reference: data.refundReference ?? "",
   };
 
   const subject = interpolateText(subjectTemplate, values)
@@ -88,11 +105,12 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
   const headline = interpolateHtml(headlineTemplate, values);
   const message = interpolateHtml(messageTemplate, values);
   const color = normalizeColor(settings.accentColor);
+  const buttonTextColor = contrastTextColor(color);
   const shopName = escapeHtml(data.shopName ?? "Our store");
   const logoUrl = safeHttpsUrl(settings.logoUrl);
   const ctaUrl = safeHttpsUrl(data.shopUrl);
   const button = ctaUrl
-    ? '<a href="' + escapeHtml(ctaUrl) + '" style="display:inline-block;background:' + color + ';color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:8px;font-size:15px;font-weight:700;">' + escapeHtml(ctaLabel) + '</a>'
+    ? '<a href="' + escapeHtml(ctaUrl) + '" style="display:inline-block;background:' + color + ';color:' + buttonTextColor + ';text-decoration:none;padding:14px 24px;border-radius:8px;font-size:15px;font-weight:700;">' + escapeHtml(ctaLabel) + '</a>'
     : "";
   const logo = logoUrl
     ? '<img src="' + escapeHtml(logoUrl) + '" alt="' + shopName + '" style="max-width:160px;max-height:54px;object-fit:contain;display:block;margin:0 auto 22px;">'
@@ -101,7 +119,7 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     ? "Hi " + escapeHtml(data.customerFirstName) + ","
     : "Hello,";
   const footerText = settings.footerText ||
-    ["You received this email because", data.shopName ?? "this store", "updated your store credit account."].join(" ");
+    ["You received this transactional email because", data.shopName ?? "this store", "updated your Shopify Store Credit."].join(" ");
   const footer = escapeHtml(footerText);
 
   const html = [
@@ -120,7 +138,7 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     '<div style="font-size:15px;line-height:1.7;color:#596760;margin:0 auto 26px;max-width:440px;">' + message.replace(/\r?\n/g, "<br>") + '</div>',
     button,
     '</td></tr>',
-    '<tr><td style="background:#f9fbfa;padding:20px 28px;text-align:center;color:#7a8780;font-size:11px;line-height:1.6;">' + footer + '<br><span>Store credit is managed securely by Shopify.</span></td></tr>',
+    '<tr><td style="background:#f9fbfa;padding:20px 28px;text-align:center;color:#7a8780;font-size:11px;line-height:1.6;">' + footer + '<br><span>Store credit is managed securely by Shopify.</span><br><span style="color:#6d28d9;font-weight:700;">Pikmora Perks</span><span> · Rewards. Retention. Repeat.</span></td></tr>',
     '</table></td></tr></table></body></html>',
   ].join("");
 

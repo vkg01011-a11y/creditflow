@@ -66,6 +66,10 @@ enum NotificationType {
 enum NotificationStatus {
   QUEUED
   PROCESSING
+  ACCEPTED
+  DELIVERED
+  BOUNCED
+  SUPPRESSED
   SENT
   SKIPPED
   FAILED
@@ -166,6 +170,7 @@ model Merchant {
   ledgerEntries   CreditLedgerEntry[]
   webhookEvents   WebhookEvent[]
   notifications   Notification[]
+  emailSuppressions EmailSuppression[]
   auditLogs       AuditLog[]
   creditReversals CreditReversal[]
   emailSettings   EmailNotificationSettings?
@@ -455,8 +460,12 @@ model Notification {
   subject          String?
   provider         String?
   providerMessageId String?
+  providerStatusAt  DateTime?
+  creditReversalId  String?   @unique
+  refundGid         String?
 
   attemptCount     Int                @default(0)
+  firstAttemptAt   DateTime?
   lastError        String?            @db.Text
   metadata         Json?
   lockedAt         DateTime?
@@ -468,11 +477,48 @@ model Notification {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
-  merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  merchant       Merchant             @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  creditReversal CreditReversal?      @relation(fields: [creditReversalId], references: [id], onDelete: SetNull)
+  providerEvents EmailProviderEvent[]
 
   @@index([shop, customerGid, createdAt])
   @@index([shop, status, scheduledAt])
   @@index([status, scheduledAt])
+  @@index([provider, providerMessageId])
+  @@index([shop, refundGid])
+}
+
+model EmailProviderEvent {
+  id                String   @id @default(cuid())
+  providerEventId   String   @unique
+  notificationId    String
+  providerMessageId String
+  eventType         String   @db.VarChar(40)
+  occurredAt        DateTime
+  createdAt         DateTime @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, occurredAt])
+  @@index([providerMessageId])
+}
+
+model EmailSuppression {
+  id            String   @id @default(cuid())
+  shop          String
+  customerGid   String
+  recipientHash String   @db.VarChar(64)
+  reason        String   @db.VarChar(40)
+  sourceEventId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@unique([shop, customerGid, recipientHash])
+  @@index([shop, recipientHash])
+  @@index([shop, customerGid])
+  @@index([shop, createdAt])
 }
 
 // ============================================================
@@ -491,7 +537,7 @@ model EmailNotificationSettings {
   senderName            String?                @db.VarChar(100)
   replyToEmail          String?                @db.VarChar(254)
   logoUrl               String?                @db.VarChar(2048)
-  accentColor           String                 @default("#176B5B") @db.VarChar(7)
+  accentColor           String                 @default("#5B21B6") @db.VarChar(7)
 
   issuedSubject         String                 @default("A little something for your next order") @db.VarChar(180)
   issuedHeadline        String                 @default("You've got store credit!") @db.VarChar(120)
@@ -502,6 +548,11 @@ model EmailNotificationSettings {
   expiryHeadline       String                 @default("A little reminder before it expires") @db.VarChar(120)
   expiryMessage        String                 @default("You still have {{ remaining_amount }} in store credit. Use it before {{ expiry_date }}.") @db.VarChar(500)
   expiryCtaLabel       String                 @default("Use my credit") @db.VarChar(40)
+
+  reversalSubject      String                 @default("Your store credit was adjusted after a refund") @db.VarChar(180)
+  reversalHeadline     String                 @default("Your reward credit was adjusted") @db.VarChar(120)
+  reversalMessage      String                 @default("We adjusted {{ reversed_amount }} from your Shopify Store Credit after refund {{ refund_reference }}. Any remaining Store Credit is still available in Shopify.") @db.VarChar(500)
+  reversalCtaLabel     String                 @default("Continue shopping") @db.VarChar(40)
 
   footerText           String?                @db.VarChar(240)
   lastExpiryScanAt     DateTime?
@@ -592,7 +643,8 @@ model CreditReversal {
   updatedAt             DateTime             @updatedAt
 
   merchant    Merchant    @relation(fields: [shop], references: [shop], onDelete: Cascade)
-  creditGrant CreditGrant @relation(fields: [creditGrantId], references: [id], onDelete: Cascade)
+  creditGrant   CreditGrant    @relation(fields: [creditGrantId], references: [id], onDelete: Cascade)
+  notifications Notification[]
 
   @@unique([shop, refundGid, creditGrantId])
   @@index([shop, status, createdAt])

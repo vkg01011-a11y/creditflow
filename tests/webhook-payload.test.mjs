@@ -143,16 +143,19 @@ test("rejects refund payloads without valid refund and order IDs", () => {
   );
 });
 
-test("rejects refund line items with invalid subtotals", () => {
-  assert.throws(
-    () => normalizeRefundPayload({
-      id: 900,
-      order_id: 123,
-      refund_line_items: [{
-        line_item: { product_id: 456 },
-        subtotal: "not-money",
-      }],
-    }),
-    /valid subtotal/,
-  );
+test("retains invalid refund line amounts as reviewable nulls instead of dropping the webhook", () => {
+  const result = normalizeRefundPayload({
+    id: 900,
+    order_id: 123,
+    refund_line_items: [{
+      line_item: { product_id: 456 },
+      subtotal: "not-money",
+    }],
+  });
+
+  assert.deepEqual(result.lineItems, [{
+    productId: "456",
+    subtotal: null,
+    currencyCode: null,
+  }]);
 });

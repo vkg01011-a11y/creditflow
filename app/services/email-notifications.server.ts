@@ -3,6 +3,8 @@ import type { authenticate } from "../shopify.server";
 import { getBillingStatus } from "./billing.server";
 import { renderCreditEmail } from "../domain/email-template.mjs";
 import { getWebhookRetryDelayMs, MAX_WEBHOOK_ATTEMPTS } from "../domain/webhook-retry.mjs";
+import { hashEmailForShop } from "../domain/resend-webhook.mjs";
+import { currencyFractionDigits, fromMinorUnits, toMinorUnits } from "../domain/money.mjs";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -15,10 +17,11 @@ type NotificationLike = {
   shop: string;
   customerGid: string;
   dedupeKey: string;
-  type: "CREDIT_ISSUED" | "CREDIT_EXPIRING";
+  type: "CREDIT_ISSUED" | "CREDIT_EXPIRING" | "CREDIT_REVERSED";
   templateKey: string;
   metadata: unknown;
   attemptCount: number;
+  firstAttemptAt?: Date | null;
 };
 
 type ExpiryScanGrant = {
@@ -29,6 +32,7 @@ type ExpiryScanGrant = {
   expiresAt: Date | null;
   shopifyAccountGid: string | null;
   shopifyTransactionGid: string | null;
+  ruleSnapshot?: unknown;
 };
 
 const EXPIRY_SCAN_PAGE_SIZE = 500;
@@ -63,6 +67,27 @@ type ShopifyNotificationContext = {
   };
 };
 
+type ShopifyCustomerEmailContext = {
+  errors?: Array<{ message?: string }>;
+  data?: {
+    customer?: { email?: string | null; firstName?: string | null } | null;
+    shop?: {
+      name?: string | null;
+      ianaTimezone?: string | null;
+      myshopifyDomain?: string | null;
+      primaryDomain?: { url?: string | null } | null;
+    } | null;
+  };
+};
+
+type EmailRetryError = Error & { emailRetryable?: boolean };
+
+function emailDeliveryError(message: string, retryable: boolean): EmailRetryError {
+  const error = new Error(message) as EmailRetryError;
+  error.emailRetryable = retryable;
+  return error;
+}
+
 function asRecord(value: unknown): JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? value as JsonRecord
@@ -78,18 +103,34 @@ function safeMessage(value: unknown) {
     .slice(0, 1000);
 }
 
-function formatMoney(amount: string, currencyCode: string) {
-  const number = Number(amount);
-  if (!Number.isFinite(number)) return currencyCode + " " + amount;
-
+export function formatMoney(amount: string, currencyCode: string) {
   try {
-    return new Intl.NumberFormat(undefined, {
+    const currency = currencyCode.toUpperCase();
+    const digits = currencyFractionDigits(currency);
+    const normalized = fromMinorUnits(toMinorUnits(String(amount), currency), currency);
+    const [whole, fraction = ""] = normalized.split(".");
+    const integerFormatter = new Intl.NumberFormat(undefined, {
+      maximumFractionDigits: 0,
+      useGrouping: true,
+    });
+    const integerParts = integerFormatter.formatToParts(BigInt(whole));
+    const currencyParts = new Intl.NumberFormat(undefined, {
       style: "currency",
-      currency: currencyCode,
-      maximumFractionDigits: 3,
-    }).format(number);
+      currency,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).formatToParts(0);
+    let insertedInteger = false;
+    return currencyParts.map((part) => {
+      if (part.type === "integer" && !insertedInteger) {
+        insertedInteger = true;
+        return integerParts.map((integerPart) => integerPart.value).join("");
+      }
+      if (part.type === "fraction") return fraction;
+      return part.value;
+    }).join("");
   } catch {
-    return currencyCode + " " + number.toLocaleString();
+    return currencyCode + " " + amount;
   }
 }
 
@@ -204,6 +245,28 @@ async function getShopifyNotificationContext(
   return body;
 }
 
+async function getShopifyCustomerEmailContext(
+  admin: ShopifyAdmin,
+  customerGid: string,
+): Promise<ShopifyCustomerEmailContext> {
+  const response = await admin.graphql(`#graphql
+    query CreditFlowRefundEmailContext($customerId: ID!) {
+      customer(id: $customerId) { email firstName }
+      shop {
+        name
+        ianaTimezone
+        myshopifyDomain
+        primaryDomain { url }
+      }
+    }
+  `, { variables: { customerId: customerGid } });
+  const body = (await response.json()) as ShopifyCustomerEmailContext;
+  if (body.errors?.length) {
+    throw new Error(body.errors.map((item) => item.message || "Shopify query failed").join("; "));
+  }
+  return body;
+}
+
 async function sendWithResend({
   to,
   from,
@@ -212,6 +275,7 @@ async function sendWithResend({
   html,
   text,
   idempotencyKey,
+  notificationId,
 }: {
   to: string;
   from: string;
@@ -220,9 +284,10 @@ async function sendWithResend({
   html: string;
   text: string;
   idempotencyKey: string;
+  notificationId?: string;
 }) {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) throw new Error("Transactional email provider is not configured.");
+  if (!apiKey) throw emailDeliveryError("Transactional email provider is not configured.", false);
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -239,6 +304,9 @@ async function sendWithResend({
       html,
       text,
       ...(replyTo ? { reply_to: replyTo } : {}),
+      ...(notificationId ? {
+        tags: [{ name: "pikmora_notification_id", value: notificationId }],
+      } : {}),
     }),
     signal: AbortSignal.timeout(10_000),
   });
@@ -250,10 +318,14 @@ async function sendWithResend({
   };
 
   if (!response.ok || !payload.id) {
-    throw new Error(
-      payload.error?.message || payload.message ||
-      "Email provider rejected the message (HTTP " + response.status + ").",
-    );
+    const providerMessage = payload.error?.message || payload.message ||
+      "Email provider rejected the message (HTTP " + response.status + ").";
+    const invalidIdempotentRequest = response.status === 409 &&
+      /invalid_idempotent_request/i.test(providerMessage);
+    const retryable = response.ok || (!invalidIdempotentRequest &&
+      (response.status === 408 || response.status === 409 ||
+       response.status === 429 || response.status >= 500));
+    throw emailDeliveryError(providerMessage, retryable);
   }
 
   return payload.id;
@@ -273,7 +345,7 @@ export async function sendCreditEmailPreview({
   currencyCode: string;
   settings: Record<string, unknown>;
   recipient: string;
-  type: "issued" | "expiring";
+  type: "issued" | "expiring" | "reversed";
   submissionId: string;
 }) {
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -286,6 +358,8 @@ export async function sendCreditEmailPreview({
       creditAmount: formatMoney("25", currencyCode),
       remainingAmount: formatMoney("25", currencyCode),
       expiryDate: formatExpiryDate(expiresAt.toISOString()),
+      reversedAmount: formatMoney("5", currencyCode),
+      refundReference: "#1001",
       shopUrl: "https://" + shop,
       rewardReason: "your example order #1001",
     },
@@ -312,6 +386,7 @@ export async function queueExpiringCreditNotifications(
   const settingsRows = await db.emailNotificationSettings.findMany({
     where: {
       ...(excludedShops.length > 0 ? { shop: { notIn: excludedShops } } : {}),
+      issuedEmailMode: "CREDITFLOW_CUSTOM",
       expiryReminderEnabled: true,
       OR: [
         { lastExpiryScanAt: null },
@@ -386,6 +461,7 @@ export async function queueExpiringCreditNotifications(
             expiresAt: true,
             shopifyAccountGid: true,
             shopifyTransactionGid: true,
+            ruleSnapshot: true,
           },
         });
         if (grants.length === 0) {
@@ -396,6 +472,8 @@ export async function queueExpiringCreditNotifications(
         const notifications = [];
         for (const grant of grants) {
           if (!grant.expiresAt || !grant.shopifyAccountGid || !grant.shopifyTransactionGid) continue;
+          const ruleSnapshot = asRecord(grant.ruleSnapshot);
+          if (ruleSnapshot.notifyCustomer !== true) continue;
           const daysRemaining = Math.max(
             1,
             Math.ceil((grant.expiresAt.getTime() - now.getTime()) / dayMs),
@@ -482,14 +560,13 @@ export async function processCreditEmailNotification({
   db: PrismaClient;
   admin: ShopifyAdmin;
   notification: NotificationLike;
-}): Promise<{ status: "SENT" | "SKIPPED"; providerMessageId?: string }> {
+}): Promise<{ status: "ACCEPTED" | "SKIPPED" | "SUPPRESSED"; providerMessageId?: string }> {
   const metadata = asRecord(notification.metadata);
   const isIssued = notification.type === "CREDIT_ISSUED";
+  const isExpiring = notification.type === "CREDIT_EXPIRING";
+  const isReversed = notification.type === "CREDIT_REVERSED";
 
-  // Credit-issued email mode is snapshotted on the grant. Preserve an already
-  // queued branded message because Shopify native email was suppressed for it.
-  // Expiry reminders are future premium actions and require current entitlement.
-  if (!isIssued) {
+  if (!isIssued || metadata.issuedEmailMode === "CREDITFLOW_CUSTOM") {
     const billing = await getBillingStatus(admin, notification.shop);
     if (!billing.emailEntitled) return { status: "SKIPPED" };
   }
@@ -504,10 +581,15 @@ export async function processCreditEmailNotification({
   if (isIssued && metadata.issuedEmailMode !== "CREDITFLOW_CUSTOM") {
     return { status: "SKIPPED" };
   }
-  if (!isIssued && !settings?.expiryReminderEnabled) {
+  if (isExpiring && (
+    !settings?.expiryReminderEnabled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM"
+  )) {
     return { status: "SKIPPED" };
   }
-  if (!isIssued) {
+  if (isReversed && settings?.issuedEmailMode !== "CREDITFLOW_CUSTOM") {
+    return { status: "SKIPPED" };
+  }
+  if (isExpiring) {
     const configuredDays = Array.isArray(settings?.expiryReminderDays)
       ? settings.expiryReminderDays.map(Number)
       : [];
@@ -517,87 +599,169 @@ export async function processCreditEmailNotification({
     }
   }
 
-  const accountGid = String(metadata.shopifyAccountGid ?? "");
-  const transactionGid = String(metadata.shopifyTransactionGid ?? "");
-  if (!accountGid || !transactionGid) {
-    throw new Error("The notification is missing its Shopify credit references.");
+  let customerEmail: string | null | undefined;
+  let customerFirstName: string | null | undefined;
+  let shopName = notification.shop;
+  let storeTimezone: string | null | undefined;
+  let storeContext: ShopifyNotificationContext["data"] | ShopifyCustomerEmailContext["data"] | undefined;
+  let currencyCode = String(metadata.currencyCode ?? "");
+  let remainingAmount = String(metadata.amount ?? "0");
+  let reversedAmount = "";
+  let expiresAt = typeof metadata.expiresAt === "string" ? metadata.expiresAt : "";
+  let type: "issued" | "expiring" | "reversed";
+
+  if (isReversed) {
+    const creditReversalId = String(metadata.creditReversalId ?? "");
+    const refundGid = String(metadata.refundGid ?? "");
+    if (!creditReversalId || !refundGid) {
+      throw new Error("The reversal notification is missing its refund reference.");
+    }
+    const reversal = await db.creditReversal.findFirst({
+      where: {
+        id: creditReversalId,
+        shop: notification.shop,
+        refundGid,
+        status: "REVERSED",
+        shopifyTransactionGid: { not: null },
+      },
+      select: { amount: true, currencyCode: true, shopifyTransactionGid: true },
+    });
+    if (!reversal?.shopifyTransactionGid) return { status: "SKIPPED" };
+
+    const context = await getShopifyCustomerEmailContext(admin, notification.customerGid);
+    const customer = context.data?.customer;
+    const store = context.data?.shop;
+    customerEmail = customer?.email;
+    customerFirstName = customer?.firstName;
+    storeContext = context.data;
+    shopName = store?.name || notification.shop;
+    storeTimezone = store?.ianaTimezone;
+    currencyCode = reversal.currencyCode;
+    remainingAmount = reversal.amount.toString();
+    reversedAmount = reversal.amount.toString();
+    type = "reversed";
+  } else {
+    const accountGid = String(metadata.shopifyAccountGid ?? "");
+    const transactionGid = String(metadata.shopifyTransactionGid ?? "");
+    if (!accountGid || !transactionGid) {
+      throw new Error("The notification is missing its Shopify credit references.");
+    }
+
+    const transactionNumericId = transactionGid.split("/").pop() ?? "";
+    if (!/^\d+$/.test(transactionNumericId)) {
+      throw new Error("The Shopify credit transaction reference is invalid.");
+    }
+
+    const context = await getShopifyNotificationContext(
+      admin,
+      notification.customerGid,
+      accountGid,
+      transactionGid,
+    );
+    const customer = context.data?.customer;
+    const account = context.data?.storeCreditAccount;
+    const store = context.data?.shop;
+    if (!customer?.email || !account) return { status: "SKIPPED" };
+
+    const creditTransaction = account.transactions?.edges?.[0]?.node;
+    if (!creditTransaction) {
+      throw new Error("The Shopify credit transaction could not be found for email verification.");
+    }
+    customerEmail = customer.email;
+    customerFirstName = customer.firstName;
+    storeContext = context.data;
+    shopName = store?.name || notification.shop;
+    storeTimezone = store?.ianaTimezone;
+    if (isExpiring) {
+      if (!creditTransaction.remainingAmount || !creditTransaction.remainingAmount.currencyCode) {
+        throw new Error("Shopify did not return the credit transaction's current remaining amount.");
+      }
+      currencyCode = creditTransaction.remainingAmount.currencyCode;
+      remainingAmount = creditTransaction.remainingAmount.amount;
+      expiresAt = creditTransaction.expiresAt ?? "";
+    }
+    type = isExpiring ? "expiring" : "issued";
   }
 
-  const transactionNumericId = transactionGid.split("/").pop() ?? "";
-  if (!/^\d+$/.test(transactionNumericId)) {
-    throw new Error("The Shopify credit transaction reference is invalid.");
-  }
-
-  const context = await getShopifyNotificationContext(
-    admin,
-    notification.customerGid,
-    accountGid,
-    transactionGid,
+  if (!customerEmail) return { status: "SKIPPED" };
+  const recipientHash = hashEmailForShop(
+    notification.shop,
+    customerEmail,
+    process.env.SHOPIFY_API_SECRET,
   );
-
-  const customer = context.data?.customer;
-  const account = context.data?.storeCreditAccount;
-  const store = context.data?.shop;
-  if (!customer?.email || !account) {
-    return { status: "SKIPPED" };
+  if (recipientHash) {
+    const suppression = await db.emailSuppression.findFirst({
+      where: { shop: notification.shop, recipientHash },
+      select: { id: true },
+    });
+    if (suppression) return { status: "SUPPRESSED" };
   }
 
-  const creditTransaction = account.transactions?.edges?.[0]?.node;
-
-  if (!creditTransaction) {
-    throw new Error("The Shopify credit transaction could not be found for email verification.");
-  }
-
-  const currencyCode =
-    creditTransaction.remainingAmount?.currencyCode ||
-    account.balance?.currencyCode ||
-    String(metadata.currencyCode || "");
-  const remainingAmount = creditTransaction.remainingAmount?.amount ?? "0";
-  // The Shopify transaction is authoritative. If it no longer has an expiry,
-  // do not send a reminder based only on CreditFlow's stored metadata.
-  const expiresAt = creditTransaction.expiresAt ?? "";
-
-  if (!isIssued) {
+  if (isExpiring) {
     if (!expiresAt || new Date(expiresAt).getTime() <= Date.now()) {
       return { status: "SKIPPED" };
     }
-    if (!(Number(remainingAmount) > 0)) {
+    const currentDaysRemaining = Math.max(
+      1,
+      Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000)),
+    );
+    const configuredDays = Array.isArray(settings?.expiryReminderDays)
+      ? settings.expiryReminderDays.map(Number).sort((a, b) => a - b)
+      : [];
+    const currentReminderDay = configuredDays.find((day) => currentDaysRemaining <= day);
+    if (currentReminderDay !== Number(metadata.reminderDays)) return { status: "SKIPPED" };
+    if (!(Number(remainingAmount) > 0) || !Number.isFinite(Number(remainingAmount))) {
       return { status: "SKIPPED" };
     }
   }
 
-  const shopName = store?.name || notification.shop;
-  const type = isIssued ? "issued" : "expiring";
   const orderName = String(metadata.orderName ?? "").trim();
+  const refundGid = String(metadata.refundGid ?? "");
+  const refundNumericId = refundGid.split("/").pop() ?? "";
   const email = renderCreditEmail({
     type,
     settings: settings ?? {},
     data: {
       shopName,
-      customerFirstName: customer.firstName ?? "",
-      creditAmount: formatMoney(String(metadata.amount ?? "0"), currencyCode),
+      customerFirstName: customerFirstName ?? "",
+      creditAmount: formatMoney(String(metadata.amount ?? remainingAmount), currencyCode),
       remainingAmount: formatMoney(String(remainingAmount), currencyCode),
       expiryDate: expiresAt
-        ? formatExpiryDate(expiresAt, store?.ianaTimezone)
+        ? formatExpiryDate(expiresAt, storeTimezone)
         : "",
-      shopUrl: shopUrl(context, notification.shop),
+      reversedAmount: formatMoney(reversedAmount, currencyCode),
+      refundReference: refundNumericId ? "#" + refundNumericId : "your recent refund",
+      shopUrl: shopUrl({ data: storeContext }, notification.shop),
       rewardReason: isIssued && orderName && !/^(?:gid:\/\/|\d+$)/i.test(orderName)
         ? "order " + orderName
         : "your qualifying order",
     },
   });
 
+  // Resend retains idempotency keys for 24 hours. Stop an uncertain retry
+  // before that window expires so the worker cannot silently send a duplicate.
+  if (notification.attemptCount > 1 && (
+    !notification.firstAttemptAt ||
+    Date.now() - notification.firstAttemptAt.getTime() >= 23 * 60 * 60 * 1000
+  )) {
+    throw emailDeliveryError(
+      "The previous submission is uncertain and the provider idempotency window may have expired. Reconcile Resend before retrying.",
+      false,
+    );
+  }
+
   const providerMessageId = await sendWithResend({
-    to: customer.email,
+    to: customerEmail,
     from: senderAddress(shopName, settings?.senderName),
     replyTo: settings?.replyToEmail,
     subject: email.subject,
     html: email.html,
     text: email.text,
     idempotencyKey: notification.dedupeKey,
+    notificationId: notification.id,
   });
 
-  return { status: "SENT", providerMessageId };
+  return { status: "ACCEPTED", providerMessageId };
 }
 
 export function getNotificationRetryAt(attemptCount: number, now = Date.now()) {
@@ -606,6 +770,12 @@ export function getNotificationRetryAt(attemptCount: number, now = Date.now()) {
 
 export function shouldFailNotification(attemptCount: number) {
   return attemptCount >= MAX_WEBHOOK_ATTEMPTS;
+}
+
+export function isRetryableEmailFailure(error: unknown) {
+  return !(error instanceof Error) ||
+    typeof (error as EmailRetryError).emailRetryable !== "boolean" ||
+    (error as EmailRetryError).emailRetryable === true;
 }
 
 export function safeEmailError(error: unknown) {

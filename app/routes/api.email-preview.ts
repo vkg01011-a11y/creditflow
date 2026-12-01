@@ -20,7 +20,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(recipient) || recipient.length > 254) {
     return Response.json({ error: "Enter a valid test-recipient email address." }, { status: 400 });
   }
-  if (type !== "issued" && type !== "expiring") {
+  if (type !== "issued" && type !== "expiring" && type !== "reversed") {
     return Response.json({ error: "Choose a valid preview email." }, { status: 400 });
   }
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) {

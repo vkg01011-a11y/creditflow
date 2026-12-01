@@ -1,6 +1,13 @@
 # @shopify/shopify-app-template-react-router
 
 ## 2026.12.01
+- Make refund reversals depend on immutable grant snapshots, persist confirmed Shopify debit references before local finalization, and quarantine expired ambiguous reservations without replaying debits.
+- Debit the exact saved Shopify Store Credit account from the grant and send legacy grants without that reference to manual review.
+- Add refund reliability coverage for partial/out-of-order/full refunds, duplicate/concurrent processing, refund-before-fulfillment, insufficient credit, missing basis data, ambiguous timeouts and interrupted workers.
+- Complete the branded transactional email lifecycle with linked confirmed reversal notices, exact currency formatting, safe HTML/text output, stable Resend idempotency and provider correlation tags.
+- Add signed, idempotent Resend event processing for acceptance/delivery/failure/bounce/suppression; tie hashed permanent suppressions to the Shopify customer key so privacy redaction can remove them.
+- Add provider delivery and reversal metadata migrations, normalize legacy `SENT` rows to acceptance-only evidence, and show all provider statuses in Operations.
+- Add local M3/M4 tests; clean PostgreSQL migration/integration, Docker, staging webhook configuration, and real email delivery remain to be verified.
 - Add a resumable merchant setup checklist with persisted shop-scoped completion, Shopify-granted scope verification, and read-only Store Credit access probes.
 - Add the Setup navigation entry, accessible responsive onboarding styles and shared Pikmora design tokens.
 - Improve first-reward template and reward-amount guidance while preserving paused-by-default rules.

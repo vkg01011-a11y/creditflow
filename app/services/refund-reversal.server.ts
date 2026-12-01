@@ -16,7 +16,7 @@ export type NormalizedRefundPayload = {
   orderGid: string;
   lineItems: Array<{
     productId: string | null;
-    subtotal: string;
+    subtotal: string | null;
     currencyCode: string | null;
   }>;
 };
@@ -46,13 +46,24 @@ function parseProductIds(value: string): string[] {
 
 function selectRefundBase(refund: NormalizedRefundPayload, grant: {
   currencyCode: string;
-  rule?: { rewardBase: string; productMode: string; productIds: string } | null;
   ruleSnapshot?: unknown;
 }) {
   const currencyCode = grant.currencyCode.toUpperCase();
+  if (
+    typeof grant.ruleSnapshot !== "object" ||
+    grant.ruleSnapshot === null ||
+    Array.isArray(grant.ruleSnapshot)
+  ) {
+    throw new Error(
+      "The grant has no immutable reward-rule snapshot. Review it manually before changing store credit.",
+    );
+  }
+
+  // Refund math must never inherit today's edited rule settings. Only the
+  // immutable settings captured when this grant was issued are authoritative.
   const ruleConfig = resolveRefundRuleConfiguration({
     ruleSnapshot: grant.ruleSnapshot,
-    rule: grant.rule,
+    rule: null,
   });
   const { rewardBase, productMode, productIds: productIdsJson } = ruleConfig;
 
@@ -71,6 +82,12 @@ function selectRefundBase(refund: NormalizedRefundPayload, grant: {
     );
   }
 
+  if (refund.lineItems.some((item) =>
+    typeof item.subtotal !== "string" || !/^\d+(?:\.\d+)?$/.test(item.subtotal)
+  )) {
+    throw new Error("A refund line is missing a valid subtotal. Review it manually before changing store credit.");
+  }
+
   const selected: string[] = [];
   for (const item of refund.lineItems) {
     if (!item.currencyCode || item.currencyCode !== currencyCode) {
@@ -83,7 +100,7 @@ function selectRefundBase(refund: NormalizedRefundPayload, grant: {
       productMode === "ALL" ||
       (productMode === "INCLUDE" && productIds.includes(String(item.productId))) ||
       (productMode === "EXCLUDE" && !productIds.includes(String(item.productId)));
-    if (included) selected.push(item.subtotal);
+    if (included && typeof item.subtotal === "string") selected.push(item.subtotal);
   }
 
   return sumMoneyAmounts(selected, currencyCode);
@@ -101,7 +118,6 @@ async function reserveReversal({ db, shop, refund, webhookId, grantId }: {
 
     const grant = await tx.creditGrant.findFirst({
       where: { id: grantId, shop, orderGid: refund.orderGid },
-      include: { rule: true },
     });
     if (!grant) return { kind: "SKIP" as const };
 
@@ -160,6 +176,12 @@ async function reserveReversal({ db, shop, refund, webhookId, grantId }: {
     if (grant.status !== "ISSUED" && grant.status !== "PARTIALLY_REVERSED") {
       return writeReview("The cashback grant is in " + grant.status +
         " state and must be reconciled before it can be reversed.");
+    }
+    const shopifyAccountGid = grant.shopifyAccountGid;
+    if (!shopifyAccountGid) {
+      return writeReview(
+        "The grant has no saved Shopify Store Credit account reference. Reconcile the account before changing Store Credit.",
+      );
     }
     if (!grant.rewardBaseAmount || grant.rewardBaseAmount.lte(0)) {
       return writeReview(
@@ -267,8 +289,12 @@ async function reserveReversal({ db, shop, refund, webhookId, grantId }: {
       nextReversedAmount: calculation.targetReversedAmount,
       fullyReversed: calculation.fullyReversed,
       currencyCode: grant.currencyCode,
+      shopifyAccountGid,
       customerGid: grant.customerGid,
       grantId: grant.id,
+      notifyCustomer: typeof grant.ruleSnapshot === "object" &&
+        grant.ruleSnapshot !== null && !Array.isArray(grant.ruleSnapshot) &&
+        (grant.ruleSnapshot as Record<string, unknown>).notifyCustomer === true,
     };
   });
 }
@@ -328,6 +354,7 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
     if (reservation.kind === "SKIP" || reservation.kind === "DONE") continue;
 
     // Commit the unique reservation before the external mutation; never blindly retry.
+    let transactionId: string | undefined;
     try {
       const response = await admin.graphql(
         "mutation CreditFlowStoreCreditDebit($id: ID!, $debitInput: StoreCreditAccountDebitInput!) { " +
@@ -335,7 +362,7 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
         "storeCreditAccountTransaction { id } userErrors { message field } } }",
         {
           variables: {
-            id: reservation.customerGid,
+            id: reservation.shopifyAccountGid,
             debitInput: { debitAmount: {
               amount: reservation.amount, currencyCode: reservation.currencyCode,
             } },
@@ -346,34 +373,54 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
       const body = (await response.json()) as DebitResponse;
       const payload = body.data?.storeCreditAccountDebit;
       const errors = [...(body.errors ?? []), ...(payload?.userErrors ?? [])];
-      const transactionId = payload?.storeCreditAccountTransaction?.id;
+      transactionId = payload?.storeCreditAccountTransaction?.id;
 
       if (!response.ok || errors.length > 0 || !transactionId) {
         const message = errors.map((item) => item.message).filter(Boolean).join("; ") ||
           "Shopify debit returned HTTP " + response.status + " without a transaction ID.";
         await db.creditReversal.updateMany({
           where: { id: reservation.reversalId, status: "PROCESSING" },
-          data: { status: "REVIEW_REQUIRED", errorMessage: message.slice(0, 2000) },
+          data: {
+            status: "REVIEW_REQUIRED",
+            ...(transactionId ? { shopifyTransactionGid: transactionId } : {}),
+            errorMessage: message.slice(0, 2000),
+          },
         });
         return { status: "REVIEW_REQUIRED", reason: message };
       }
 
-      await db.$transaction([
-        db.creditReversal.update({
+      // Save Shopify's exact transaction reference before committing the
+      // aggregate metadata. If the following transaction fails, operations
+      // can reconcile the known external debit without issuing another one.
+      const referenceSaved = await db.creditReversal.updateMany({
+        where: { id: reservation.reversalId, status: "PROCESSING" },
+        data: { shopifyTransactionGid: transactionId },
+      });
+      if (referenceSaved.count !== 1) {
+        const reason = "Shopify confirmed the debit, but its reversal reservation changed before the transaction reference could be saved. Reconcile Shopify before taking any further action.";
+        await db.creditReversal.updateMany({
+          where: { id: reservation.reversalId, status: { in: ["PROCESSING", "REVIEW_REQUIRED"] } },
+          data: { status: "REVIEW_REQUIRED", shopifyTransactionGid: transactionId, errorMessage: reason },
+        });
+        return { status: "REVIEW_REQUIRED", reason };
+      }
+
+      await db.$transaction(async (tx) => {
+        await tx.creditReversal.update({
           where: { id: reservation.reversalId },
           data: {
             status: "REVERSED", shopifyTransactionGid: transactionId,
             processedAt: new Date(), errorMessage: null,
           },
-        }),
-        db.creditGrant.update({
+        });
+        await tx.creditGrant.update({
           where: { id: reservation.grantId },
           data: {
             reversedAmount: reservation.nextReversedAmount,
             status: reservation.fullyReversed ? "REVERSED" : "PARTIALLY_REVERSED",
           },
-        }),
-        db.creditLedgerEntry.create({
+        });
+        await tx.creditLedgerEntry.create({
           data: {
             shop,
             eventKey: "refund:" + shop + ":" + refund.refundGid + ":" + reservation.grantId,
@@ -387,14 +434,47 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
             reason: "Cashback reversal for refund " + refund.refundGid,
             shopifyTransactionGid: transactionId,
           },
-        }),
-      ]);
+        });
+
+        if (reservation.notifyCustomer) {
+          const emailSettings = await tx.emailNotificationSettings.findUnique({
+            where: { shop },
+            select: { issuedEmailMode: true },
+          });
+          if (emailSettings?.issuedEmailMode === "CREDITFLOW_CUSTOM") {
+            await tx.notification.create({
+              data: {
+                shop,
+                customerGid: reservation.customerGid,
+                dedupeKey: "credit-reversed:" + shop + ":" + reservation.reversalId,
+                type: "CREDIT_REVERSED",
+                status: "QUEUED",
+                templateKey: "CREDIT_REVERSED",
+                creditReversalId: reservation.reversalId,
+                refundGid: refund.refundGid,
+                metadata: {
+                  creditReversalId: reservation.reversalId,
+                  creditGrantId: reservation.grantId,
+                  refundGid: refund.refundGid,
+                  amount: reservation.amount,
+                  currencyCode: reservation.currencyCode,
+                },
+                scheduledAt: new Date(),
+              },
+            });
+          }
+        }
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown Shopify debit or persistence error";
       try {
         await db.creditReversal.updateMany({
           where: { id: reservation.reversalId, status: "PROCESSING" },
-          data: { status: "REVIEW_REQUIRED", errorMessage: message.slice(0, 2000) },
+          data: {
+            status: "REVIEW_REQUIRED",
+            ...(transactionId ? { shopifyTransactionGid: transactionId } : {}),
+            errorMessage: message.slice(0, 2000),
+          },
         });
       } catch (markError) {
         console.error("[CreditFlow] Unable to mark uncertain refund reversal:", markError);

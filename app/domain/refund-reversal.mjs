@@ -35,6 +35,12 @@ export function calculateProportionalReversal({
 
   if (grantMinor <= 0n) throw new RangeError("Grant amount must be greater than zero.");
   if (originalBaseMinor <= 0n) throw new RangeError("Original reward basis must be greater than zero.");
+  if (previousRefundedMinor < 0n || refundMinor < 0n) {
+    throw new RangeError("Refunded basis amounts cannot be negative.");
+  }
+  if (previousReversedMinor < 0n) {
+    throw new RangeError("Previously reversed amount cannot be negative.");
+  }
   if (previousReversedMinor > grantMinor) {
     throw new RangeError("Previously reversed amount exceeds the grant.");
   }
