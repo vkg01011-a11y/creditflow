@@ -7,7 +7,7 @@
 - Complete the branded transactional email lifecycle with linked confirmed reversal notices, exact currency formatting, safe HTML/text output, stable Resend idempotency and provider correlation tags.
 - Add signed, idempotent Resend event processing for acceptance/delivery/failure/bounce/suppression; tie hashed permanent suppressions to the Shopify customer key so privacy redaction can remove them.
 - Add provider delivery and reversal metadata migrations, normalize legacy `SENT` rows to acceptance-only evidence, and show all provider statuses in Operations.
-- Add local M3/M4 tests; clean PostgreSQL migration/integration, Docker, staging webhook configuration, and real email delivery remain to be verified.
+- Add local M3/M4 tests; GitHub Actions run 269 passed clean PostgreSQL migrations/integrations and Docker build, and Render deployed `76dd2bf` to staging after the pre-deploy migration succeeded. Staging Resend webhook secret/registration, sender verification, real inbox delivery, and live Shopify refund reconciliation remain to be verified.
 - Add a resumable merchant setup checklist with persisted shop-scoped completion, Shopify-granted scope verification, and read-only Store Credit access probes.
 - Add the Setup navigation entry, accessible responsive onboarding styles and shared Pikmora design tokens.
 - Improve first-reward template and reward-amount guidance while preserving paused-by-default rules.

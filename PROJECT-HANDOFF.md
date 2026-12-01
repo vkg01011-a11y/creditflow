@@ -6,8 +6,8 @@ Updated: 2026-12-01
 
 - Worktree: `C:\Projects\CreditFlow`
 - Expected branch: `feature/reliability-webhook-queue`
-- M5 implementation commit: `25edf18` (`feat: add merchant onboarding and setup verification`), pushed to `origin/feature/reliability-webhook-queue`.
-- GitHub Actions run 265 passed the full CI pipeline for `25edf18`; Render staging deployed it and marked the service live after the additive pre-deploy migration succeeded.
+- Current M3/M4 implementation commit: `76dd2bf` (`feat: harden refund reversals and transactional email`), pushed to `origin/feature/reliability-webhook-queue`.
+- GitHub Actions run 269 passed clean PostgreSQL migrations, all three database integration tests, tests, typecheck, lint, production build and container build for `76dd2bf`. Render staging deploy `dep-dc75un7b9u1s7382eu70` is live after its pre-deploy migration succeeded; `/readyz` is configured as the health check. The direct local HTTP probe could not resolve the staging hostname.
 - PR #1 remains open and draft. No merge or production deployment occurred. The follow-up acceptance and documentation update is limited to the existing feature branch.
 
 ## Product and architecture invariants
@@ -41,7 +41,7 @@ Other major areas:
 - Refund arithmetic consumes only the saved grant snapshot and exact currency minor units. Partial/out-of-order refunds accrue cumulatively and cap at the original grant amount. Debits target the exact Native Store Credit account ID saved with the grant; missing account IDs, currency, product/subtotal information, reward basis, or inconsistent totals become review work.
 - A unique reservation per shop/refund/grant is created under a PostgreSQL grant-row lock. Duplicate/concurrent deliveries do not issue a second debit. Confirmed Shopify transaction IDs are written before final grant/ledger updates; timeout, interrupted lease, insufficient credit and failed finalization remain review-only pending reconciliation. Shopify's debit mutation accepts an account or owner ID; the app chooses the saved account ID. See [Shopify's debit mutation](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/storeCreditAccountDebit).
 - Local unit tests cover discounted eligible-item calculations, multiple partials/full refund, over-cap totals, duplicate concurrency, refund-before-fulfillment, missing data, legacy snapshot, ambiguous timeout, insufficient funds, persisted transaction reference after local failure, and notification suppression for uncertain reversals. PostgreSQL-gated tests cover concurrency, partial/full accumulation, before-fulfillment recovery and interrupted worker lease; test Shopify responses are deterministic fixtures, not live Shopify evidence.
-- Production acceptance remains incomplete until the PostgreSQL tests pass in CI and a safe dev-store reconciliation exercise checks actual Shopify transaction history. The app does not compute Native Store Credit balance from its ledger.
+- PostgreSQL integration tests passed in GitHub Actions run 269. Production acceptance remains incomplete until a safe dev-store reconciliation exercise checks actual Shopify refund debit transaction and account references. The app does not compute Native Store Credit balance from its ledger.
 
 ### Milestone 4 — Branded Customer Email System: Partially Completed
 
@@ -51,7 +51,7 @@ Other major areas:
 - Shopify's `storeCreditAccountDebit` contract for Admin API `2026-10` accepts either a Store Credit account or account-owner ID. CreditFlow uses the exact saved account ID and reviews grants without it; unit/database fixtures assert the mutation target. See [Shopify's debit mutation](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/storeCreditAccountDebit).
 - Live provider setup and delivery are not verified. Before enabling branded email in staging, set private `RESEND_WEBHOOK_SECRET` and register the exact staging HTTPS `/webhooks/resend` endpoint in Resend. Verify sender domain and real inbox rendering/delivery. The existing HTTPS logo URL field is adequate; no upload workflow is being introduced.
 
-Local validation after these changes: `npm test` passed 169 tests and skipped 6 database-gated tests; focused refund tests passed 20 and skipped the 4 PostgreSQL integration cases. Prisma schema validation and client generation, TypeScript typecheck, ESLint and production build passed. Validation used a temporary localhost URL only to parse Prisma schema. No PostgreSQL database, Docker image, real Shopify mutation or real Resend send was exercised locally. The new branch commit's CI and Render staging result must be appended after push/verification.
+Local validation after these changes: `npm test` passed 169 tests and skipped 6 database-gated tests; focused refund tests passed 20 and skipped the 4 PostgreSQL integration cases. Prisma schema validation and client generation, TypeScript typecheck, ESLint and production build passed. Validation used a temporary localhost URL only to parse Prisma schema. CI run 269 additionally passed clean PostgreSQL migration/integration and Docker image builds. No live Shopify debit mutation or real Resend send was exercised.
 
 ## Pricing source and external dependency
 
@@ -68,7 +68,7 @@ Branded issuance email and expiry reminders are Professional/Business features. 
 
 ## Worker and staging setup
 
-`render.yaml` describes the feature-branch staging topology: Docker web service, PostgreSQL, and a one-minute scheduled worker in Singapore. `scripts/worker-once.mjs` sends an authenticated HTTPS request to the web worker endpoint. The worker serially processes jobs after claiming queues; the documented scheduler request limit and lease behavior should be considered in load testing. On 2026-12-01, Render service `creditflow-staging-web` reported M5 commit `25edf18` live after its pre-deploy migration succeeded; `/readyz` is the configured service health-check path. A direct HTTP response from `/readyz` was not captured because DNS resolution failed from the local probe environment.
+`render.yaml` describes the feature-branch staging topology: Docker web service, PostgreSQL, and a one-minute scheduled worker in Singapore. `scripts/worker-once.mjs` sends an authenticated HTTPS request to the web worker endpoint. The worker serially processes jobs after claiming queues; the documented scheduler request limit and lease behavior should be considered in load testing. On 2026-12-01, Render service `creditflow-staging-web` reported commit `76dd2bf` live after its pre-deploy migration succeeded; `/readyz` is the configured service health-check path. A direct HTTP response from `/readyz` was not captured because DNS resolution failed from the local probe environment.
 
 `npm run setup` runs `prisma generate && prisma migrate deploy` as Render's pre-deploy command. Do not move migration execution to every web replica startup. `/healthz` is liveness; `/readyz` checks configuration and database connectivity but does not prove Shopify webhook registration, billing setup, or scheduler health. Current private environment variable names are documented in `.env.example`, `render.yaml`, and the billing/email docs; never copy values into this file or source control.
 
@@ -94,7 +94,7 @@ The Setup route's live `currentAppInstallation.accessScopes` response showed `re
 - `npm ci --no-audit --no-fund` passed from the final lockfile, `npm ls --depth=0` passed, and the package/lockfile root dependency declarations match.
 - Docker build was not run because the Docker CLI is unavailable in this environment.
 - A local app server smoke test was blocked because `shopify.server.ts` initializes PostgreSQL session storage and no local PostgreSQL instance is configured. No Render database was used for local testing.
-- GitHub Actions run 265 for `25edf18` passed clean PostgreSQL migrations, the rule-deletion DB integration test, tests, typecheck, lint, production build and Docker build. Render deployed that code commit and marked it live after the pre-deploy migration. The direct `/readyz` response was not captured due local DNS resolution failure.
+- GitHub Actions run 269 for `76dd2bf` passed clean PostgreSQL migrations, the automation-deletion, refund-reservation and email-provider DB integration tests, tests, typecheck, lint, production build and Docker build. Render deployed that commit and marked it live after the pre-deploy migration. The direct `/readyz` response was not captured due local DNS resolution failure.
 - Render build logs reported 39 dependency audit findings (8 moderate, 31 high) during `npm ci`; these findings were not inspected or remediated here.
 - The Shopify Admin GraphQL query validator accepted all three Setup queries for API `2026-10`. The separate remote schema code-generation check remains unavailable because `shopify.dev` DNS resolution failed in the earlier validation environment.
 

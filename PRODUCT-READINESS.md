@@ -95,18 +95,19 @@ Current store caution: the development store still has `CreditFlow QA - Fixed Cr
 - [x] Added local service-boundary fixtures for reward collection targeting/schedules/history/fail-closed review states, paused rule creation, simulator isolation, and analytics native-balance source/currency/limits/coverage/non-causal repeat counts.
 - [x] Added path-only HTTP access logging with regression tests so Shopify authentication query parameters are excluded from new access-log lines.
 - [x] Clean `npm ci --no-audit --no-fund` passed from the final lockfile; `npm ls --depth=0` is clean.
-- [ ] Apply the new email/reversal migrations to a clean PostgreSQL database and run all database-gated integrations in GitHub Actions; the local workspace has no PostgreSQL service. No staging or production database was used locally.
-- [x] GitHub Actions run 265 built the production Docker image and applied migrations to clean PostgreSQL for commit `25edf18`; the automation-deletion database integration test passed. Docker CLI is unavailable locally. The new Milestone 3/4 commit still needs its own CI result.
-- [x] GitHub Actions run 265 completed successfully for pushed commit `25edf18`.
+- [x] GitHub Actions run 269 applied all migrations to clean PostgreSQL and passed the automation-deletion, refund-reservation, and email-provider persistence integration tests for `76dd2bf`.
+- [x] GitHub Actions run 269 built the production Docker image and passed tests, typecheck, lint, and production build for `76dd2bf`. Docker CLI is unavailable locally.
+- [x] GitHub Actions run 269 completed successfully for pushed commit `76dd2bf`.
 - [ ] Shopify GraphQL code generation could not load the remote Admin API schema during this run because `shopify.dev` DNS resolution failed; rerun when network access is available.
-- [x] Historical GitHub Actions run 261 and Render deploy for `d95f14b` are retained as the earlier baseline; run 265 / `25edf18` is the current M5 code evidence.
+- [x] Render staging deployed `76dd2bf` as deploy `dep-dc75un7b9u1s7382eu70`; the pre-deploy migration succeeded and Render marked the service live. `/readyz` remains the configured health check; a direct endpoint probe was blocked by local DNS resolution.
+- [x] Historical GitHub Actions runs 261 and 265 and earlier Render deploys remain as baseline evidence; run 269 / `76dd2bf` is the current M3/M4 code evidence.
 - [ ] Review the 39 dependency audit findings (8 moderate, 31 high) reported in Render's build log during `npm ci`; they were not inspected or remediated in this milestone.
 
 ## Remaining application reliability tests
 
 - [x] Add refund-before-fulfillment unit and PostgreSQL integration fixtures; tests stub Shopify responses and do not claim live mutation acceptance.
 - [x] Add tests for insufficient Store Credit, missing currency/product/subtotal data, legacy grant snapshots, ambiguous debit timeout, post-debit metadata failure and stale reservation lease; uncertain states stay review-only without a second debit.
-- [x] Add PostgreSQL tests for concurrent duplicate reservations, incremental partial/full totals, persisted Shopify transaction refs and stale lease recovery; execute these in CI after push.
+- [x] Add and run PostgreSQL tests for concurrent duplicate reservations, incremental partial/full totals, persisted Shopify transaction refs and stale lease recovery; GitHub Actions run 269 passed these cases.
 - [ ] Integration-test expiry-scan cursor continuation, crash recovery, and reset when reminder settings change.
 - [ ] Verify customer data request exports reversal and refund-event records.
 - [ ] Verify customer redaction removes/pseudonymizes customer-linked refund references.
