@@ -314,11 +314,39 @@ function hasPreviousOrderConditions(conditions: unknown): boolean {
 }
 
 function numericIdFromGid(value: string, resource: "Product" | "Collection") {
-  return value.match(new RegExp(`^gid:\\/\\/shopify\\/${resource}\\/(\\d+)$`))?.[1] ?? null;
+  return value.match(new RegExp("^gid://shopify/" + resource + "/([0-9]+)$"))?.[1] ?? null;
 }
 
-function pageCollectionIds(page: CollectionPage | undefined) {
-  return (page?.nodes ?? []).map((item) => numericIdFromGid(item.id, "Collection")).filter((id): id is string => Boolean(id));
+function validateCollectionPage(page: CollectionPage | null | undefined): CollectionPage {
+  if (
+    !page ||
+    !Array.isArray(page.nodes) ||
+    !page.pageInfo ||
+    typeof page.pageInfo.hasNextPage !== "boolean"
+  ) {
+    throw new Error("Shopify returned incomplete product collection membership; the reward was not issued.");
+  }
+
+  if (page.nodes.some((item) =>
+    !item ||
+    typeof item.id !== "string" ||
+    !numericIdFromGid(item.id, "Collection")
+  )) {
+    throw new Error("Shopify returned an invalid collection reference; the reward was not issued.");
+  }
+
+  if (
+    page.pageInfo.hasNextPage &&
+    (typeof page.pageInfo.endCursor !== "string" || !page.pageInfo.endCursor.trim())
+  ) {
+    throw new Error("Shopify returned an incomplete collection pagination cursor; the reward was not issued.");
+  }
+
+  return page;
+}
+
+function pageCollectionIds(page: CollectionPage) {
+  return page.nodes!.map((item) => numericIdFromGid(item.id, "Collection")!);
 }
 
 async function loadProductCollectionMembership(
@@ -326,7 +354,12 @@ async function loadProductCollectionMembership(
   productIds: string[],
   targetCollectionIds: string[],
 ): Promise<Record<string, string[] | null>> {
-  const productGids = [...new Set(productIds.map((id) => id.trim()).filter((id) => /^\d+$/.test(id)))];
+  const normalizedProductIds = productIds.map((id) => id.trim());
+  if (normalizedProductIds.some((id) => !/^[0-9]+$/.test(id))) {
+    throw new Error("Shopify product references are incomplete for collection targeting; the reward was not issued.");
+  }
+
+  const productGids = [...new Set(normalizedProductIds)];
   const targets = new Set(targetCollectionIds);
   const membership: Record<string, string[] | null> = {};
   const first = 50;
@@ -344,14 +377,16 @@ async function loadProductCollectionMembership(
       }
     `, { variables: { id: productGid, after, first } });
     const body = await response.json() as CollectionMembershipResponse;
-    if (!response.ok || body.errors?.length || !body.data?.product) {
+    const product = body.data?.product;
+    if (!response.ok || body.errors?.length || !product || product.id !== productGid) {
       throw new Error(`Shopify could not confirm collection membership for a product. ${body.errors?.map((item) => item.message).filter(Boolean).join("; ") ?? ""}`);
     }
-    return body.data.product.collections ?? {};
+    return validateCollectionPage(product.collections);
   };
 
   for (let index = 0; index < productGids.length; index += 10) {
     const batch = productGids.slice(index, index + 10);
+    const requestedGids = batch.map((id) => `gid://shopify/Product/${id}`);
     const response = await admin.graphql(`#graphql
       query PikmoraProductCollections($ids: [ID!]!, $first: Int!) {
         nodes(ids: $ids) {
@@ -364,31 +399,45 @@ async function loadProductCollectionMembership(
           }
         }
       }
-    `, { variables: { ids: batch.map((id) => `gid://shopify/Product/${id}`), first } });
+    `, { variables: { ids: requestedGids, first } });
     const body = await response.json() as CollectionMembershipResponse;
-    if (!response.ok || body.errors?.length || !body.data?.nodes) {
+    if (
+      !response.ok ||
+      body.errors?.length ||
+      !Array.isArray(body.data?.nodes) ||
+      body.data.nodes.length !== requestedGids.length
+    ) {
       throw new Error(`Shopify could not load product collection membership. ${body.errors?.map((item) => item.message).filter(Boolean).join("; ") ?? ""}`);
+    }
+
+    const returnedProducts = body.data?.nodes ?? [];
+    const productsByGid = new Map<string, { id: string; collections?: CollectionPage }>();
+    for (const product of returnedProducts) {
+      if (!product || typeof product.id !== "string" || !requestedGids.includes(product.id) || productsByGid.has(product.id)) {
+        throw new Error("Shopify returned incomplete product references for collection targeting; the reward was not issued.");
+      }
+      productsByGid.set(product.id, product);
     }
 
     for (let batchIndex = 0; batchIndex < batch.length; batchIndex += 1) {
       const numericProductId = batch[batchIndex];
-      const product = body.data.nodes[batchIndex];
-      if (!product?.collections) {
-        membership[numericProductId] = null;
-        continue;
+      const productGid = requestedGids[batchIndex];
+      const product = productsByGid.get(productGid);
+      if (!product) {
+        throw new Error("Shopify did not return every product required for collection targeting; the reward was not issued.");
       }
-      const productGid = `gid://shopify/Product/${numericProductId}`;
-      const collected = new Set(pageCollectionIds(product.collections));
-      let page = product.collections;
+
+      let page = validateCollectionPage(product.collections);
+      const collected = new Set(pageCollectionIds(page));
       let pageCount = 1;
       while (
-        page.pageInfo?.hasNextPage &&
+        page.pageInfo!.hasNextPage &&
         ![...targets].some((target) => collected.has(target))
       ) {
-        if (pageCount >= 20 || !page.pageInfo.endCursor) {
+        if (pageCount >= 20 || !page.pageInfo!.endCursor) {
           throw new Error("Shopify collection membership exceeded the safe pagination limit; the reward was not issued.");
         }
-        page = await fetchNextPage(productGid, page.pageInfo.endCursor);
+        page = await fetchNextPage(productGid, page.pageInfo!.endCursor);
         pageCollectionIds(page).forEach((id) => collected.add(id));
         pageCount += 1;
       }
