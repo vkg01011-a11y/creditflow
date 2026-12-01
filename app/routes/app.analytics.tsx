@@ -85,6 +85,7 @@ export default function StoreCreditAnalyticsPage() {
     ...Object.keys(data.transactionsByCurrency),
   ])].sort();
   const accountReadDiagnostics = data.coverage.accountReadDiagnostics ?? [];
+  const transactionReadDiagnostics = data.coverage.transactionReadDiagnostics ?? [];
   const coverageIncomplete = data.coverage.cappedAccountCount > 0 ||
     data.coverage.failedAccountCount > 0 ||
     data.coverage.transactionHistoryIncompleteCount > 0;
@@ -120,7 +121,17 @@ export default function StoreCreditAnalyticsPage() {
         ) : null}
         {accountReadDiagnostics.length ? (
           <p className="ppa-help" role="note">
-            Shopify account-read diagnostics: {accountReadDiagnostics.map((item) => [
+            Shopify balance-read diagnostics: {accountReadDiagnostics.map((item) => [
+              item.failureKind,
+              item.httpStatus ? `HTTP ${item.httpStatus}` : null,
+              item.graphqlErrorCodes.length ? `codes ${item.graphqlErrorCodes.join(", ")}` : null,
+              item.graphqlErrorPaths.length ? `fields ${item.graphqlErrorPaths.join(", ")}` : null,
+            ].filter(Boolean).join(" · ")).join("; ")}
+          </p>
+        ) : null}
+        {transactionReadDiagnostics.length ? (
+          <p className="ppa-help" role="note">
+            Shopify transaction-history diagnostics: {transactionReadDiagnostics.map((item) => [
               item.failureKind,
               item.httpStatus ? `HTTP ${item.httpStatus}` : null,
               item.graphqlErrorCodes.length ? `codes ${item.graphqlErrorCodes.join(", ")}` : null,
