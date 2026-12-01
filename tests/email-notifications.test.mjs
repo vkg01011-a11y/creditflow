@@ -196,9 +196,11 @@ test("expiry reminders are suppressed when Shopify reports spent credit or an ex
   const now = new Date();
   const spentAdmin = makeAdmin({ remainingAmount: "0.00", expiresAt: new Date(now.getTime() + 3 * 86400000).toISOString() });
   const extendedAdmin = makeAdmin({ remainingAmount: "5.00", expiresAt: new Date(now.getTime() + 20 * 86400000).toISOString() });
+  const removedAdmin = makeAdmin({ remainingAmount: "5.00", expiresAt: null });
   await withProvider({}, async (requests) => {
     assert.equal((await processCreditEmailNotification({ db: makeDb({ settings }), admin: spentAdmin, notification })).status, "SKIPPED");
     assert.equal((await processCreditEmailNotification({ db: makeDb({ settings }), admin: extendedAdmin, notification })).status, "SKIPPED");
+    assert.equal((await processCreditEmailNotification({ db: makeDb({ settings }), admin: removedAdmin, notification })).status, "SKIPPED");
     assert.equal(requests.length, 0);
   });
 });

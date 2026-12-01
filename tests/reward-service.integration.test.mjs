@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Prisma } from "@prisma/client";
 import { build } from "esbuild";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -131,6 +132,8 @@ function makeFulfillmentHarness({
     notifications: [],
     executionUpdates: [],
   };
+  const grantsByEventKey = new Map();
+  const grantsById = new Map();
 
   const db = {
     automationRule: { findMany: async () => rules },
@@ -142,13 +145,37 @@ function makeFulfillmentHarness({
     emailNotificationSettings: { findUnique: async () => emailSettings },
     creditGrant: {
       create: async ({ data }) => {
+        if (grantsByEventKey.has(data.eventKey)) {
+          throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+            code: "P2002",
+            clientVersion: "test",
+          });
+        }
+        const grant = {
+          id: calls.grants.length === 0 ? "grant-fixture" : `grant-fixture-${calls.grants.length + 1}`,
+          status: data.status,
+          amount: data.amount,
+        };
+        grantsByEventKey.set(data.eventKey, grant);
+        grantsById.set(grant.id, grant);
         calls.grants.push(data);
-        return { id: "grant-fixture" };
+        return { id: grant.id };
       },
-      update: async () => ({}),
+      findUnique: async ({ where }) => grantsByEventKey.get(where.eventKey) ?? null,
+      update: async ({ where, data }) => {
+        const grant = grantsById.get(where.id);
+        if (grant) Object.assign(grant, data);
+        return grant ?? {};
+      },
     },
     $transaction: async (callback) => callback({
-      creditGrant: { update: async () => ({}) },
+      creditGrant: {
+        update: async ({ where, data }) => {
+          const grant = grantsById.get(where.id);
+          if (grant) Object.assign(grant, data);
+          return grant ?? {};
+        },
+      },
       creditLedgerEntry: { create: async () => ({}) },
       notification: { create: async ({ data }) => { calls.notifications.push(data); return data; } },
       automationExecution: { update: async () => ({}) },
@@ -380,6 +407,20 @@ test("service-boundary fixture: custom issuance queues one transactional email a
     assert.equal(harness.calls.notifications[0].type, "CREDIT_ISSUED");
     assert.equal(harness.calls.notifications[0].metadata.issuedEmailMode, "CREDITFLOW_CUSTOM");
     assert.equal(harness.calls.mutations[0].creditInput.notify, false);
+
+    const duplicate = await processFulfilledOrder({
+      ...harness,
+      shop,
+      order,
+      evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+    });
+    assert.deepEqual(duplicate, {
+      status: "SKIPPED",
+      reason: "REWARD_ALREADY_ISSUED",
+      ruleId: "rule-1",
+    });
+    assert.equal(harness.calls.mutations.length, 1);
+    assert.equal(harness.calls.notifications.length, 1);
   } finally {
     globalThis.fetch = previousFetch;
     for (const key of envKeys) {
