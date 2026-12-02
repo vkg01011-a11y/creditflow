@@ -94,7 +94,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const operation = String(form.get("operation") || "");
   if (operation === "delete") {
     const id = String(form.get("id") || "").trim();
-    if (!id) return Response.json({ success: false, message: "Widget ID is missing." } satisfies ActionResult, { status: 400 });
+    if (!id) return Response.json({ success: false, message: "Widget ID is missing." } satisfies ActionResult);
     const result = await db.promotionalWidget.deleteMany({ where: { id, shop: session.shop } });
     return Response.json({
       success: result.count > 0,
@@ -155,19 +155,21 @@ export async function action({ request }: ActionFunctionArgs) {
     }
     if (operation === "update") {
       const id = String(form.get("id") || "").trim();
-      if (!id) return Response.json({ success: false, message: "Widget ID is missing." } satisfies ActionResult, { status: 400 });
+      if (!id) return Response.json({ success: false, message: "Widget ID is missing." } satisfies ActionResult);
       const updated = await db.promotionalWidget.updateMany({ where: { id, shop: session.shop }, data: settings });
       return Response.json({
         success: updated.count > 0,
         message: updated.count > 0 ? "Promotional widget settings saved." : "Widget was not found for this store.",
       } satisfies ActionResult);
     }
-    return Response.json({ success: false, message: "Unsupported widget operation." } satisfies ActionResult, { status: 400 });
+    return Response.json({ success: false, message: "Unsupported widget operation." } satisfies ActionResult);
   } catch (error) {
     return Response.json({
       success: false,
-      message: error instanceof Error ? error.message : "Promotional widget settings could not be saved.",
-    } satisfies ActionResult, { status: 400 });
+      message: error instanceof TypeError || error instanceof RangeError
+        ? error.message
+        : "Promotional widget settings could not be saved. Please try again.",
+    } satisfies ActionResult);
   }
 }
 
