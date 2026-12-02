@@ -462,7 +462,7 @@ function WidgetForm({
         <label className="cfpw-field">
           <span>Reward message</span>
           <textarea name="message" rows={2} maxLength={240} defaultValue={String(source.message || "")} required />
-          <small>Use {{credit_amount}} for the estimated Store Credit amount.</small>
+          <small>Use {"{{credit_amount}}"} for the estimated Store Credit amount.</small>
         </label>
 
         <details className="cfpw-advanced">
