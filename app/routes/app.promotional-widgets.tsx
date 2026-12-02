@@ -389,6 +389,7 @@ function WidgetForm({
   const initialPlacements = Array.isArray(source.placements)
     ? (source.placements as string[])
     : ["PRODUCT"];
+  const profileOnly = initialPlacements.length === 1 && initialPlacements[0] === "CUSTOMER_PROFILE";
 
   const hiddenFields: Array<[string, unknown]> = [
     ["description", source.description],
@@ -404,6 +405,7 @@ function WidgetForm({
     ["priority", source.priority],
     ["enabled", widget?.enabled ? "true" : "false"],
   ];
+  if (profileOnly) hiddenFields.push(["headline", source.headline], ["message", source.message]);
 
   return (
     <section className="cfpw-form-panel">
@@ -445,8 +447,10 @@ function WidgetForm({
 
         <div className="cfpw-form-grid">
           <label className="cfpw-field">
-            <span>Headline</span>
-            <input name="headline" defaultValue={String(source.headline || "")} maxLength={120} required />
+            <span>{profileOnly ? "Account headline" : "Headline"}</span>
+            {profileOnly
+              ? <input name="profileHeadline" defaultValue={String(source.profileHeadline || "")} maxLength={120} required />
+              : <input name="headline" defaultValue={String(source.headline || "")} maxLength={120} required />}
           </label>
           <label className="cfpw-field">
             <span>Display style</span>
@@ -460,23 +464,27 @@ function WidgetForm({
         </div>
 
         <label className="cfpw-field">
-          <span>Reward message</span>
-          <textarea name="message" rows={2} maxLength={240} defaultValue={String(source.message || "")} required />
-          <small>Use {"{{credit_amount}}"} for the estimated Store Credit amount.</small>
+          <span>{profileOnly ? "Account message" : "Reward message"}</span>
+          {profileOnly
+            ? <textarea name="profileMessage" rows={2} maxLength={240} defaultValue={String(source.profileMessage || "")} required />
+            : <textarea name="message" rows={2} maxLength={240} defaultValue={String(source.message || "")} required />}
+          {!profileOnly ? <small>Use {"{{credit_amount}}"} for the estimated Store Credit amount.</small> : null}
         </label>
 
         <details className="cfpw-advanced">
           <summary>Customer account text and advanced options</summary>
-          <div className="cfpw-form-grid">
-            <label className="cfpw-field">
-              <span>Account headline</span>
-              <input name="profileHeadline" defaultValue={String(source.profileHeadline || "")} maxLength={120} />
-            </label>
-            <label className="cfpw-field">
-              <span>Account message</span>
-              <input name="profileMessage" defaultValue={String(source.profileMessage || "")} maxLength={240} />
-            </label>
-          </div>
+          {!profileOnly ? (
+            <div className="cfpw-form-grid">
+              <label className="cfpw-field">
+                <span>Account headline</span>
+                <input name="profileHeadline" defaultValue={String(source.profileHeadline || "")} maxLength={120} />
+              </label>
+              <label className="cfpw-field">
+                <span>Account message</span>
+                <input name="profileMessage" defaultValue={String(source.profileMessage || "")} maxLength={240} />
+              </label>
+            </div>
+          ) : null}
           <div className="cfpw-form-grid">
             <label className="cfpw-field">
               <span>Start date (optional)</span>
@@ -528,14 +536,17 @@ function WidgetCard({
   setupLinks: Record<string, SetupLink>;
   onEdit: (id: string) => void;
 }) {
-  const message = widget.message
+  const profileOnly = widget.placements.length === 1 && widget.placements[0] === "CUSTOMER_PROFILE";
+  const previewHeadline = profileOnly ? widget.profileHeadline : widget.headline;
+  const messageSource = profileOnly ? widget.profileMessage : widget.message;
+  const message = messageSource
     .replace(/\{\{\s*credit_amount\s*\}\}/g, "₹500")
     .replace(/\{\{\s*reward_rate\s*\}\}/g, "10%");
   return (
     <article className="cfpw-widget-card">
       <div className={"cfpw-widget-preview cfpw-widget-preview--" + widget.style.toLowerCase()}>
         <span className="cfpw-preview-tag">{widget.placements.map((value) => LABELS[value] || value).join(" · ")}</span>
-        <strong>{widget.headline}</strong>
+        <strong>{previewHeadline}</strong>
         <p>{message}</p>
         <b>₹500 Store Credit</b>
       </div>
@@ -710,9 +721,9 @@ export default function PromotionalWidgetsPage() {
         <section className="cfpw-setup-help">
           <h3>Where your blocks appear</h3>
           <div className="cfpw-help-grid">
-            <p><strong>Product and cart</strong><span>Open the theme editor from a widget card and place the CreditFlow block where it fits your layout.</span></p>
+            <p><strong>Product and cart</strong><span>Open the theme editor from a widget card and place the CreditFlow block where it fits your layout. Your Online Store theme must support app blocks.</span></p>
             <p><strong>Checkout</strong><span>Open Settings → Checkout → Customize, then add the CreditFlow checkout block. Checkout-step availability is controlled by your Shopify plan.</span></p>
-            <p><strong>Customer account</strong><span>Open customer account settings and add the CreditFlow profile block. This extension requires Shopify's new customer accounts.</span></p>
+            <p><strong>Customer account</strong><span>Open customer account settings and add the CreditFlow profile block. This extension requires Shopify&apos;s new customer accounts.</span></p>
           </div>
           <p className="cfpw-help-foot">The reward amount is an estimate only. Shopify Native Store Credit remains the balance authority, and actual eligibility is rechecked when the order is fulfilled.</p>
         </section>
