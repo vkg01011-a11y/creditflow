@@ -153,5 +153,8 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Validate Shopify app extensions and Theme Check
+        run: npx --yes @shopify/cli@latest app build --no-color --no-input
+
       - name: Build production container
         run: docker build --tag creditflow:ci .
