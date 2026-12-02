@@ -189,11 +189,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
   const shopBase = "https://" + session.shop;
   const apiKey = process.env.SHOPIFY_API_KEY || "cdf8254d863fe585eb72dbd78a68b732";
-  function themeBlockUrl(template: string, blockHandle: string) {
+  function themeBlockUrl(template: string, blockHandle: string, target = "mainSection") {
     const url = new URL(shopBase + "/admin/themes/current/editor");
     url.searchParams.set("template", template);
     url.searchParams.set("addAppBlockId", apiKey + "/" + blockHandle);
-    url.searchParams.set("target", "mainSection");
+    url.searchParams.set("target", target);
     return url.toString();
   }
 
@@ -202,14 +202,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
     activeRewardRules: activeRewardRules as RuleOption[],
     setupLinks: {
       PRODUCT: {
-        label: "Add product block",
-        url: themeBlockUrl("product", "product-reward"),
-        hint: "Opens the product template in your published theme editor.",
+        label: "Add to product page",
+        url: themeBlockUrl("product", "product-reward", "mainSection"),
+        hint: "Open the product template, then save the block in the Shopify editor.",
       },
       CART: {
-        label: "Add cart block",
-        url: themeBlockUrl("cart", "cart-reward"),
-        hint: "Opens the cart template in your published theme editor.",
+        label: "Add to cart page",
+        url: themeBlockUrl("cart", "cart-reward", "newAppsSection"),
+        hint: "Open the cart template, then save the block in the Shopify editor.",
       },
       CHECKOUT: {
         label: "Open checkout editor",
@@ -258,9 +258,11 @@ export async function action({ request }: ActionFunctionArgs) {
 
   try {
     const enabledValues = form.getAll("enabled").map(String);
+    const placements = form.getAll("placements").map(String);
+    const profileOnly = placements.length === 1 && placements[0] === "CUSTOMER_PROFILE";
     const settings = normalizePromotionalWidgetSettings({
       name: form.get("name"),
-      placements: form.getAll("placements").map(String),
+      placements,
       headline: form.get("headline"),
       description: form.get("description"),
       message: form.get("message"),
@@ -268,8 +270,8 @@ export async function action({ request }: ActionFunctionArgs) {
       termsAndConditions: form.get("termsAndConditions"),
       ctaLabel: form.get("ctaLabel"),
       ctaUrl: form.get("ctaUrl"),
-      profileHeadline: form.get("profileHeadline"),
-      profileMessage: form.get("profileMessage"),
+      profileHeadline: profileOnly ? form.get("headline") : form.get("profileHeadline"),
+      profileMessage: profileOnly ? form.get("message") : form.get("profileMessage"),
       style: form.get("style"),
       rewardDisplay: form.get("rewardDisplay"),
       accentColor: form.get("accentColor"),
@@ -303,11 +305,11 @@ export async function action({ request }: ActionFunctionArgs) {
 
     if (operation === "create") {
       const widget = await db.promotionalWidget.create({
-        data: { shop: session.shop, ...settings, enabled: false },
+        data: { shop: session.shop, ...settings, enabled: true },
       });
       return Response.json({
         success: true,
-        message: "Widget created and paused. Add its block to the selected page, then activate it.",
+        message: "Widget created. Add it to the selected Shopify page to show it to customers.",
         id: widget.id,
       } satisfies ActionResult);
     }
@@ -390,6 +392,8 @@ function WidgetForm({
     ? (source.placements as string[])
     : ["PRODUCT"];
   const profileOnly = initialPlacements.length === 1 && initialPlacements[0] === "CUSTOMER_PROFILE";
+  const initialHeadline = profileOnly ? source.profileHeadline : source.headline;
+  const initialMessage = profileOnly ? source.profileMessage : source.message;
 
   const hiddenFields: Array<[string, unknown]> = [
     ["description", source.description],
@@ -405,7 +409,7 @@ function WidgetForm({
     ["priority", source.priority],
     ["enabled", widget?.enabled ? "true" : "false"],
   ];
-  if (profileOnly) hiddenFields.push(["headline", source.headline], ["message", source.message]);
+
 
   return (
     <section className="cfpw-form-panel">
@@ -413,7 +417,7 @@ function WidgetForm({
         <div>
           <span className="cfpw-eyebrow">{operation === "create" ? "QUICK SETUP" : "EDIT WIDGET"}</span>
           <h3>{operation === "create" ? "Set up " + (template?.title || "your widget") : "Edit " + widget?.name}</h3>
-          <p>Choose where it appears and the reward message customers will see.</p>
+          <p>Choose the page and the message. The reward amount is calculated automatically.</p>
         </div>
         <button className="cfpw-icon-button" type="button" onClick={onCancel} aria-label="Close setup">×</button>
       </div>
@@ -445,34 +449,30 @@ function WidgetForm({
           </div>
         </fieldset>
 
-        <div className="cfpw-form-grid">
-          <label className="cfpw-field">
-            <span>{profileOnly ? "Account headline" : "Headline"}</span>
-            {profileOnly
-              ? <input name="profileHeadline" defaultValue={String(source.profileHeadline || "")} maxLength={120} required />
-              : <input name="headline" defaultValue={String(source.headline || "")} maxLength={120} required />}
-          </label>
-          <label className="cfpw-field">
-            <span>Display style</span>
-            <select name="style" defaultValue={String(source.style || "CARD")}>
-              <option value="CARD">Classic card</option>
-              <option value="BANNER">Highlight banner</option>
-              <option value="COMPACT">Compact strip</option>
-              <option value="INLINE">Minimal inline</option>
-            </select>
-          </label>
-        </div>
+        <label className="cfpw-field">
+          <span>Headline</span>
+          <input name="headline" defaultValue={String(initialHeadline || "")} maxLength={120} required />
+        </label>
 
         <label className="cfpw-field">
-          <span>{profileOnly ? "Account message" : "Reward message"}</span>
-          {profileOnly
-            ? <textarea name="profileMessage" rows={2} maxLength={240} defaultValue={String(source.profileMessage || "")} required />
-            : <textarea name="message" rows={2} maxLength={240} defaultValue={String(source.message || "")} required />}
-          {!profileOnly ? <small>Use {"{{credit_amount}}"} for the estimated Store Credit amount.</small> : null}
+          <span>Message</span>
+          <textarea name="message" rows={2} maxLength={240} defaultValue={String(initialMessage || "")} required />
+          <small>Use {"{{credit_amount}}"} for the estimated Store Credit amount.</small>
         </label>
 
         <details className="cfpw-advanced">
-          <summary>Customer account text and advanced options</summary>
+          <summary>More options</summary>
+          <div className="cfpw-form-grid">
+            <label className="cfpw-field">
+              <span>Display style</span>
+              <select name="style" defaultValue={String(source.style || "CARD")}>
+                <option value="CARD">Card</option>
+                <option value="BANNER">Banner</option>
+                <option value="COMPACT">Compact</option>
+                <option value="INLINE">Inline</option>
+              </select>
+            </label>
+          </div>
           {!profileOnly ? (
             <div className="cfpw-form-grid">
               <label className="cfpw-field">
@@ -521,7 +521,7 @@ function WidgetForm({
             {operation === "create" ? "Create widget" : "Save changes"}
           </button>
         </div>
-        {operation === "create" ? <p className="cfpw-form-footnote">New widgets are created paused. Add the block to your Shopify page, then activate it.</p> : null}
+        {operation === "create" ? <p className="cfpw-form-footnote">Created active. Add the block to your Shopify page and save the theme.</p> : null}
       </Form>
     </section>
   );
@@ -616,7 +616,7 @@ export default function PromotionalWidgetsPage() {
           <div>
             <span className="cfpw-kicker">CREDITFLOW · STORE CREDIT PROMOTIONS</span>
             <h2>Promotion widgets</h2>
-            <p>Choose a ready-made widget, select its pages, and show customers the Store Credit they can earn.</p>
+            <p>Choose a template, then add it to a Shopify page.</p>
           </div>
           <div className="cfpw-header-count">
             <strong>{activeCount}</strong>
@@ -625,7 +625,7 @@ export default function PromotionalWidgetsPage() {
         </header>
 
         <div className="cfpw-simple-note">
-          <strong>One simple setup.</strong> Add a CreditFlow block once to each page you use. It automatically displays all active widgets assigned to that page — no widget IDs, code snippets, or manual theme edits.
+          <strong>One block per page.</strong> Add it once in the Shopify editor. All active widgets for that page appear automatically.
         </div>
 
         {actionData ? (
@@ -643,8 +643,7 @@ export default function PromotionalWidgetsPage() {
         <section className="cfpw-template-section">
           <div className="cfpw-section-heading">
             <div>
-              <h3>Choose a widget</h3>
-              <p>Start with a template. You can edit the message and style before activating it.</p>
+              <h3>Choose a template</h3>
             </div>
           </div>
           <div className="cfpw-template-grid">
