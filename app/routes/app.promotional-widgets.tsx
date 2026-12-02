@@ -436,7 +436,9 @@ function WidgetForm({
         {hiddenFields.map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={String(value ?? "")} />
         ))}
-        <input type="hidden" name="placements" value={String(initialPlacements[0] || "PRODUCT")} />
+        {initialPlacements.map((placement) => (
+          <input key={placement} type="hidden" name="placements" value={placement} />
+        ))}
 
         <div className="cfpw-form-grid cfpw-form-grid--quick">
           <label className="cfpw-field">
