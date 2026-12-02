@@ -17,7 +17,10 @@ const assetsDirectory = path.resolve(path.dirname(buildPath), serveConfig.assets
 const app = express();
 
 app.disable("x-powered-by");
-app.set("trust proxy", false);
+// Render terminates TLS at its edge and forwards the request over HTTP.
+// Trust that single proxy hop so React Router sees the public HTTPS origin
+// when validating same-origin action submissions.
+app.set("trust proxy", 1);
 app.use(compression());
 app.use(path.posix.join(serveConfig.publicPath, "assets"), express.static(path.join(assetsDirectory, "assets"), {
   immutable: true,
