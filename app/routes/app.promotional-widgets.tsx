@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { Form, useActionData, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
@@ -600,6 +600,13 @@ export default function PromotionalWidgetsPage() {
   const [tab, setTab] = useState<"ALL" | "ACTIVE" | "PAUSED">("ALL");
   const [selectedTemplate, setSelectedTemplate] = useState<TemplatePreset | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (actionData?.success) {
+      setSelectedTemplate(null);
+      setEditingId(null);
+    }
+  }, [actionData]);
 
   const filteredWidgets = data.widgets.filter((widget) => {
     if (tab === "ACTIVE") return widget.enabled;
