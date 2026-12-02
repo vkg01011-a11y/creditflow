@@ -393,11 +393,6 @@ function WidgetForm({
   const hiddenFields: Array<[string, unknown]> = [
     ["description", source.description],
     ["supportingText", source.supportingText],
-    ["termsAndConditions", source.termsAndConditions],
-    ["ctaLabel", source.ctaLabel],
-    ["ctaUrl", source.ctaUrl],
-    ["profileHeadline", source.profileHeadline],
-    ["profileMessage", source.profileMessage],
     ["rewardDisplay", source.rewardDisplay],
     ["accentColor", source.accentColor],
     ["backgroundColor", source.backgroundColor],
@@ -406,9 +401,6 @@ function WidgetForm({
     ["fontSize", source.fontSize],
     ["icon", source.icon],
     ["mobilePresentation", source.mobilePresentation],
-    ["startsAt", source.startsAt],
-    ["endsAt", source.endsAt],
-    ["scheduleTimeZone", source.scheduleTimeZone],
     ["priority", source.priority],
     ["enabled", widget?.enabled ? "true" : "false"],
   ];
