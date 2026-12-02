@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  aggregateNativeStoreCreditBalances,
+  aggregateStoreCreditTransactions,
+  classifyStoreCreditTransaction,
+} from "../app/domain/store-credit-analytics.mjs";
+
+test("classifies Shopify native Store Credit transactions using Shopify and local references", () => {
+  const common = { id: "gid://shopify/StoreCreditAccountTransaction/1" };
+  assert.equal(classifyStoreCreditTransaction({ ...common, __typename: "StoreCreditAccountCreditTransaction" }, {
+    creditFlowTransactionIds: new Set([common.id]),
+  }), "CREDITFLOW_ISSUED");
+  assert.equal(classifyStoreCreditTransaction({ ...common, __typename: "StoreCreditAccountCreditTransaction" }), "OTHER_CREDIT");
+  assert.equal(classifyStoreCreditTransaction({ ...common, __typename: "StoreCreditAccountDebitTransaction", event: "ORDER_PAYMENT", origin: { __typename: "OrderTransaction" } }), "REDEMPTION");
+  assert.equal(classifyStoreCreditTransaction({ ...common, __typename: "StoreCreditAccountDebitTransaction", event: "ORDER_REFUND" }, {
+    refundReversalTransactionIds: new Set([common.id]),
+  }), "REFUND_REVERSAL");
+  assert.equal(classifyStoreCreditTransaction({ ...common, __typename: "StoreCreditAccountDebitRevertTransaction", event: "ORDER_PAYMENT", origin: { __typename: "OrderTransaction" } }), "DEBIT_REVERT");
+  assert.equal(classifyStoreCreditTransaction({ ...common, __typename: "StoreCreditAccountExpirationTransaction" }), "EXPIRATION");
+  assert.equal(classifyStoreCreditTransaction({ ...common, __typename: "UnknownTransaction" }), "UNCLASSIFIED");
+});
+
+test("aggregates actual transaction magnitudes by currency and selected time range", () => {
+  const result = aggregateStoreCreditTransactions([
+    { id: "issued", __typename: "StoreCreditAccountCreditTransaction", createdAt: "2026-11-01T00:00:00Z", amount: { amount: "12.50", currencyCode: "USD" } },
+    { id: "redeemed", __typename: "StoreCreditAccountDebitTransaction", event: "ORDER_PAYMENT", origin: { __typename: "OrderTransaction" }, createdAt: "2026-11-02T00:00:00Z", amount: { amount: "4.25", currencyCode: "USD" } },
+    { id: "outside", __typename: "StoreCreditAccountCreditTransaction", createdAt: "2026-10-31T23:59:59Z", amount: { amount: "99", currencyCode: "USD" } },
+    { id: "inr", __typename: "StoreCreditAccountCreditTransaction", createdAt: "2026-11-03T00:00:00Z", amount: { amount: "100", currencyCode: "INR" } },
+  ], {
+    start: "2026-11-01T00:00:00Z",
+    endExclusive: "2026-11-04T00:00:00Z",
+    creditFlowTransactionIds: new Set(["issued"]),
+  });
+
+  assert.equal(result.byCurrency.USD.CREDITFLOW_ISSUED.amount, "12.50");
+  assert.equal(result.byCurrency.USD.REDEMPTION.amount, "4.25");
+  assert.equal(result.byCurrency.INR.OTHER_CREDIT.amount, "100.00");
+  assert.equal(result.recent.length, 3);
+});
+
+test("aggregates live account balances without combining currencies", () => {
+  assert.deepEqual(aggregateNativeStoreCreditBalances([
+    { balance: { amount: "10.25", currencyCode: "USD" } },
+    { balance: { amount: "4.75", currencyCode: "USD" } },
+    { balance: { amount: "200", currencyCode: "INR" } },
+  ]), { USD: "15.00", INR: "200.00" });
+});

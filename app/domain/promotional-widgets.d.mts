@@ -1,0 +1,106 @@
+export type PromotionalWidgetPlacement = "PRODUCT" | "CART" | "CHECKOUT" | "CUSTOMER_PROFILE";
+export type PromotionalWidgetStyle = "CARD" | "INLINE" | "BANNER" | "COMPACT";
+export type PromotionalWidgetSettings = {
+  name: string;
+  placements: PromotionalWidgetPlacement[];
+  headline: string;
+  description: string | null;
+  message: string;
+  supportingText: string | null;
+  termsAndConditions: string | null;
+  ctaLabel: string | null;
+  ctaUrl: string | null;
+  profileHeadline: string;
+  profileMessage: string;
+  style: PromotionalWidgetStyle;
+  rewardDisplay: "AMOUNT" | "AMOUNT_AND_RATE";
+  accentColor: string;
+  backgroundColor: string;
+  textColor: string;
+  borderRadius: number;
+  fontSize: number;
+  icon: "SPARKLES" | "GIFT" | "STAR" | "HEART" | "NONE";
+  mobilePresentation: "STACKED" | "COMPACT";
+  priority: number;
+  enabled: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  scheduleTimeZone: string;
+  automationRuleId: string | null;
+};
+export type PromotionalWidgetPreviewLine = {
+  variantId: string;
+  quantity: number;
+  lineTotal: string | number;
+};
+export type PromotionalWidgetRewardRule = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  rewardType: "PERCENTAGE" | "FIXED" | string;
+  rewardBase: "ORDER_SUBTOTAL" | "ELIGIBLE_ITEMS" | string;
+  percentage?: string | number | null;
+  fixedAmount?: string | number | null;
+  minimumOrderValue?: string | number | null;
+  maximumReward?: string | number | null;
+  productMode: "ALL" | "INCLUDE" | "EXCLUDE" | string;
+  productIds: string[];
+  collectionMode: "ALL" | "INCLUDE" | "EXCLUDE" | string;
+  collectionIds: string[];
+  startsOn?: string | Date | null;
+  endsOn?: string | Date | null;
+  scheduleTimeZone?: string | null;
+  conditions?: unknown;
+  requirePrepaid: boolean;
+};
+export type PromotionalWidgetRewardContext = {
+  id?: string;
+  automationRuleId?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  scheduleTimeZone?: string | null;
+  rewardDisplay?: "AMOUNT" | "AMOUNT_AND_RATE" | string;
+};
+export function normalizePromotionalWidgetSettings(input: unknown): PromotionalWidgetSettings;
+export function evaluatePromotionalWidgetSchedule(input: {
+  startsAt?: string | null;
+  endsAt?: string | null;
+  timeZone?: string;
+  evaluatedAt?: Date | string;
+}): boolean;
+export function calculatePromotionalWidgetReward(input: {
+  widget: PromotionalWidgetRewardContext;
+  rules: PromotionalWidgetRewardRule[];
+  orderSubtotal: string | number;
+  currencyCode: string;
+  orderContext: Record<string, unknown>;
+  eligibleLines: Array<{ product_id: string; quantity: number; price: string | number; total_discount?: string | number }>;
+  collectionIdsByProduct?: Record<string, string[] | null>;
+  collectionMembershipAvailable?: boolean;
+  collectionMembershipFailure?: boolean;
+  customer?: object | null;
+  timezone?: string;
+  evaluatedAt?: Date;
+}): {
+  estimatedCredit: string;
+  currencyCode: string;
+  rewardRate: string | null;
+  ruleName: string;
+  note: string;
+} | null;
+export function normalizePromotionalWidgetPreviewRequest(input: unknown): {
+  placement: PromotionalWidgetPlacement;
+  currencyCode: string | null;
+  countryCode: string | null;
+  widgetId: string | null;
+  lines: Array<{
+    variantId: string;
+    numericVariantId: string;
+    quantity: number;
+    lineTotal: string;
+    lineTotalMinorUnits: string;
+  }>;
+  orderSubtotal: string | null;
+  orderSubtotalMinorUnits: string | null;
+};
+export const PROMOTIONAL_WIDGET_PLACEMENTS: readonly PromotionalWidgetPlacement[];

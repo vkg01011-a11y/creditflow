@@ -1,0 +1,14 @@
+
+api_version = "2026-10"
+
+[[extensions]]
+name = "CreditFlow Checkout Reward"
+handle = "pikmora-perks-checkout"
+type = "ui_extension"
+
+[[extensions.targeting]]
+target = "purchase.checkout.block.render"
+module = "./src/Checkout.jsx"
+
+[extensions.capabilities]
+network_access = true

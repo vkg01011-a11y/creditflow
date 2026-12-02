@@ -1,0 +1,25 @@
+<div
+  class="pkw-root"
+  data-pkw-widget
+  data-placement="CART"
+  data-currency="{{ cart.currency.iso_code | default: localization.country.currency.iso_code | default: shop.currency | escape }}"
+  data-country-code="{{ localization.country.iso_code | escape }}"
+  hidden
+></div>
+{% schema %}
+{
+  "name": "CreditFlow cart reward",
+  "target": "content",
+  "enabled_on": {
+    "templates": ["cart"]
+  },
+  "javascript": "pikmora-promotional-widgets.js",
+  "stylesheet": "pikmora-promotional-widgets.css",
+  "presets": [
+    {
+      "name": "CreditFlow cart reward",
+      "category": "Store Credit"
+    }
+  ]
+}
+{% endschema %}

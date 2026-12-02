@@ -1,0 +1,28 @@
+<div
+  class="pkw-root"
+  data-pkw-widget
+  data-placement="PRODUCT"
+  data-currency="{{ cart.currency.iso_code | default: localization.country.currency.iso_code | default: shop.currency | escape }}"
+  data-country-code="{{ localization.country.iso_code | escape }}"
+  data-variant-id="{{ product.selected_or_first_available_variant.id }}"
+  data-variant-price="{{ product.selected_or_first_available_variant.price }}"
+  data-variants='{{ product.variants | json | escape }}'
+  hidden
+></div>
+{% schema %}
+{
+  "name": "CreditFlow product reward",
+  "target": "content",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "javascript": "pikmora-promotional-widgets.js",
+  "stylesheet": "pikmora-promotional-widgets.css",
+  "presets": [
+    {
+      "name": "CreditFlow product reward",
+      "category": "Store Credit"
+    }
+  ]
+}
+{% endschema %}

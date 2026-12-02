@@ -66,8 +66,55 @@ enum NotificationType {
 enum NotificationStatus {
   QUEUED
   PROCESSING
+  ACCEPTED
+  DELIVERED
+  BOUNCED
+  SUPPRESSED
   SENT
+  SKIPPED
   FAILED
+}
+
+enum CreditIssuedEmailMode {
+  SHOPIFY_NATIVE
+  CREDITFLOW_CUSTOM
+  DISABLED
+}
+
+enum CreditReversalStatus {
+  PROCESSING
+  REVERSED
+  NO_REVERSAL
+  REVIEW_REQUIRED
+}
+
+enum PrivacyRequestType {
+  CUSTOMERS_DATA_REQUEST
+  CUSTOMERS_REDACT
+  SHOP_REDACT
+}
+
+enum PrivacyRequestStatus {
+  RECEIVED
+  PROCESSING
+  RETRY_PENDING
+  COMPLETED
+  FAILED
+  REVIEW_REQUIRED
+}
+
+enum WorkerRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum BillingUsageEventStatus {
+  QUEUED
+  PROCESSING
+  SENT
+  SKIPPED
+  REVIEW_REQUIRED
 }
 
 // ============================================================
@@ -109,6 +156,8 @@ model Merchant {
   shopMetadataSyncedAt DateTime?
   shopMetadataRetryAfter DateTime?
   timezone            String?
+  onboardingCompletedSteps String[] @default([])
+  onboardingCompletedAt DateTime?
   status              MerchantStatus @default(ACTIVE)
   installedAt         DateTime       @default(now())
   uninstalledAt       DateTime?
@@ -116,11 +165,17 @@ model Merchant {
   updatedAt           DateTime       @updatedAt
 
   automationRules AutomationRule[]
+  automationExecutions AutomationExecution[]
   grants          CreditGrant[]
   ledgerEntries   CreditLedgerEntry[]
   webhookEvents   WebhookEvent[]
   notifications   Notification[]
+  emailSuppressions EmailSuppression[]
   auditLogs       AuditLog[]
+  creditReversals CreditReversal[]
+  emailSettings   EmailNotificationSettings?
+  billingUsageEvents BillingUsageEvent[]
+  promotionalWidgets PromotionalWidget[]
 
   @@index([status, createdAt])
 }
@@ -161,6 +216,15 @@ model AutomationRule {
   // Kept as String for compatibility with the supplied MVP service.
   productIds        String   @default("[]")
 
+  // Product and collection targeting are evaluated together for eligible items.
+  collectionMode    String   @default("ALL")
+  collectionIds     String   @default("[]")
+
+  // Date-only windows use the stored IANA timezone, avoiding DST drift.
+  startsOn          String?  @db.VarChar(10)
+  endsOn            String?  @db.VarChar(10)
+  scheduleTimeZone  String?  @db.VarChar(64)
+
   // Extensible configuration for future AND/OR conditions.
   conditions        Json?
 
@@ -193,7 +257,9 @@ model CreditGrant {
 
   customerGid           String
   orderGid              String
-  ruleId                String
+  ruleId                String?
+  ruleNameSnapshot      String?
+  ruleSnapshot          Json?
 
   amount                Decimal           @db.Decimal(20, 6)
   currencyCode          String            @db.VarChar(3)
@@ -202,23 +268,69 @@ model CreditGrant {
 
   shopifyAccountGid     String?
   shopifyTransactionGid String?
+  expiresAt             DateTime?
 
   errorMessage          String?           @db.Text
   issuedAt              DateTime?
   reversedAmount        Decimal?          @db.Decimal(20, 6)
+  rewardBaseAmount      Decimal?          @db.Decimal(20, 6)
 
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 
   merchant      Merchant          @relation(fields: [shop], references: [shop], onDelete: Cascade)
-  rule          AutomationRule    @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  rule          AutomationRule?   @relation(fields: [ruleId], references: [id], onDelete: SetNull)
   ledgerEntries CreditLedgerEntry[]
+  reversals     CreditReversal[]
 
   @@unique([shop, orderGid, ruleId])
   @@unique([shop, shopifyTransactionGid])
   @@index([shop, customerGid, createdAt])
   @@index([shop, status, createdAt])
+  @@index([shop, status, shopifyAccountGid, issuedAt])
   @@index([ruleId])
+}
+
+// ============================================================
+// AUTOMATION EXECUTION HISTORY
+// Per-order/per-rule evaluation snapshots. ruleId intentionally has no FK,
+// so permanent deletion of a rule does not erase its execution history.
+// ============================================================
+
+model AutomationExecution {
+  id                   String   @id @default(cuid())
+  shop                 String
+  executionKey         String   @unique
+  orderGid             String
+  orderName            String?
+  ruleId               String?
+  ruleNameSnapshot     String
+  rulePrioritySnapshot Int?
+  trigger              String   @default("ORDER_FULFILLED")
+  status               String   @db.VarChar(32)
+  reason               String   @db.VarChar(100)
+  conditions           Json?
+  orderSubtotal        Decimal? @db.Decimal(20, 6)
+  eligibleSubtotal     Decimal? @db.Decimal(20, 6)
+  rewardBase           String?  @db.VarChar(32)
+  rewardBaseAmount     Decimal? @db.Decimal(20, 6)
+  estimatedReward      Decimal? @db.Decimal(20, 6)
+  currencyCode         String?  @db.VarChar(3)
+  creditGrantId        String?
+  grantAmount          Decimal? @db.Decimal(20, 6)
+  attemptCount         Int      @default(1)
+  errorMessage         String?  @db.VarChar(1000)
+  evaluatedAt          DateTime @default(now())
+  completedAt          DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@index([shop, evaluatedAt(sort: Desc), id(sort: Desc)])
+  @@index([shop, ruleId, evaluatedAt(sort: Desc)])
+  @@index([shop, status, evaluatedAt(sort: Desc)])
+  @@index([shop, orderGid])
 }
 
 // ============================================================
@@ -279,10 +391,14 @@ model WebhookEvent {
   status        WebhookEventStatus @default(RECEIVED)
   attemptCount  Int               @default(0)
 
+  payload       Json?
   payloadHash   String?
+  lockedAt      DateTime?
+  lockedBy      String?
   lastError     String?           @db.Text
 
   receivedAt    DateTime          @default(now())
+  triggeredAt   DateTime?
   processedAt   DateTime?
   nextAttemptAt DateTime?
 
@@ -293,7 +409,38 @@ model WebhookEvent {
 
   @@unique([shop, webhookId])
   @@index([shop, status, receivedAt])
-  @@index([status, nextAttemptAt])
+  @@index([shop, topic, status, triggeredAt])
+  @@index([status, nextAttemptAt, receivedAt])
+}
+
+// ============================================================
+// PRIVACY REQUEST INBOX
+// Minimal authenticated Shopify compliance requests and data exports.
+// No Merchant foreign key: redaction must be able to remove shop rows.
+// ============================================================
+
+model PrivacyRequest {
+  id                 String               @id @default(cuid())
+  shop               String
+  webhookId          String
+  type               PrivacyRequestType
+  status             PrivacyRequestStatus @default(RECEIVED)
+  customerKey        String?
+  requestedOrderIds  Json?
+  payload            Json?
+  dataSnapshot       Json?
+  attemptCount       Int                  @default(0)
+  lockedAt           DateTime?
+  lockedBy           String?
+  nextAttemptAt      DateTime?
+  receivedAt         DateTime             @default(now())
+  processedAt        DateTime?
+  lastError          String?              @db.Text
+
+  @@unique([shop, webhookId])
+  @@index([shop, type, receivedAt(sort: Desc)])
+  @@index([shop, customerKey])
+  @@index([status, nextAttemptAt, receivedAt])
 }
 
 // ============================================================
@@ -314,9 +461,16 @@ model Notification {
   subject          String?
   provider         String?
   providerMessageId String?
+  providerStatusAt  DateTime?
+  creditReversalId  String?   @unique
+  refundGid         String?
 
   attemptCount     Int                @default(0)
+  firstAttemptAt   DateTime?
   lastError        String?            @db.Text
+  metadata         Json?
+  lockedAt         DateTime?
+  lockedBy         String?
 
   scheduledAt      DateTime?
   sentAt           DateTime?
@@ -324,10 +478,94 @@ model Notification {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
-  merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  merchant       Merchant             @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  creditReversal CreditReversal?      @relation(fields: [creditReversalId], references: [id], onDelete: SetNull)
+  providerEvents EmailProviderEvent[]
 
   @@index([shop, customerGid, createdAt])
   @@index([shop, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([provider, providerMessageId])
+  @@index([shop, refundGid])
+}
+
+model EmailProviderEvent {
+  id                String   @id @default(cuid())
+  providerEventId   String   @unique
+  notificationId    String
+  providerMessageId String
+  eventType         String   @db.VarChar(40)
+  occurredAt        DateTime
+  createdAt         DateTime @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, occurredAt])
+  @@index([providerMessageId])
+}
+
+model EmailSuppression {
+  id            String   @id @default(cuid())
+  shop          String
+  customerGid   String
+  recipientHash String   @db.VarChar(64)
+  reason        String   @db.VarChar(40)
+  sourceEventId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@unique([shop, customerGid, recipientHash])
+  @@index([shop, recipientHash])
+  @@index([shop, customerGid])
+  @@index([shop, createdAt])
+}
+
+// ============================================================
+// EMAIL NOTIFICATION SETTINGS
+// Merchant-controlled branded transactional email preferences.
+// Provider credentials are held only in the hosting secret manager.
+// ============================================================
+
+model EmailNotificationSettings {
+  id                    String                 @id @default(cuid())
+  shop                  String                 @unique
+  issuedEmailMode       CreditIssuedEmailMode  @default(SHOPIFY_NATIVE)
+  expiryReminderEnabled Boolean                @default(false)
+  expiryReminderDays    Json                   @default("[7,1]")
+
+  senderName            String?                @db.VarChar(100)
+  replyToEmail          String?                @db.VarChar(254)
+  logoUrl               String?                @db.VarChar(2048)
+  accentColor           String                 @default("#5B21B6") @db.VarChar(7)
+
+  issuedSubject         String                 @default("A little something for your next order") @db.VarChar(180)
+  issuedHeadline        String                 @default("You've got store credit!") @db.VarChar(120)
+  issuedMessage         String                 @default("Thank you for shopping with {{ shop_name }}. We've added {{ credit_amount }} to your store credit account.") @db.VarChar(500)
+  issuedCtaLabel        String                 @default("Shop now") @db.VarChar(40)
+
+  expirySubject        String                 @default("Your store credit is about to expire") @db.VarChar(180)
+  expiryHeadline       String                 @default("A little reminder before it expires") @db.VarChar(120)
+  expiryMessage        String                 @default("You still have {{ remaining_amount }} in store credit. Use it before {{ expiry_date }}.") @db.VarChar(500)
+  expiryCtaLabel       String                 @default("Use my credit") @db.VarChar(40)
+
+  reversalSubject      String                 @default("Your store credit was adjusted after a refund") @db.VarChar(180)
+  reversalHeadline     String                 @default("Your reward credit was adjusted") @db.VarChar(120)
+  reversalMessage      String                 @default("We adjusted {{ reversed_amount }} from your Shopify Store Credit after refund {{ refund_reference }}. Any remaining Store Credit is still available in Shopify.") @db.VarChar(500)
+  reversalCtaLabel     String                 @default("Continue shopping") @db.VarChar(40)
+
+  footerText           String?                @db.VarChar(240)
+  lastExpiryScanAt     DateTime?
+  expiryScanInProgress Boolean                @default(false)
+  expiryScanCursor     String?
+
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@index([expiryReminderEnabled, lastExpiryScanAt])
 }
 
 // ============================================================
@@ -386,4 +624,114 @@ model ShopifySessionMigration {
   migration_name String @id @db.VarChar(255)
 
   @@map("shopify_sessions_migrations")
+}
+
+model CreditReversal {
+  id                    String               @id @default(cuid())
+  shop                  String
+  refundGid             String
+  webhookId             String
+  orderGid              String
+  creditGrantId         String
+  refundedBaseAmount    Decimal              @db.Decimal(20, 6)
+  amount                Decimal              @db.Decimal(20, 6)
+  currencyCode          String               @db.VarChar(3)
+  status                CreditReversalStatus @default(PROCESSING)
+  shopifyTransactionGid String?
+  errorMessage          String?              @db.Text
+  processedAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  merchant    Merchant    @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  creditGrant   CreditGrant    @relation(fields: [creditGrantId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+
+  @@unique([shop, refundGid, creditGrantId])
+  @@index([shop, status, createdAt])
+  @@index([creditGrantId, status])
+}
+
+
+// ============================================================
+// GLOBAL WORKER HEARTBEATS
+// Platform-level operational records; intentionally not shop-owned.
+// Retained for a limited period by the worker itself.
+// ============================================================
+
+model WorkerRun {
+  id          String          @id
+  status      WorkerRunStatus @default(RUNNING)
+  startedAt   DateTime        @default(now())
+  completedAt DateTime?
+
+  @@index([startedAt(sort: Desc)])
+  @@index([status, startedAt(sort: Desc)])
+}
+
+
+model BillingUsageEvent {
+  id             String                  @id @default(cuid())
+  shop           String
+  orderGid       String
+  planAtOccurrence String
+  idempotencyKey String                  @unique
+  occurredAt     DateTime                @default(now())
+  status         BillingUsageEventStatus @default(QUEUED)
+  attemptCount   Int                     @default(0)
+  nextAttemptAt  DateTime?
+  lockedAt       DateTime?
+  lockedBy       String?
+  sentAt         DateTime?
+  lastError      String?                 @db.Text
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@unique([shop, orderGid])
+  @@index([status, nextAttemptAt])
+  @@index([shop, status, nextAttemptAt])
+}
+
+
+// Merchant-authored placements store presentation only; Shopify remains the
+// authority for Store Credit balances and transactions.
+model PromotionalWidget {
+  id                 String         @id @default(cuid())
+  shop               String
+  // Keep a stale pin when a rule is deleted so public estimates fail closed instead of widening to all rules.
+  automationRuleId   String?
+  name               String         @db.VarChar(80)
+  placements         String[]       @default(["PRODUCT"])
+  headline           String         @db.VarChar(120)
+  description        String?        @db.VarChar(240)
+  message            String         @db.VarChar(240)
+  supportingText     String?        @db.VarChar(240)
+  termsAndConditions String?        @db.VarChar(500)
+  ctaLabel           String?        @db.VarChar(40)
+  ctaUrl             String?        @db.VarChar(2048)
+  profileHeadline    String         @default("Your next order can earn Store Credit") @db.VarChar(120)
+  profileMessage     String         @default("Add products to your cart to see your estimated Store Credit reward.") @db.VarChar(240)
+  style              String         @default("CARD") @db.VarChar(20)
+  rewardDisplay      String         @default("AMOUNT") @db.VarChar(24)
+  accentColor        String         @default("#5B21B6") @db.VarChar(7)
+  backgroundColor    String         @default("#F7F2FC") @db.VarChar(7)
+  textColor          String         @default("#28183B") @db.VarChar(7)
+  borderRadius       Int            @default(14)
+  fontSize           Int            @default(14)
+  icon               String         @default("SPARKLES") @db.VarChar(16)
+  mobilePresentation String         @default("STACKED") @db.VarChar(16)
+  startsAt           String?        @db.VarChar(16)
+  endsAt             String?        @db.VarChar(16)
+  scheduleTimeZone   String         @default("UTC") @db.VarChar(64)
+  priority           Int            @default(100)
+  enabled            Boolean        @default(false)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  merchant           Merchant       @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@index([shop, enabled, priority])
+  @@index([shop, createdAt])
+  @@index([automationRuleId])
 }
