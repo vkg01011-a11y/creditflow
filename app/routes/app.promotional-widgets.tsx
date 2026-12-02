@@ -96,9 +96,9 @@ const DEFAULTS = {
 const TEMPLATES: TemplatePreset[] = [
   {
     id: "PRODUCT",
-    title: "Cashback – Product promotion",
+    title: "Product reward",
     placementLabel: "Product page",
-    description: "Show the estimated Store Credit beside the product and Add to cart area.",
+    description: "Show the reward beside the product.",
     art: "product",
     defaults: {
       name: "Product promotion",
@@ -115,9 +115,9 @@ const TEMPLATES: TemplatePreset[] = [
   },
   {
     id: "CART",
-    title: "Cashback – Cart promotion",
+    title: "Cart reward",
     placementLabel: "Cart page",
-    description: "Remind customers how much Store Credit their current cart can earn.",
+    description: "Show the reward for the current cart.",
     art: "cart",
     defaults: {
       name: "Cart promotion",
@@ -134,9 +134,9 @@ const TEMPLATES: TemplatePreset[] = [
   },
   {
     id: "CHECKOUT",
-    title: "Checkout reward reminder",
+    title: "Checkout reward",
     placementLabel: "Checkout",
-    description: "Keep the reward visible while customers complete their purchase.",
+    description: "Show the reward during checkout.",
     art: "checkout",
     defaults: {
       name: "Checkout reward",
@@ -153,9 +153,9 @@ const TEMPLATES: TemplatePreset[] = [
   },
   {
     id: "CUSTOMER_PROFILE",
-    title: "Customer account promotion",
+    title: "Account reward",
     placementLabel: "Customer account",
-    description: "Encourage signed-in customers to shop and earn Store Credit again.",
+    description: "Encourage customers to shop again.",
     art: "account",
     defaults: {
       name: "Customer account reminder",
