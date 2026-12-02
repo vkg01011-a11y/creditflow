@@ -13,8 +13,16 @@
 {
   "name": "CreditFlow product reward",
   "target": "content",
+  "enabled_on": {
+    "templates": ["product"]
+  },
   "javascript": "pikmora-promotional-widgets.js",
   "stylesheet": "pikmora-promotional-widgets.css",
-  "presets": [{ "name": "CreditFlow product reward" }]
+  "presets": [
+    {
+      "name": "CreditFlow product reward",
+      "category": "Store Credit"
+    }
+  ]
 }
 {% endschema %}
