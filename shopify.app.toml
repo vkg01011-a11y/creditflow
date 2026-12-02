@@ -13,7 +13,7 @@ prefix = "apps"
 subpath = "pikmora-perks"
 
 [network_access]
-allowed_sources = []
+allowed_sources = ["https://creditflow-staging-web.onrender.com"]
 
 [webhooks]
 api_version = "2026-10"

@@ -9,6 +9,7 @@ export default function extension() {
 
 function CheckoutPromotionalWidgets() {
   const [payload, setPayload] = useState(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     let disposed = false;
@@ -16,6 +17,8 @@ function CheckoutPromotionalWidgets() {
 
     async function refresh() {
       const currentRequest = ++requestNumber;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
       try {
         const lines = shopify.lines.value.map((line) => ({
           variantId: line.merchandise.id,
@@ -23,14 +26,19 @@ function CheckoutPromotionalWidgets() {
           lineTotal: String(line.cost.totalAmount.amount),
         }));
         if (!lines.length) {
-          if (!disposed) setPayload(null);
+          if (!disposed) {
+            setPayload(null);
+            setUnavailable(false);
+          }
           return;
         }
 
         const subtotal = shopify.cost.subtotalAmount.value;
+        const country = shopify.localization.country.value;
+        if (!country?.isoCode) throw new Error("Checkout country is not available for contextual pricing.");
         const token = await shopify.sessionToken.get();
         const response = await fetch(
-          "https://" + shopify.shop.myshopifyDomain + "/apps/pikmora-perks?surface=CHECKOUT",
+          "https://creditflow-staging-web.onrender.com/api/promotional-widgets?surface=CHECKOUT",
           {
             method: "POST",
             headers: {
@@ -41,16 +49,27 @@ function CheckoutPromotionalWidgets() {
             body: JSON.stringify({
               placement: "CHECKOUT",
               currencyCode: subtotal.currencyCode,
+              countryCode: country.isoCode,
+              widgetId: shopify.settings.value?.widget_id || "",
               orderSubtotal: String(subtotal.amount),
               lines,
             }),
+            signal: controller.signal,
           },
         );
         if (!response.ok) throw new Error("Unable to load the Store Credit estimate.");
         const result = await response.json();
-        if (!disposed && currentRequest === requestNumber) setPayload(result);
+        if (!disposed && currentRequest === requestNumber) {
+          setPayload(result);
+          setUnavailable(false);
+        }
       } catch (error) {
-        if (!disposed && currentRequest === requestNumber) setPayload(null);
+        if (!disposed && currentRequest === requestNumber) {
+          setPayload(null);
+          setUnavailable(true);
+        }
+      } finally {
+        clearTimeout(timeout);
       }
     }
 
@@ -64,31 +83,41 @@ function CheckoutPromotionalWidgets() {
     };
   }, []);
 
-  if (!payload || !Array.isArray(payload.widgets) || !payload.widgets.length || !payload.estimatedCredit) {
+  if (unavailable) {
+    return <s-text color="subdued">Store Credit estimates are temporarily unavailable. Eligibility is confirmed after fulfilment.</s-text>;
+  }
+
+  if (!payload || !Array.isArray(payload.widgets) || !payload.widgets.length) {
     return null;
   }
 
-  const amount = new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: payload.currencyCode,
-  }).format(Number(payload.estimatedCredit));
-
   return (
     <s-stack direction="block" gap="base">
-      {payload.widgets.map((widget) => (
+      {payload.widgets.filter((widget) => widget.estimatedCredit && widget.currencyCode).map((widget) => {
+        const amount = new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: widget.currencyCode,
+        }).format(Number(widget.estimatedCredit));
+        const message = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
+          .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
+          .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
+        return (
         <s-banner key={widget.id} heading={widget.headline} tone="info">
           <s-stack direction="block" gap="small">
-            <s-text>
-              {String(widget.message || "Complete this order to earn {{credit_amount}}.")
-                .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)}
-            </s-text>
+            {widget.description ? <s-text>{widget.description}</s-text> : null}
+            <s-text>{message}</s-text>
+            {widget.rewardRate ? <s-text>{widget.rewardRate}% reward rate</s-text> : null}
+            {widget.supportingText ? <s-text>{widget.supportingText}</s-text> : null}
             <s-heading>{amount} Store Credit</s-heading>
+            {widget.termsAndConditions ? <s-text color="subdued">{widget.termsAndConditions}</s-text> : null}
+            {widget.ctaLabel && widget.ctaUrl ? <s-link href={widget.ctaUrl} target="_blank">{widget.ctaLabel}</s-link> : null}
             <s-text color="subdued">
-              {payload.note || "Estimate only. Credit is confirmed after fulfilment."}
+              {widget.note || "Estimate only. Credit is confirmed after fulfilment."}
             </s-text>
           </s-stack>
         </s-banner>
-      ))}
+        );
+      })}
     </s-stack>
   );
 }

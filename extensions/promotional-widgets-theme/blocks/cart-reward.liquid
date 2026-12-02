@@ -1,19 +1,26 @@
-
-<div class="pikmora-promo-root" data-pikmora-promo data-placement="CART"
-  data-currency="{{ cart.currency.iso_code | default: shop.currency | escape }}"
-  data-order-subtotal="{{ cart.items_subtotal_price }}" hidden>
-  {% for item in cart.items %}
-    <span data-pikmora-line data-variant-id="{{ item.variant_id }}"
-      data-quantity="{{ item.quantity }}" data-line-total="{{ item.final_line_price }}"></span>
-  {% endfor %}
-</div>
-{{ 'pikmora-promotional-widgets.css' | asset_url | stylesheet_tag }}
-<script src="{{ 'pikmora-promotional-widgets.js' | asset_url }}" defer></script>
+<div
+  class="pkw-root"
+  data-pkw-widget
+  data-placement="CART"
+  data-widget-id="{{ block.settings.widget_id | escape }}"
+  data-currency="{{ cart.currency.iso_code | default: localization.country.currency.iso_code | default: shop.currency | escape }}"
+  data-country-code="{{ localization.country.iso_code | escape }}"
+  hidden
+></div>
 {% schema %}
 {
-  "name": "Pikmora cart reward",
-  "target": "section",
-  "settings": [],
-  "presets": [{ "name": "Pikmora cart reward" }]
+  "name": "Cart reward",
+  "target": "content",
+  "javascript": "pikmora-promotional-widgets.js",
+  "stylesheet": "pikmora-promotional-widgets.css",
+  "settings": [
+    {
+      "type": "text",
+      "id": "widget_id",
+      "label": "Widget ID",
+      "info": "Paste the ID from Promotional widgets. Leave empty to show each eligible cart widget."
+    }
+  ],
+  "presets": [{ "name": "Cart reward" }]
 }
 {% endschema %}

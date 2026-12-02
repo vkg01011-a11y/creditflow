@@ -1,11 +1,13 @@
-
-.pikmora-promo-root{display:block;width:100%;margin:14px 0}
-.pikmora-promo-widget{position:relative;display:block;box-sizing:border-box;overflow:hidden;border:1px solid color-mix(in srgb,var(--pkw-accent) 24%,transparent);border-radius:14px;padding:16px 18px;background:var(--pkw-background);color:var(--pkw-text);font:inherit}
-.pikmora-promo-widget:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--pkw-accent)}
-.pikmora-promo-widget--inline{border:0;border-left:3px solid var(--pkw-accent);border-radius:0;padding:8px 14px;background:transparent}
-.pikmora-promo-widget--banner{border-radius:10px;padding:13px 16px}
-.pikmora-promo-heading{font-size:14px;font-weight:700;line-height:1.35;margin:0 0 5px;color:inherit}
-.pikmora-promo-message{font-size:13px;line-height:1.55;margin:0;color:inherit}
-.pikmora-promo-amount{font-size:21px;font-weight:750;letter-spacing:-.03em;color:var(--pkw-accent);margin-top:7px}
-.pikmora-promo-footnote{font-size:10px;line-height:1.5;opacity:.72;margin:7px 0 0}
-@media(prefers-reduced-motion:no-preference){.pikmora-promo-widget{animation:pikmora-promo-in .28s ease-out both}@keyframes pikmora-promo-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}}
+.pkw-root{display:block;width:100%;margin:14px 0}.pkw-root[hidden]{display:none}
+.pkw-card{position:relative;display:block;box-sizing:border-box;overflow:hidden;border:1px solid color-mix(in srgb,var(--pkw-accent) 24%,transparent);border-radius:var(--pkw-radius,14px);padding:16px 18px;background:var(--pkw-background,#F7F2FC);color:var(--pkw-text,#28183B);font:inherit;font-size:var(--pkw-font-size,14px);line-height:1.5}
+.pkw-card:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--pkw-accent,#5B21B6)}
+.pkw-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:0 0 8px;border-radius:50%;background:color-mix(in srgb,var(--pkw-accent) 12%,transparent);color:var(--pkw-accent);font-size:16px}
+.pkw-heading{font-size:1.12em;font-weight:720;line-height:1.35;margin:0 0 5px;color:inherit}
+.pkw-description,.pkw-message,.pkw-supporting{font-size:1em;line-height:1.55;margin:0 0 6px;color:inherit}.pkw-supporting{opacity:.82}
+.pkw-amount{font-size:1.5em;font-weight:760;letter-spacing:-.03em;color:var(--pkw-accent);margin-top:7px}
+.pkw-terms,.pkw-footnote{display:block;font-size:.78em;line-height:1.5;opacity:.74;margin:8px 0 0}
+.pkw-cta{display:inline-block;margin-top:12px;border-radius:6px;background:var(--pkw-accent);color:#fff!important;padding:8px 12px;font:inherit;font-size:.9em;font-weight:700;text-decoration:none}.pkw-cta:hover{filter:brightness(.92)}
+.pkw-card--inline{border:0;border-left:3px solid var(--pkw-accent);border-radius:0;padding:8px 14px;background:transparent}.pkw-card--inline:before{display:none}
+.pkw-card--banner{padding:13px 16px}.pkw-card--compact{padding:11px 14px}.pkw-card--compact .pkw-amount{font-size:1.25em}
+@media(max-width:600px){.pkw-card--mobile-compact{padding:10px 12px}.pkw-card--mobile-compact .pkw-icon{float:left;margin:0 8px 5px 0;width:23px;height:23px}.pkw-card--mobile-compact .pkw-amount{font-size:1.2em;margin-top:3px}.pkw-card--mobile-compact .pkw-terms,.pkw-card--mobile-compact .pkw-footnote{font-size:.72em}}
+@media(prefers-reduced-motion:no-preference){.pkw-card{animation:pkw-in .28s ease-out both}@keyframes pkw-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}}

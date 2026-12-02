@@ -698,23 +698,40 @@ model BillingUsageEvent {
 // Merchant-authored placements store presentation only; Shopify remains the
 // authority for Store Credit balances and transactions.
 model PromotionalWidget {
-  id String @id @default(cuid())
-  shop String
-  name String @db.VarChar(80)
-  placements String[] @default(["PRODUCT"])
-  headline String @db.VarChar(120)
-  message String @db.VarChar(240)
-  profileHeadline String @default("Your next order can earn Store Credit") @db.VarChar(120)
-  profileMessage String @default("Add products to your cart to see your estimated Store Credit reward.") @db.VarChar(240)
-  style String @default("CARD") @db.VarChar(20)
-  accentColor String @default("#5B21B6") @db.VarChar(7)
-  backgroundColor String @default("#F7F2FC") @db.VarChar(7)
-  textColor String @default("#28183B") @db.VarChar(7)
-  priority Int @default(100)
-  enabled Boolean @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  merchant Merchant @relation(fields:[shop],references:[shop],onDelete:Cascade)
-  @@index([shop,enabled,priority])
-  @@index([shop,createdAt])
+  id                 String         @id @default(cuid())
+  shop               String
+  // Keep a stale pin when a rule is deleted so public estimates fail closed instead of widening to all rules.
+  automationRuleId   String?
+  name               String         @db.VarChar(80)
+  placements         String[]       @default(["PRODUCT"])
+  headline           String         @db.VarChar(120)
+  description        String?        @db.VarChar(240)
+  message            String         @db.VarChar(240)
+  supportingText     String?        @db.VarChar(240)
+  termsAndConditions String?        @db.VarChar(500)
+  ctaLabel           String?        @db.VarChar(40)
+  ctaUrl             String?        @db.VarChar(2048)
+  profileHeadline    String         @default("Your next order can earn Store Credit") @db.VarChar(120)
+  profileMessage     String         @default("Add products to your cart to see your estimated Store Credit reward.") @db.VarChar(240)
+  style              String         @default("CARD") @db.VarChar(20)
+  rewardDisplay      String         @default("AMOUNT") @db.VarChar(24)
+  accentColor        String         @default("#5B21B6") @db.VarChar(7)
+  backgroundColor    String         @default("#F7F2FC") @db.VarChar(7)
+  textColor          String         @default("#28183B") @db.VarChar(7)
+  borderRadius       Int            @default(14)
+  fontSize           Int            @default(14)
+  icon               String         @default("SPARKLES") @db.VarChar(16)
+  mobilePresentation String         @default("STACKED") @db.VarChar(16)
+  startsAt           String?        @db.VarChar(16)
+  endsAt             String?        @db.VarChar(16)
+  scheduleTimeZone   String         @default("UTC") @db.VarChar(64)
+  priority           Int            @default(100)
+  enabled            Boolean        @default(false)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  merchant           Merchant       @relation(fields: [shop], references: [shop], onDelete: Cascade)
+
+  @@index([shop, enabled, priority])
+  @@index([shop, createdAt])
+  @@index([automationRuleId])
 }
