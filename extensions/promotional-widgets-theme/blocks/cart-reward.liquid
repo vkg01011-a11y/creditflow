@@ -2,25 +2,16 @@
   class="pkw-root"
   data-pkw-widget
   data-placement="CART"
-  data-widget-id="{{ block.settings.widget_id | escape }}"
   data-currency="{{ cart.currency.iso_code | default: localization.country.currency.iso_code | default: shop.currency | escape }}"
   data-country-code="{{ localization.country.iso_code | escape }}"
   hidden
 ></div>
 {% schema %}
 {
-  "name": "Cart reward",
+  "name": "CreditFlow – Cart reward",
   "target": "content",
   "javascript": "pikmora-promotional-widgets.js",
   "stylesheet": "pikmora-promotional-widgets.css",
-  "settings": [
-    {
-      "type": "text",
-      "id": "widget_id",
-      "label": "Widget ID",
-      "info": "Paste the ID from Promotional widgets. Leave empty to show each eligible cart widget."
-    }
-  ],
-  "presets": [{ "name": "Cart reward" }]
+  "presets": [{ "name": "CreditFlow – Cart reward" }]
 }
 {% endschema %}

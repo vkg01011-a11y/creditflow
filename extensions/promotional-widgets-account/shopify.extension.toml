@@ -2,7 +2,7 @@
 api_version = "2026-10"
 
 [[extensions]]
-name = "Pikmora Perks Customer Account Widget"
+name = "CreditFlow Customer Account Reward"
 handle = "pikmora-perks-customer-account"
 type = "ui_extension"
 
@@ -12,10 +12,3 @@ module = "./src/CustomerProfile.jsx"
 
 [extensions.capabilities]
 network_access = true
-
-[extensions.settings]
-[[extensions.settings.fields]]
-key = "widget_id"
-type = "single_line_text_field"
-name = "Widget ID"
-description = "Paste the ID from Promotional widgets to show one account message."

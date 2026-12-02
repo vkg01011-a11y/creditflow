@@ -1,12 +1,11 @@
 import { useState } from "react";
-import type { CSSProperties, FormEvent } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { Form, useActionData, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import "../styles/promotional-widgets.css";
-import { normalizePromotionalWidgetSettings, PROMOTIONAL_WIDGET_PLACEMENTS } from "../domain/promotional-widgets.mjs";
+import { normalizePromotionalWidgetSettings } from "../domain/promotional-widgets.mjs";
 
 type WidgetRecord = {
   id: string;
@@ -37,8 +36,26 @@ type WidgetRecord = {
   priority: number;
   enabled: boolean;
 };
-type RuleOption = { id: string; name: string; rewardType: string; percentage: unknown; fixedAmount: unknown; rewardBase: string };
+
+type RuleOption = {
+  id: string;
+  name: string;
+  rewardType: string;
+  percentage: unknown;
+  fixedAmount: unknown;
+  rewardBase: string;
+};
+
 type ActionResult = { success: boolean; message: string; id?: string };
+type SetupLink = { label: string; url: string; hint: string };
+type TemplatePreset = {
+  id: string;
+  title: string;
+  placementLabel: string;
+  description: string;
+  art: string;
+  defaults: Record<string, unknown>;
+};
 
 const LABELS: Record<string, string> = {
   PRODUCT: "Product page",
@@ -46,26 +63,27 @@ const LABELS: Record<string, string> = {
   CHECKOUT: "Checkout",
   CUSTOMER_PROFILE: "Customer account",
 };
+
 const DEFAULTS = {
-  name: "Product reward",
+  name: "Store Credit promotion",
   placements: ["PRODUCT"],
-  headline: "You can earn Shopify Store Credit",
-  description: "A thank-you for shopping with us.",
-  message: "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.",
+  headline: "Earn Store Credit with this purchase",
+  description: "A little extra thank-you for shopping with us.",
+  message: "Complete this purchase and earn {{credit_amount}} in Shopify Store Credit.",
   supportingText: "Credit is confirmed and issued after your order is fulfilled.",
-  termsAndConditions: "Eligibility depends on the active reward rules.",
-  ctaLabel: "Shop now",
-  ctaUrl: "/collections/all",
+  termsAndConditions: "Eligibility is based on the active reward rules.",
+  ctaLabel: "",
+  ctaUrl: "",
   profileHeadline: "Your next order can earn Store Credit",
-  profileMessage: "Add products to your cart to see an estimate for an eligible order.",
+  profileMessage: "Shop with us to earn Store Credit on eligible orders.",
   style: "CARD",
   rewardDisplay: "AMOUNT",
-  accentColor: "#5B21B6",
-  backgroundColor: "#F7F2FC",
-  textColor: "#28183B",
-  borderRadius: 14,
+  accentColor: "#287A5A",
+  backgroundColor: "#F2FAF5",
+  textColor: "#183B2D",
+  borderRadius: 12,
   fontSize: 14,
-  icon: "SPARKLES",
+  icon: "GIFT",
   mobilePresentation: "STACKED",
   startsAt: "",
   endsAt: "",
@@ -75,30 +93,166 @@ const DEFAULTS = {
   automationRuleId: "",
 };
 
+const TEMPLATES: TemplatePreset[] = [
+  {
+    id: "PRODUCT",
+    title: "Cashback – Product promotion",
+    placementLabel: "Product page",
+    description: "Show the estimated Store Credit beside the product and Add to cart area.",
+    art: "product",
+    defaults: {
+      name: "Product promotion",
+      placements: ["PRODUCT"],
+      headline: "Earn Store Credit on this item",
+      description: "A reward for choosing us.",
+      message: "Buy this item and earn {{credit_amount}} in Shopify Store Credit.",
+      style: "CARD",
+      accentColor: "#287A5A",
+      backgroundColor: "#F2FAF5",
+      textColor: "#183B2D",
+      icon: "GIFT",
+    },
+  },
+  {
+    id: "CART",
+    title: "Cashback – Cart promotion",
+    placementLabel: "Cart page",
+    description: "Remind customers how much Store Credit their current cart can earn.",
+    art: "cart",
+    defaults: {
+      name: "Cart promotion",
+      placements: ["CART"],
+      headline: "Your cart earns Store Credit",
+      description: "A little more value in every eligible order.",
+      message: "Complete your order and earn {{credit_amount}} in Shopify Store Credit.",
+      style: "BANNER",
+      accentColor: "#A16A13",
+      backgroundColor: "#FFF7E6",
+      textColor: "#513A16",
+      icon: "GIFT",
+    },
+  },
+  {
+    id: "CHECKOUT",
+    title: "Checkout reward reminder",
+    placementLabel: "Checkout",
+    description: "Keep the reward visible while customers complete their purchase.",
+    art: "checkout",
+    defaults: {
+      name: "Checkout reward",
+      placements: ["CHECKOUT"],
+      headline: "You are earning Store Credit",
+      description: "Your eligible purchase comes with a reward.",
+      message: "Complete checkout to earn {{credit_amount}} in Shopify Store Credit.",
+      style: "COMPACT",
+      accentColor: "#287A5A",
+      backgroundColor: "#F2FAF5",
+      textColor: "#183B2D",
+      icon: "SPARKLES",
+    },
+  },
+  {
+    id: "CUSTOMER_PROFILE",
+    title: "Customer account promotion",
+    placementLabel: "Customer account",
+    description: "Encourage signed-in customers to shop and earn Store Credit again.",
+    art: "account",
+    defaults: {
+      name: "Customer account reminder",
+      placements: ["CUSTOMER_PROFILE"],
+      headline: "Your next order can earn Store Credit",
+      message: "Shop with us to earn Store Credit on eligible orders.",
+      profileHeadline: "Your next order can earn Store Credit",
+      profileMessage: "Shop with us to earn Store Credit on eligible orders.",
+      style: "INLINE",
+      accentColor: "#287A5A",
+      backgroundColor: "#F2FAF5",
+      textColor: "#183B2D",
+      icon: "GIFT",
+    },
+  },
+];
+
 export async function loader({ request }: LoaderFunctionArgs) {
   const { session } = await authenticate.admin(request);
   const [widgets, activeRewardRules] = await Promise.all([
-    db.promotionalWidget.findMany({ where: { shop: session.shop }, orderBy: [{ priority: "asc" }, { createdAt: "asc" }] }),
+    db.promotionalWidget.findMany({
+      where: { shop: session.shop },
+      orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
+    }),
     db.automationRule.findMany({
       where: { shop: session.shop, enabled: true, archivedAt: null, trigger: "ORDER_FULFILLED" },
       orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
       select: { id: true, name: true, rewardType: true, percentage: true, fixedAmount: true, rewardBase: true },
     }),
   ]);
-  return { widgets: widgets as WidgetRecord[], activeRewardRules: activeRewardRules as RuleOption[] };
+
+  const shopBase = "https://" + session.shop;
+  const apiKey = process.env.SHOPIFY_API_KEY || "cdf8254d863fe585eb72dbd78a68b732";
+  function themeBlockUrl(template: string, blockHandle: string) {
+    const url = new URL(shopBase + "/admin/themes/current/editor");
+    url.searchParams.set("template", template);
+    url.searchParams.set("addAppBlockId", apiKey + "/" + blockHandle);
+    url.searchParams.set("target", "mainSection");
+    return url.toString();
+  }
+
+  return {
+    widgets: widgets as WidgetRecord[],
+    activeRewardRules: activeRewardRules as RuleOption[],
+    setupLinks: {
+      PRODUCT: {
+        label: "Add product block",
+        url: themeBlockUrl("product", "product-reward"),
+        hint: "Opens the product template in your published theme editor.",
+      },
+      CART: {
+        label: "Add cart block",
+        url: themeBlockUrl("cart", "cart-reward"),
+        hint: "Opens the cart template in your published theme editor.",
+      },
+      CHECKOUT: {
+        label: "Open checkout editor",
+        url: shopBase + "/admin/settings/checkout",
+        hint: "Choose Customize, then add the CreditFlow checkout app block.",
+      },
+      CUSTOMER_PROFILE: {
+        label: "Open customer accounts",
+        url: shopBase + "/admin/settings/customer_accounts",
+        hint: "Open the customer accounts editor and add the CreditFlow profile block.",
+      },
+    } satisfies Record<string, SetupLink>,
+  };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
   const { session } = await authenticate.admin(request);
   const form = await request.formData();
   const operation = String(form.get("operation") || "");
+
   if (operation === "delete") {
     const id = String(form.get("id") || "").trim();
     if (!id) return Response.json({ success: false, message: "Widget ID is missing." } satisfies ActionResult);
     const result = await db.promotionalWidget.deleteMany({ where: { id, shop: session.shop } });
     return Response.json({
       success: result.count > 0,
-      message: result.count > 0 ? "Promotional widget deleted." : "Widget was not found for this store.",
+      message: result.count > 0 ? "Widget deleted." : "Widget was not found for this store.",
+    } satisfies ActionResult);
+  }
+
+  if (operation === "toggle") {
+    const id = String(form.get("id") || "").trim();
+    if (!id) return Response.json({ success: false, message: "Widget ID is missing." } satisfies ActionResult);
+    const enabled = String(form.get("enabled") || "") === "true";
+    const result = await db.promotionalWidget.updateMany({
+      where: { id, shop: session.shop },
+      data: { enabled },
+    });
+    return Response.json({
+      success: result.count > 0,
+      message: result.count > 0
+        ? (enabled ? "Widget activated." : "Widget paused.")
+        : "Widget was not found for this store.",
     } satisfies ActionResult);
   }
 
@@ -132,6 +286,7 @@ export async function action({ request }: ActionFunctionArgs) {
       automationRuleId: form.get("automationRuleId"),
       enabled: enabledValues.includes("true"),
     });
+
     if (settings.automationRuleId) {
       const rule = await db.automationRule.findFirst({
         where: {
@@ -145,237 +300,433 @@ export async function action({ request }: ActionFunctionArgs) {
       });
       if (!rule) throw new TypeError("Choose an active fulfilment reward rule from this store.");
     }
+
     if (operation === "create") {
-      const widget = await db.promotionalWidget.create({ data: { shop: session.shop, ...settings, enabled: false } });
+      const widget = await db.promotionalWidget.create({
+        data: { shop: session.shop, ...settings, enabled: false },
+      });
       return Response.json({
         success: true,
-        message: "Widget created disabled. Review the preview and placement settings, then enable it when ready.",
+        message: "Widget created and paused. Add its block to the selected page, then activate it.",
         id: widget.id,
       } satisfies ActionResult);
     }
+
     if (operation === "update") {
       const id = String(form.get("id") || "").trim();
       if (!id) return Response.json({ success: false, message: "Widget ID is missing." } satisfies ActionResult);
-      const updated = await db.promotionalWidget.updateMany({ where: { id, shop: session.shop }, data: settings });
+      const updated = await db.promotionalWidget.updateMany({
+        where: { id, shop: session.shop },
+        data: settings,
+      });
       return Response.json({
         success: updated.count > 0,
-        message: updated.count > 0 ? "Promotional widget settings saved." : "Widget was not found for this store.",
+        message: updated.count > 0 ? "Widget settings saved." : "Widget was not found for this store.",
       } satisfies ActionResult);
     }
+
     return Response.json({ success: false, message: "Unsupported widget operation." } satisfies ActionResult);
   } catch (error) {
     return Response.json({
       success: false,
       message: error instanceof TypeError || error instanceof RangeError
         ? error.message
-        : "Promotional widget settings could not be saved. Please try again.",
+        : "Widget settings could not be saved. Please try again.",
     } satisfies ActionResult);
   }
 }
 
-function PlacementChecks({ values }: { values: string[] }) {
-  return <div className="cfpw-check-grid">{PROMOTIONAL_WIDGET_PLACEMENTS.map((placement) => (
-    <label className="cfpw-check" key={placement}>
-      <input type="checkbox" name="placements" value={placement} defaultChecked={values.includes(placement)} />
-      <span>{LABELS[placement]}</span>
-    </label>
-  ))}</div>;
+function TemplateArt({ kind }: { kind: string }) {
+  return (
+    <div className={"cfpw-art cfpw-art--" + kind} aria-hidden="true">
+      <div className="cfpw-art-window">
+        <span className="cfpw-art-line cfpw-art-line--wide" />
+        <span className="cfpw-art-line" />
+        <span className="cfpw-art-line" />
+        <div className="cfpw-art-promo">
+          <span>✦</span>
+          <strong>Earn ₹500 Store Credit</strong>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function RewardRuleSelect({ rules, selected }: { rules: RuleOption[]; selected?: string | null }) {
-  return <label className="cfpw-field">
-    <span>Reward rule</span>
-    <select name="automationRuleId" defaultValue={selected || ""}>
-      <option value="">Use the first matching rule by priority</option>
-      {rules.map((rule) => {
-        const reward = rule.rewardType === "PERCENTAGE" ? `${String(rule.percentage)}%` : `${String(rule.fixedAmount)} fixed`;
-        const base = rule.rewardBase === "ELIGIBLE_ITEMS" ? "eligible items" : "order subtotal";
-        return <option key={rule.id} value={rule.id}>{rule.name} · {reward} · {base}</option>;
-      })}
-    </select>
-    <small>Reward type, eligibility, minimums and caps come from this existing automation rule.</small>
-  </label>;
-}
-
-function LivePreview({ values }: { values: Record<string, string | string[]> }) {
-  const iconMap: Record<string, string> = { SPARKLES: "✦", GIFT: "🎁", STAR: "★", HEART: "♥", NONE: "" };
-  const message = String(values.message || "").replace(/\{\{\s*credit_amount\s*\}\}/g, "₹500.00").replace(/\{\{\s*reward_rate\s*\}\}/g, "10%");
-  return <aside className="cfpw-preview-panel">
-    <div className="cfpw-preview-label"><span>LIVE PREVIEW</span><span>Sample amount</span></div>
-    <article className={`cfpw-preview cfpw-preview--${String(values.style || "CARD").toLowerCase()}`} style={{
-      "--cfpw-accent": String(values.accentColor || "#5B21B6"),
-      "--cfpw-background": String(values.backgroundColor || "#F7F2FC"),
-      "--cfpw-text": String(values.textColor || "#28183B"),
-      "--cfpw-radius": `${Number(values.borderRadius || 14)}px`,
-      "--cfpw-font-size": `${Number(values.fontSize || 14)}px`,
-    } as CSSProperties}>
-      {values.icon !== "NONE" ? <span className="cfpw-preview-icon" aria-hidden="true">{iconMap[String(values.icon)] || "✦"}</span> : null}
-      <h4>{String(values.headline || DEFAULTS.headline)}</h4>
-      {values.description ? <p className="cfpw-preview-description">{String(values.description)}</p> : null}
-      <p>{message}</p>
-      {values.supportingText ? <p className="cfpw-preview-supporting">{String(values.supportingText)}</p> : null}
-      <strong>₹500.00 Store Credit</strong>
-      {values.termsAndConditions ? <small>{String(values.termsAndConditions)}</small> : null}
-      {values.ctaLabel ? <span className="cfpw-preview-cta">{String(values.ctaLabel)}</span> : null}
-      <small>Design preview only. This sample is not a calculated reward.</small>
-    </article>
-  </aside>;
+  return (
+    <label className="cfpw-field">
+      <span>Reward rule</span>
+      <select name="automationRuleId" defaultValue={selected || ""}>
+        <option value="">Use the first matching active rule</option>
+        {rules.map((rule) => {
+          const reward = rule.rewardType === "PERCENTAGE"
+            ? String(rule.percentage) + "%"
+            : String(rule.fixedAmount) + " fixed";
+          const base = rule.rewardBase === "ELIGIBLE_ITEMS" ? "eligible items" : "order subtotal";
+          return <option key={rule.id} value={rule.id}>{rule.name + " · " + reward + " · " + base}</option>;
+        })}
+      </select>
+    </label>
+  );
 }
 
 function WidgetForm({
   widget,
+  template,
   rules,
   operation,
-  submitLabel,
+  onCancel,
 }: {
   widget?: WidgetRecord;
+  template?: TemplatePreset;
   rules: RuleOption[];
   operation: "create" | "update";
-  submitLabel: string;
+  onCancel: () => void;
 }) {
-  const source = { ...DEFAULTS, ...(widget || {}) };
-  const initial = Object.fromEntries(Object.entries(source).map(([key, value]) => [
-    key,
-    Array.isArray(value) ? value : String(value ?? ""),
-  ])) as Record<string, string | string[]>;
-  const [preview, setPreview] = useState(initial);
-  function updatePreview(event: FormEvent<HTMLFormElement>) {
-    const form = new FormData(event.currentTarget);
-    const values: Record<string, string | string[]> = { ...initial };
-    for (const [key, value] of form.entries()) {
-      if (key === "placements" || key === "enabled") continue;
-      values[key] = String(value);
-    }
-    values.placements = form.getAll("placements").map(String);
-    values.enabled = form.getAll("enabled").map(String).includes("true") ? "true" : "false";
-    setPreview(values);
-  }
-  return <div className="cfpw-editor-grid">
-    <Form method="post" className="cfpw-form" onInput={updatePreview}>
-      <input type="hidden" name="operation" value={operation} />
-      {widget ? <><input type="hidden" name="id" value={widget.id} /><input type="hidden" name="enabled" value="false" /></> : <input type="hidden" name="enabled" value="false" />}
-      <div className="cfpw-section-label">Content</div>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Widget name (internal)</span><input name="name" defaultValue={initial.name as string} maxLength={80} required /></label>
-        <RewardRuleSelect rules={rules} selected={widget?.automationRuleId} />
+  const source: Record<string, unknown> = widget
+    ? { ...DEFAULTS, ...widget }
+    : { ...DEFAULTS, ...(template?.defaults || {}) };
+  const initialPlacements = Array.isArray(source.placements)
+    ? (source.placements as string[])
+    : ["PRODUCT"];
+
+  const hiddenFields: Array<[string, unknown]> = [
+    ["description", source.description],
+    ["supportingText", source.supportingText],
+    ["termsAndConditions", source.termsAndConditions],
+    ["ctaLabel", source.ctaLabel],
+    ["ctaUrl", source.ctaUrl],
+    ["profileHeadline", source.profileHeadline],
+    ["profileMessage", source.profileMessage],
+    ["rewardDisplay", source.rewardDisplay],
+    ["accentColor", source.accentColor],
+    ["backgroundColor", source.backgroundColor],
+    ["textColor", source.textColor],
+    ["borderRadius", source.borderRadius],
+    ["fontSize", source.fontSize],
+    ["icon", source.icon],
+    ["mobilePresentation", source.mobilePresentation],
+    ["startsAt", source.startsAt],
+    ["endsAt", source.endsAt],
+    ["scheduleTimeZone", source.scheduleTimeZone],
+    ["priority", source.priority],
+    ["enabled", widget?.enabled ? "true" : "false"],
+  ];
+
+  return (
+    <section className="cfpw-form-panel">
+      <div className="cfpw-form-heading">
+        <div>
+          <span className="cfpw-eyebrow">{operation === "create" ? "QUICK SETUP" : "EDIT WIDGET"}</span>
+          <h3>{operation === "create" ? "Set up " + (template?.title || "your widget") : "Edit " + widget?.name}</h3>
+          <p>Choose where it appears and the reward message customers will see.</p>
+        </div>
+        <button className="cfpw-icon-button" type="button" onClick={onCancel} aria-label="Close setup">×</button>
       </div>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Headline</span><input name="headline" defaultValue={initial.headline as string} maxLength={120} required /></label>
-        <label className="cfpw-field"><span>Display priority</span><input name="priority" type="number" min="0" max="100000" defaultValue={String(initial.priority)} required /></label>
-      </div>
-      <label className="cfpw-field"><span>Description</span><input name="description" defaultValue={String(initial.description || "")} maxLength={240} /></label>
-      <label className="cfpw-field"><span>Reward message</span><textarea name="message" rows={2} maxLength={240} defaultValue={initial.message as string} required /><small>Use {"{{credit_amount}}"} for the exact eligible estimate and {"{{reward_rate}}"} for percentage rules.</small></label>
-      <label className="cfpw-field"><span>Supporting text</span><input name="supportingText" defaultValue={String(initial.supportingText || "")} maxLength={240} /></label>
-      <label className="cfpw-field"><span>Terms and eligibility note</span><textarea name="termsAndConditions" rows={2} defaultValue={String(initial.termsAndConditions || "")} maxLength={500} /></label>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Optional call to action</span><input name="ctaLabel" defaultValue={String(initial.ctaLabel || "")} maxLength={40} placeholder="Shop now" /></label>
-        <label className="cfpw-field"><span>Call-to-action URL</span><input name="ctaUrl" defaultValue={String(initial.ctaUrl || "")} maxLength={2048} placeholder="/collections/all" /></label>
-      </div>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Reward display</span><select name="rewardDisplay" defaultValue={String(initial.rewardDisplay)}><option value="AMOUNT">Amount only</option><option value="AMOUNT_AND_RATE">Amount and percentage rate</option></select></label>
-        <label className="cfpw-field"><span>Display style</span><select name="style" defaultValue={String(initial.style)}><option value="CARD">Card</option><option value="INLINE">Minimal inline</option><option value="BANNER">Promotional banner</option><option value="COMPACT">Compact notification</option></select></label>
-      </div>
-      <div className="cfpw-section-label">Customer account copy</div>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Account headline</span><input name="profileHeadline" defaultValue={initial.profileHeadline as string} maxLength={120} required /></label>
-        <label className="cfpw-field"><span>Account message</span><input name="profileMessage" defaultValue={initial.profileMessage as string} maxLength={240} required /></label>
-      </div>
-      <div className="cfpw-section-label">Appearance</div>
-      <div className="cfpw-color-grid">
-        <label className="cfpw-field"><span>Accent</span><input type="color" name="accentColor" defaultValue={String(initial.accentColor)} /></label>
-        <label className="cfpw-field"><span>Background</span><input type="color" name="backgroundColor" defaultValue={String(initial.backgroundColor)} /></label>
-        <label className="cfpw-field"><span>Text</span><input type="color" name="textColor" defaultValue={String(initial.textColor)} /></label>
-      </div>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Border radius (px)</span><input name="borderRadius" type="number" min="0" max="32" defaultValue={String(initial.borderRadius)} /></label>
-        <label className="cfpw-field"><span>Font size (px)</span><input name="fontSize" type="number" min="11" max="28" defaultValue={String(initial.fontSize)} /></label>
-      </div>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Icon</span><select name="icon" defaultValue={String(initial.icon)}><option value="SPARKLES">Sparkles</option><option value="GIFT">Gift</option><option value="STAR">Star</option><option value="HEART">Heart</option><option value="NONE">None</option></select></label>
-        <label className="cfpw-field"><span>Mobile presentation</span><select name="mobilePresentation" defaultValue={String(initial.mobilePresentation)}><option value="STACKED">Standard</option><option value="COMPACT">Compact on mobile</option></select></label>
-      </div>
-      <div className="cfpw-section-label">Display and schedule</div>
-      <div className="cfpw-field-grid">
-        <label className="cfpw-field"><span>Start at (optional)</span><input name="startsAt" type="datetime-local" defaultValue={String(initial.startsAt || "")} /></label>
-        <label className="cfpw-field"><span>End at (optional)</span><input name="endsAt" type="datetime-local" defaultValue={String(initial.endsAt || "")} /></label>
-      </div>
-      <label className="cfpw-field"><span>Schedule timezone</span><input name="scheduleTimeZone" defaultValue={String(initial.scheduleTimeZone)} maxLength={64} placeholder="America/New_York" required /><small>Use an IANA timezone such as Asia/Kolkata or America/New_York.</small></label>
-      <div className="cfpw-section-label">Placements</div>
-      <PlacementChecks values={Array.isArray(initial.placements) ? initial.placements : ["PRODUCT"]} />
-      <div className="cfpw-widget-actions">
-        <label className="cfpw-toggle"><input type="checkbox" name="enabled" value="true" defaultChecked={widget?.enabled ?? false} /><span>Enable widget</span></label>
-        <button className="cfpw-button cfpw-button--primary" type="submit">{submitLabel}</button>
-      </div>
-    </Form>
-    <LivePreview values={preview} />
-  </div>;
+
+      <Form method="post" className="cfpw-form">
+        <input type="hidden" name="operation" value={operation} />
+        {widget ? <input type="hidden" name="id" value={widget.id} /> : null}
+        {hiddenFields.map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={String(value ?? "")} />
+        ))}
+
+        <div className="cfpw-form-grid">
+          <label className="cfpw-field">
+            <span>Widget name</span>
+            <input name="name" defaultValue={String(source.name || "")} maxLength={80} required />
+          </label>
+          <RewardRuleSelect rules={rules} selected={widget?.automationRuleId || String(source.automationRuleId || "")} />
+        </div>
+
+        <fieldset className="cfpw-placement-fieldset">
+          <legend>Show this widget on</legend>
+          <div className="cfpw-placement-options">
+            {Object.entries(LABELS).map(([value, label]) => (
+              <label className="cfpw-placement-option" key={value}>
+                <input type="checkbox" name="placements" value={value} defaultChecked={initialPlacements.includes(value)} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="cfpw-form-grid">
+          <label className="cfpw-field">
+            <span>Headline</span>
+            <input name="headline" defaultValue={String(source.headline || "")} maxLength={120} required />
+          </label>
+          <label className="cfpw-field">
+            <span>Display style</span>
+            <select name="style" defaultValue={String(source.style || "CARD")}>
+              <option value="CARD">Classic card</option>
+              <option value="BANNER">Highlight banner</option>
+              <option value="COMPACT">Compact strip</option>
+              <option value="INLINE">Minimal inline</option>
+            </select>
+          </label>
+        </div>
+
+        <label className="cfpw-field">
+          <span>Reward message</span>
+          <textarea name="message" rows={2} maxLength={240} defaultValue={String(source.message || "")} required />
+          <small>Use {{credit_amount}} for the estimated Store Credit amount.</small>
+        </label>
+
+        <details className="cfpw-advanced">
+          <summary>Customer account text and advanced options</summary>
+          <div className="cfpw-form-grid">
+            <label className="cfpw-field">
+              <span>Account headline</span>
+              <input name="profileHeadline" defaultValue={String(source.profileHeadline || "")} maxLength={120} />
+            </label>
+            <label className="cfpw-field">
+              <span>Account message</span>
+              <input name="profileMessage" defaultValue={String(source.profileMessage || "")} maxLength={240} />
+            </label>
+          </div>
+          <div className="cfpw-form-grid">
+            <label className="cfpw-field">
+              <span>Start date (optional)</span>
+              <input name="startsAt" type="datetime-local" defaultValue={String(source.startsAt || "")} />
+            </label>
+            <label className="cfpw-field">
+              <span>End date (optional)</span>
+              <input name="endsAt" type="datetime-local" defaultValue={String(source.endsAt || "")} />
+            </label>
+          </div>
+          <div className="cfpw-form-grid">
+            <label className="cfpw-field">
+              <span>Button label (optional)</span>
+              <input name="ctaLabel" maxLength={40} defaultValue={String(source.ctaLabel || "")} placeholder="Shop now" />
+            </label>
+            <label className="cfpw-field">
+              <span>Button link (optional)</span>
+              <input name="ctaUrl" maxLength={2048} defaultValue={String(source.ctaUrl || "")} placeholder="/collections/all" />
+            </label>
+          </div>
+          <label className="cfpw-field">
+            <span>Terms and eligibility note</span>
+            <input name="termsAndConditions" maxLength={500} defaultValue={String(source.termsAndConditions || "")} />
+          </label>
+          <label className="cfpw-field">
+            <span>Schedule timezone</span>
+            <input name="scheduleTimeZone" maxLength={64} defaultValue={String(source.scheduleTimeZone || "UTC")} />
+          </label>
+        </details>
+
+        <div className="cfpw-form-actions">
+          <button className="cfpw-button cfpw-button--quiet" type="button" onClick={onCancel}>Cancel</button>
+          <button className="cfpw-button cfpw-button--primary" type="submit">
+            {operation === "create" ? "Create widget" : "Save changes"}
+          </button>
+        </div>
+        {operation === "create" ? <p className="cfpw-form-footnote">New widgets are created paused. Add the block to your Shopify page, then activate it.</p> : null}
+      </Form>
+    </section>
+  );
 }
 
-function CopyWidgetId({ id }: { id: string }) {
-  return <button className="cfpw-copy" type="button" onClick={(event) => {
-    const button = event.currentTarget;
-    void navigator.clipboard?.writeText(id);
-    button.textContent = "Copied";
-    window.setTimeout(() => { button.textContent = "Copy ID"; }, 1400);
-  }}>Copy ID</button>;
-}
-
-function WidgetEditor({ widget, rules }: { widget: WidgetRecord; rules: RuleOption[] }) {
-  return <section className="cfpw-widget-card">
-    <div className="cfpw-widget-top">
-      <div>
-        <div className="cfpw-eyebrow">PROMOTIONAL WIDGET</div>
-        <h3>{widget.name}</h3>
-        <p>{widget.placements.map((value) => LABELS[value] || value).join(" · ")}</p>
-        <div className="cfpw-id-row"><code>{widget.id}</code><CopyWidgetId id={widget.id} /></div>
+function WidgetCard({
+  widget,
+  setupLinks,
+  onEdit,
+}: {
+  widget: WidgetRecord;
+  setupLinks: Record<string, SetupLink>;
+  onEdit: (id: string) => void;
+}) {
+  const message = widget.message
+    .replace(/\{\{\s*credit_amount\s*\}\}/g, "₹500")
+    .replace(/\{\{\s*reward_rate\s*\}\}/g, "10%");
+  return (
+    <article className="cfpw-widget-card">
+      <div className={"cfpw-widget-preview cfpw-widget-preview--" + widget.style.toLowerCase()}>
+        <span className="cfpw-preview-tag">{widget.placements.map((value) => LABELS[value] || value).join(" · ")}</span>
+        <strong>{widget.headline}</strong>
+        <p>{message}</p>
+        <b>₹500 Store Credit</b>
       </div>
-      <span className={widget.enabled ? "cfpw-status cfpw-status--on" : "cfpw-status"}>{widget.enabled ? "Enabled" : "Disabled"}</span>
-    </div>
-    <WidgetForm widget={widget} rules={rules} operation="update" submitLabel="Save changes" />
-    <Form method="post" className="cfpw-delete-form">
-      <input type="hidden" name="operation" value="delete" />
-      <input type="hidden" name="id" value={widget.id} />
-      <button className="cfpw-button cfpw-button--quiet-danger" type="submit" onClick={(event) => {
-        if (!window.confirm("Permanently delete this promotional widget?")) event.preventDefault();
-      }}>Delete widget</button>
-    </Form>
-  </section>;
+      <div className="cfpw-widget-info">
+        <div className="cfpw-widget-title-row">
+          <div>
+            <span className="cfpw-eyebrow">PROMOTION WIDGET</span>
+            <h3>{widget.name}</h3>
+            <p>{widget.placements.map((value) => LABELS[value] || value).join(" · ")}</p>
+          </div>
+          <span className={widget.enabled ? "cfpw-status cfpw-status--active" : "cfpw-status"}>
+            {widget.enabled ? "Active" : "Paused"}
+          </span>
+        </div>
+        <div className="cfpw-widget-links">
+          {widget.placements.map((placement) => {
+            const link = setupLinks[placement];
+            return link ? (
+              <a key={placement} className="cfpw-link" href={link.url} target="_blank" rel="noreferrer">
+                {link.label} <span aria-hidden="true">↗</span>
+              </a>
+            ) : null;
+          })}
+        </div>
+        <div className="cfpw-widget-actions">
+          <button className="cfpw-button cfpw-button--quiet" type="button" onClick={() => onEdit(widget.id)}>Edit</button>
+          <Form method="post">
+            <input type="hidden" name="operation" value="toggle" />
+            <input type="hidden" name="id" value={widget.id} />
+            <input type="hidden" name="enabled" value={widget.enabled ? "false" : "true"} />
+            <button className="cfpw-button cfpw-button--secondary" type="submit">
+              {widget.enabled ? "Pause" : "Activate"}
+            </button>
+          </Form>
+          <Form method="post" onSubmit={(event) => {
+            if (!window.confirm("Permanently delete this widget?")) event.preventDefault();
+          }}>
+            <input type="hidden" name="operation" value="delete" />
+            <input type="hidden" name="id" value={widget.id} />
+            <button className="cfpw-button cfpw-button--delete" type="submit">Delete</button>
+          </Form>
+        </div>
+      </div>
+    </article>
+  );
 }
 
 export default function PromotionalWidgetsPage() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<ActionResult>();
-  return <s-page heading="Promotional widgets"><main className="cfpw-page">
-    <header className="cfpw-intro"><div className="cfpw-intro-copy">
-      <span className="cfpw-kicker">PIKMORA PERKS · REWARDS BEFORE CHECKOUT</span>
-      <h2>Show eligible rewards where customers decide.</h2>
-      <p>Create independently designed widgets. Each estimate uses your existing fulfilment reward rules and the current Shopify product price. Preview requests never issue or reserve Store Credit.</p>
-      <div className="cfpw-metrics">
-        <div className="cfpw-metric"><strong>{data.widgets.length}</strong><span>Widgets created</span></div>
-        <div className="cfpw-metric"><strong>{data.widgets.filter((value) => value.enabled).length}</strong><span>Widgets enabled</span></div>
-        <div className="cfpw-metric"><strong>{data.activeRewardRules.length}</strong><span>Active fulfilment rules</span></div>
-      </div>
-    </div></header>
-    <div className="cfpw-note"><strong>Estimate only.</strong> Shopify Native Store Credit remains the balance authority. CreditFlow rechecks eligibility from the completed order and issues credit only after fulfilment. If a discount, customer condition, currency, or product eligibility cannot be verified safely, the estimate is hidden.</div>
-    {actionData ? <div className={actionData.success ? "cfpw-result" : "cfpw-result cfpw-result--error"} role="status">{actionData.message}</div> : null}
-    {!data.activeRewardRules.length ? <div className="cfpw-result cfpw-result--error" role="status">Add and activate an ORDER_FULFILLED reward rule before product, cart, or checkout widgets can display an estimate.</div> : null}
-    <section className="cfpw-placement-guide">
-      <h3>Where widgets can appear</h3>
-      <div className="cfpw-guide-grid">
-        <p><strong>Product and cart</strong><br />Add the Pikmora reward block in Online Store → Themes → Customize. Paste a widget ID to select one widget instance.</p>
-        <p><strong>Checkout</strong><br />Add the checkout block in the checkout editor. Checkout-step extensions require Shopify Plus, and the app needs network access approval in the Shopify Dev Dashboard.</p>
-        <p><strong>Customer account</strong><br />Add the profile block in the customer account editor. The current profile target is for new customer accounts.</p>
-      </div>
-      <p className="cfpw-guide-foot">Shopify controls checkout and customer-account styling. Widget colors, icons, and responsive layout apply to Online Store blocks; extension surfaces use Shopify-native components.</p>
-      <p className="cfpw-guide-foot">Each enabled widget needs an extension block to be placed by the merchant. Use the copied widget ID in that block to keep placements independent.</p>
-    </section>
-    <section className="cfpw-create">
-      <div className="cfpw-section-heading"><div><span className="cfpw-eyebrow">NEW PLACEMENT</span><h3>Create a promotional widget</h3><p className="cfpw-subtitle">New widgets start disabled so you can review every placement before publishing.</p></div></div>
-      <WidgetForm rules={data.activeRewardRules} operation="create" submitLabel="Create disabled widget" />
-    </section>
-    <div className="cfpw-section-label cfpw-list-heading">Your promotional widgets</div>
-    {data.widgets.length ? data.widgets.map((widget) => <WidgetEditor key={widget.id} widget={widget} rules={data.activeRewardRules} />) : <div className="cfpw-empty">No promotional widgets yet. Start with one product or cart placement above.</div>}
-  </main></s-page>;
+  const [tab, setTab] = useState<"ALL" | "ACTIVE" | "PAUSED">("ALL");
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplatePreset | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const filteredWidgets = data.widgets.filter((widget) => {
+    if (tab === "ACTIVE") return widget.enabled;
+    if (tab === "PAUSED") return !widget.enabled;
+    return true;
+  });
+  const activeCount = data.widgets.filter((widget) => widget.enabled).length;
+  const pausedCount = data.widgets.length - activeCount;
+
+  return (
+    <s-page heading="Promotional widgets">
+      <main className="cfpw-page">
+        <header className="cfpw-page-header">
+          <div>
+            <span className="cfpw-kicker">CREDITFLOW · STORE CREDIT PROMOTIONS</span>
+            <h2>Promotion widgets</h2>
+            <p>Choose a ready-made widget, select its pages, and show customers the Store Credit they can earn.</p>
+          </div>
+          <div className="cfpw-header-count">
+            <strong>{activeCount}</strong>
+            <span>active widgets</span>
+          </div>
+        </header>
+
+        <div className="cfpw-simple-note">
+          <strong>One simple setup.</strong> Add a CreditFlow block once to each page you use. It automatically displays all active widgets assigned to that page — no widget IDs, code snippets, or manual theme edits.
+        </div>
+
+        {actionData ? (
+          <div className={actionData.success ? "cfpw-result" : "cfpw-result cfpw-result--error"} role="status">
+            {actionData.message}
+          </div>
+        ) : null}
+
+        {data.activeRewardRules.length === 0 ? (
+          <div className="cfpw-result cfpw-result--warning" role="status">
+            No active fulfilled-order reward rule was found. Product, cart, and checkout estimates stay hidden until you activate a reward rule in Automations.
+          </div>
+        ) : null}
+
+        <section className="cfpw-template-section">
+          <div className="cfpw-section-heading">
+            <div>
+              <h3>Choose a widget</h3>
+              <p>Start with a template. You can edit the message and style before activating it.</p>
+            </div>
+          </div>
+          <div className="cfpw-template-grid">
+            {TEMPLATES.map((template) => (
+              <article className="cfpw-template-card" key={template.id}>
+                <TemplateArt kind={template.art} />
+                <div className="cfpw-template-copy">
+                  <h4>{template.title}</h4>
+                  <span className="cfpw-placement-pill">{template.placementLabel}</span>
+                  <p>{template.description}</p>
+                  <button
+                    className="cfpw-button cfpw-button--primary"
+                    type="button"
+                    onClick={() => {
+                      setEditingId(null);
+                      setSelectedTemplate(template);
+                    }}
+                  >
+                    Set up
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {selectedTemplate ? (
+          <WidgetForm
+            key={"create-" + selectedTemplate.id}
+            template={selectedTemplate}
+            rules={data.activeRewardRules}
+            operation="create"
+            onCancel={() => setSelectedTemplate(null)}
+          />
+        ) : null}
+
+        <section className="cfpw-existing-section">
+          <div className="cfpw-section-heading cfpw-existing-heading">
+            <div>
+              <h3>Your widgets</h3>
+              <p>Manage what customers can see on your store.</p>
+            </div>
+            <div className="cfpw-tabs" role="tablist" aria-label="Filter widgets">
+              <button type="button" className={tab === "ALL" ? "is-selected" : ""} onClick={() => setTab("ALL")}>All ({data.widgets.length})</button>
+              <button type="button" className={tab === "ACTIVE" ? "is-selected" : ""} onClick={() => setTab("ACTIVE")}>Active ({activeCount})</button>
+              <button type="button" className={tab === "PAUSED" ? "is-selected" : ""} onClick={() => setTab("PAUSED")}>Paused ({pausedCount})</button>
+            </div>
+          </div>
+
+          {filteredWidgets.length ? (
+            <div className="cfpw-widget-list">
+              {filteredWidgets.map((widget) => (
+                <div key={widget.id}>
+                  <WidgetCard widget={widget} setupLinks={data.setupLinks} onEdit={setEditingId} />
+                  {editingId === widget.id ? (
+                    <WidgetForm
+                      key={"edit-" + widget.id}
+                      widget={widget}
+                      rules={data.activeRewardRules}
+                      operation="update"
+                      onCancel={() => setEditingId(null)}
+                    />
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="cfpw-empty">
+              {tab === "ALL" ? "No widgets yet. Choose a template above to create your first promotion." : "No " + tab.toLowerCase() + " widgets."}
+            </div>
+          )}
+        </section>
+
+        <section className="cfpw-setup-help">
+          <h3>Where your blocks appear</h3>
+          <div className="cfpw-help-grid">
+            <p><strong>Product and cart</strong><span>Open the theme editor from a widget card and place the CreditFlow block where it fits your layout.</span></p>
+            <p><strong>Checkout</strong><span>Open Settings → Checkout → Customize, then add the CreditFlow checkout block. Checkout-step availability is controlled by your Shopify plan.</span></p>
+            <p><strong>Customer account</strong><span>Open customer account settings and add the CreditFlow profile block. This extension requires Shopify's new customer accounts.</span></p>
+          </div>
+          <p className="cfpw-help-foot">The reward amount is an estimate only. Shopify Native Store Credit remains the balance authority, and actual eligibility is rechecked when the order is fulfilled.</p>
+        </section>
+      </main>
+    </s-page>
+  );
 }
 
 export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);

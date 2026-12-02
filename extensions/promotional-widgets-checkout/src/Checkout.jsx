@@ -1,7 +1,8 @@
-
 import "@shopify/ui-extensions/preact";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
+
+const API_URL = "https://creditflow-staging-web.onrender.com/api/promotional-widgets?surface=CHECKOUT";
 
 export default function extension() {
   render(<CheckoutPromotionalWidgets />, document.body);
@@ -19,12 +20,14 @@ function CheckoutPromotionalWidgets() {
       const currentRequest = ++requestNumber;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
+
       try {
         const lines = shopify.lines.value.map((line) => ({
           variantId: line.merchandise.id,
           quantity: line.quantity,
           lineTotal: String(line.cost.totalAmount.amount),
         }));
+
         if (!lines.length) {
           if (!disposed) {
             setPayload(null);
@@ -35,35 +38,34 @@ function CheckoutPromotionalWidgets() {
 
         const subtotal = shopify.cost.subtotalAmount.value;
         const country = shopify.localization.country.value;
-        if (!country?.isoCode) throw new Error("Checkout country is not available for contextual pricing.");
+        if (!country?.isoCode) throw new Error("Checkout country is not available.");
+
         const token = await shopify.sessionToken.get();
-        const response = await fetch(
-          "https://creditflow-staging-web.onrender.com/api/promotional-widgets?surface=CHECKOUT",
-          {
-            method: "POST",
-            headers: {
-              "Authorization": "Bearer " + token,
-              "Content-Type": "application/json",
-              "Accept": "application/json",
-            },
-            body: JSON.stringify({
-              placement: "CHECKOUT",
-              currencyCode: subtotal.currencyCode,
-              countryCode: country.isoCode,
-              widgetId: shopify.settings.value?.widget_id || "",
-              orderSubtotal: String(subtotal.amount),
-              lines,
-            }),
-            signal: controller.signal,
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+            Accept: "application/json",
           },
-        );
+          body: JSON.stringify({
+            placement: "CHECKOUT",
+            currencyCode: subtotal.currencyCode,
+            countryCode: country.isoCode,
+            orderSubtotal: String(subtotal.amount),
+            lines,
+          }),
+          signal: controller.signal,
+        });
+
         if (!response.ok) throw new Error("Unable to load the Store Credit estimate.");
         const result = await response.json();
+
         if (!disposed && currentRequest === requestNumber) {
           setPayload(result);
           setUnavailable(false);
         }
-      } catch (error) {
+      } catch {
         if (!disposed && currentRequest === requestNumber) {
           setPayload(null);
           setUnavailable(true);
@@ -76,6 +78,7 @@ function CheckoutPromotionalWidgets() {
     void refresh();
     const unsubscribeLines = shopify.lines.subscribe(() => { void refresh(); });
     const unsubscribeSubtotal = shopify.cost.subtotalAmount.subscribe(() => { void refresh(); });
+
     return () => {
       disposed = true;
       unsubscribeLines();
@@ -87,9 +90,7 @@ function CheckoutPromotionalWidgets() {
     return <s-text color="subdued">Store Credit estimates are temporarily unavailable. Eligibility is confirmed after fulfilment.</s-text>;
   }
 
-  if (!payload || !Array.isArray(payload.widgets) || !payload.widgets.length) {
-    return null;
-  }
+  if (!payload || !Array.isArray(payload.widgets) || !payload.widgets.length) return null;
 
   return (
     <s-stack direction="block" gap="base">
@@ -101,21 +102,20 @@ function CheckoutPromotionalWidgets() {
         const message = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
           .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
           .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
+
         return (
-        <s-banner key={widget.id} heading={widget.headline} tone="info">
-          <s-stack direction="block" gap="small">
-            {widget.description ? <s-text>{widget.description}</s-text> : null}
-            <s-text>{message}</s-text>
-            {widget.rewardRate ? <s-text>{widget.rewardRate}% reward rate</s-text> : null}
-            {widget.supportingText ? <s-text>{widget.supportingText}</s-text> : null}
-            <s-heading>{amount} Store Credit</s-heading>
-            {widget.termsAndConditions ? <s-text color="subdued">{widget.termsAndConditions}</s-text> : null}
-            {widget.ctaLabel && widget.ctaUrl ? <s-link href={widget.ctaUrl} target="_blank">{widget.ctaLabel}</s-link> : null}
-            <s-text color="subdued">
-              {widget.note || "Estimate only. Credit is confirmed after fulfilment."}
-            </s-text>
-          </s-stack>
-        </s-banner>
+          <s-banner key={widget.id} heading={widget.headline} tone="info">
+            <s-stack direction="block" gap="small">
+              {widget.description ? <s-text>{widget.description}</s-text> : null}
+              <s-text>{message}</s-text>
+              {widget.rewardRate ? <s-text>{widget.rewardRate}% reward rate</s-text> : null}
+              {widget.supportingText ? <s-text>{widget.supportingText}</s-text> : null}
+              <s-heading>{amount} Store Credit</s-heading>
+              {widget.termsAndConditions ? <s-text color="subdued">{widget.termsAndConditions}</s-text> : null}
+              {widget.ctaLabel && widget.ctaUrl ? <s-link href={widget.ctaUrl} target="_blank">{widget.ctaLabel}</s-link> : null}
+              <s-text color="subdued">{widget.note || "Estimate only. Credit is confirmed after fulfilment."}</s-text>
+            </s-stack>
+          </s-banner>
         );
       })}
     </s-stack>

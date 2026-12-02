@@ -2,7 +2,7 @@
 api_version = "2026-10"
 
 [[extensions]]
-name = "Pikmora Perks Checkout Widget"
+name = "CreditFlow Checkout Reward"
 handle = "pikmora-perks-checkout"
 type = "ui_extension"
 
@@ -12,10 +12,3 @@ module = "./src/Checkout.jsx"
 
 [extensions.capabilities]
 network_access = true
-
-[extensions.settings]
-[[extensions.settings.fields]]
-key = "widget_id"
-type = "single_line_text_field"
-name = "Widget ID"
-description = "Paste the ID from Promotional widgets to show one widget at checkout."
