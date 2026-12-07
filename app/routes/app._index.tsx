@@ -183,12 +183,6 @@ function humanize(value: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function shortReference(value: string | null) {
-  if (!value) return "—";
-  const lastPart = value.split("/").pop() ?? value;
-  return `…${lastPart.slice(-6)}`;
-}
-
 export default function Dashboard() {
   const data = useLoaderData<typeof loader>();
 
