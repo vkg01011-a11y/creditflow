@@ -204,23 +204,23 @@ export default function AutomationHistoryPage() {
           .cfe-fail{color:#a34b3c;font-size:9px;font-weight:750;white-space:nowrap}
           .cfe-empty{padding:30px;text-align:center;color:#7c877f;font-size:11px}
           .cfe-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 15px;border-top:1px solid #edf1ed;font-size:10px;color:#79847c}
-          .cfe-warning{margin-top:7px;color:#8a4e32;font-size:10px;line-height:1.5;max-width:360px}
+          .cfe-warning{margin-top:7px;color:#8a4e32;font-size:10px;line-height:1.5;max-width:360px}.cfe-quick-details{padding:10px 12px;border:1px solid #e3e9e4;border-radius:9px;background:#fff}.cfe-quick-details>summary{cursor:pointer;color:#43564a;font-size:11px;font-weight:680;list-style:none}.cfe-quick-details>summary::-webkit-details-marker{display:none}.cfe-quick-details[open]{display:grid;gap:11px}.cfe-quick-details .cfe-subnav{padding-top:2px}
           @media(max-width:850px){.cfe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cfe-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
           @media(max-width:480px){.cfe-filters{grid-template-columns:1fr}.cfe-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         `}</style>
 
         <p className="cfe-intro">
-          Review how each active automation was evaluated against fulfilled orders.
-          History records condition results and reward calculations, then links them to the actual grant outcome.
-          Rules are evaluated by priority; the first eligible rule issues the reward, so lower-priority rules are not evaluated for that order.
-          It does not control rules or change Shopify Store Credit balances.
+          See why fulfilled orders did or did not earn store credit, with each evaluation and its final outcome.
         </p>
 
-        <nav className="cfe-subnav" aria-label="Store credit operations">
-          <a href="/app/reversals">Refund reversals</a>
-          <a href="/app/operations">Processing &amp; queues</a>
-          <a href="/app/privacy-requests">Privacy requests</a>
-        </nav>
+        <details className="cfe-quick-details">
+          <summary>More tools</summary>
+          <nav className="cfe-subnav" aria-label="Store credit operations">
+            <a href="/app/reversals">Refund reversals</a>
+            <a href="/app/operations">Processing &amp; queues</a>
+            <a href="/app/privacy-requests">Privacy requests</a>
+          </nav>
+        </details>
 
         <section className="cfe-grid">
           <article className="cfe-card"><div className="cfe-label">Recorded evaluations</div><div className="cfe-value">{data.totalCount}</div></article>
@@ -229,30 +229,33 @@ export default function AutomationHistoryPage() {
           <article className="cfe-card"><div className="cfe-label">Needs attention</div><div className="cfe-value">{reviewCount}</div></article>
         </section>
 
-        <form method="get" className="cfe-filters">
-          <div className="cfe-field">
-            <label htmlFor="cfe-rule">Automation</label>
-            <select id="cfe-rule" name="ruleId" defaultValue={data.filters.ruleId}>
-              <option value="">All automations</option>
-              {data.rules.map((rule) => <option key={rule.id} value={rule.id}>{rule.name}</option>)}
-            </select>
-          </div>
-          <div className="cfe-field">
-            <label htmlFor="cfe-status">Outcome</label>
-            <select id="cfe-status" name="status" defaultValue={data.filters.status}>
-              <option value="">All outcomes</option>
-              {[...VALID_STATUSES].map((item) => <option key={item} value={item}>{humanize(item)}</option>)}
-            </select>
-          </div>
-          <div className="cfe-field">
-            <label htmlFor="cfe-search">Search order, rule or reason</label>
-            <input id="cfe-search" name="q" defaultValue={data.filters.search} placeholder="Order #1001, VIP, etc." maxLength={120} />
-          </div>
-          <div style={{display:"flex",gap:7}}>
-            <button className="cfe-button" type="submit">Apply filters</button>
-            <a className="cfe-button cfe-button--quiet" href="/app/automation-history">Reset</a>
-          </div>
-        </form>
+        <details className="cfe-quick-details">
+          <summary>Filter activity</summary>
+          <form method="get" className="cfe-filters">
+            <div className="cfe-field">
+              <label htmlFor="cfe-rule">Automation</label>
+              <select id="cfe-rule" name="ruleId" defaultValue={data.filters.ruleId}>
+                <option value="">All automations</option>
+                {data.rules.map((rule) => <option key={rule.id} value={rule.id}>{rule.name}</option>)}
+              </select>
+            </div>
+            <div className="cfe-field">
+              <label htmlFor="cfe-status">Outcome</label>
+              <select id="cfe-status" name="status" defaultValue={data.filters.status}>
+                <option value="">All outcomes</option>
+                {[...VALID_STATUSES].map((item) => <option key={item} value={item}>{humanize(item)}</option>)}
+              </select>
+            </div>
+            <div className="cfe-field">
+              <label htmlFor="cfe-search">Search order, rule or reason</label>
+              <input id="cfe-search" name="q" defaultValue={data.filters.search} placeholder="Order #1001, VIP, etc." maxLength={120} />
+            </div>
+            <div style={{display:"flex",gap:7}}>
+              <button className="cfe-button" type="submit">Apply filters</button>
+              <a className="cfe-button cfe-button--quiet" href="/app/automation-history">Reset</a>
+            </div>
+          </form>
+        </details>
 
         <section className="cfe-panel">
           <div className="cfe-panel-head">
