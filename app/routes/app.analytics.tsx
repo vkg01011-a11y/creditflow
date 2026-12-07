@@ -153,19 +153,20 @@ export default function StoreCreditAnalyticsPage() {
           </section>
 
           <section className="ppa-card">
-            <h2>Repeat purchase insight</h2>
-            <p className="ppa-help">Subsequent fulfilled orders observed for customers who received rewards during this period.</p>
-            <div className="ppa-currency"><span>Subsequent fulfilled orders observed</span><strong>{data.coverage.repeatOrderCount.toString()}</strong></div>
-            <div className="ppa-currency" style={{ marginTop: 8 }}><span>Customers with a later fulfilled order</span><strong>{data.coverage.repeatCustomerCount.toString()}</strong></div>
-            <p className="ppa-help" style={{ marginTop: 10, marginBottom: 0 }}>Observed timing does not prove the reward caused a purchase.</p>
-          </section>
-
-          <section className="ppa-card">
             <h2>Recent transactions</h2>
             <p className="ppa-help">Customer and order details are kept private.</p>
             {data.recentTransactions.length ? <div className="ppa-table-wrap"><table className="ppa-table"><thead><tr><th>Date (UTC)</th><th>Activity</th><th>Shopify event</th><th>Amount</th></tr></thead><tbody>{data.recentTransactions.map((row) => <tr key={`${row.id}-${row.createdAt}`}><td>{formatTimestamp(row.createdAt)}</td><td>{categoryLabel(row.category)}</td><td>{row.event.replaceAll("_", " ")}</td><td>{formatMoney(row.amount, row.currencyCode)}</td></tr>)}</tbody></table></div> : <p className="ppa-help">No transactions to display.</p>}
           </section>
         </div>
+
+        <details className="ppa-details">
+          <summary>Repeat purchase insights</summary>
+          <div className="ppa-details-content">
+            <p>Subsequent fulfilled orders observed for customers who received rewards during this period: <strong>{data.coverage.repeatOrderCount.toLocaleString()}</strong>.</p>
+            <p>Customers with a later fulfilled order: <strong>{data.coverage.repeatCustomerCount.toLocaleString()}</strong>.</p>
+            <p>Observed timing does not prove the reward caused a purchase.</p>
+          </div>
+        </details>
       </div>
     </s-page>
   );
