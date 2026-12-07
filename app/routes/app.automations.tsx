@@ -2142,17 +2142,11 @@ export default function AutomationsPage() {
           </div>
 
           <div className="cfa-head-actions">
-            <Link
-              className="cfa-button cfa-button--quiet"
-              to="/app/automation-simulator"
-            >
-              Preview a reward
-            </Link>
             <button
               className="cfa-button cfa-button--primary"
               onClick={openCreate}
             >
-              + Create reward
+              Create reward
             </button>
           </div>
         </header>
@@ -2191,16 +2185,6 @@ export default function AutomationsPage() {
             <div className="cfa-stat-note">Temporarily disabled</div>
           </article>
         </section>
-
-        <div className="cfa-info">
-          <span className="cfa-info-mark">i</span>
-          <span>
-            <strong>Current trigger:</strong> Order fulfilled.
-            Rules run by priority, lowest number first. The first matching
-            rule wins; rewards do not stack. Editing affects future order
-            evaluations only.
-          </span>
-        </div>
 
         <div className="cfa-tools">
           <input
