@@ -429,9 +429,8 @@ export default function NotificationsPage() {
         {error ? <div className="cfe-alert cfe-alert--error">{error}</div> : null}
         {success ? <div className="cfe-alert cfe-alert--success">{success}</div> : null}
 
-        <fetcher.Form method="post">
-          <div className="cfe-layout">
-            <section className="cfe-panel">
+        <div className="cfe-layout">
+          <fetcher.Form method="post" className="cfe-panel">
               <div>
                 <h2>Notifications</h2>
                 <p className="cfe-muted">Choose how customers receive store-credit updates.</p>
@@ -573,9 +572,9 @@ export default function NotificationsPage() {
                 <span className="cfe-note">Shopify remains the source of truth for credit balances.</span>
                 <button className="cfe-save" type="submit" disabled={saving}>{saving ? "Saving…" : "Save email settings"}</button>
               </div>
-            </section>
+          </fetcher.Form>
 
-            <aside className="cfe-panel">
+          <aside className="cfe-panel">
               <div className="cfe-row cfe-row--between">
                 <h2>Preview</h2>
                 <span className="cfe-hint">Sample customer</span>
@@ -623,9 +622,8 @@ export default function NotificationsPage() {
               {testFetcher.data?.error ? <div className="cfe-alert cfe-alert--error" role="alert">{testFetcher.data.error}</div> : null}
               {testFetcher.data?.message ? <div className="cfe-alert cfe-alert--success" role="status">{testFetcher.data.message}</div> : null}
               <p className="cfe-note">Resend accepting a request does not guarantee inbox delivery; the sending domain must be verified.</p>
-            </aside>
-          </div>
-        </fetcher.Form>
+          </aside>
+        </div>
       </div>
     </s-page>
   );
