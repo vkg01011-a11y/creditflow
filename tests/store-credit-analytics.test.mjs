@@ -39,6 +39,23 @@ test("aggregates actual transaction magnitudes by currency and selected time ran
   assert.equal(result.recent.length, 3);
 });
 
+test("aggregates negative Shopify debit amounts by absolute transaction magnitude", () => {
+  const result = aggregateStoreCreditTransactions([
+    {
+      id: "negative-redemption",
+      __typename: "StoreCreditAccountDebitTransaction",
+      event: "ORDER_PAYMENT",
+      origin: { __typename: "OrderTransaction" },
+      createdAt: "2026-12-07T12:00:00Z",
+      amount: { amount: "-0.50", currencyCode: "USD" },
+    },
+  ]);
+
+  assert.equal(result.byCurrency.USD.REDEMPTION.amount, "0.50");
+  assert.equal(result.byCurrency.USD.REDEMPTION.count, 1);
+  assert.equal(result.recent[0].amount, "0.50");
+});
+
 test("aggregates live account balances without combining currencies", () => {
   assert.deepEqual(aggregateNativeStoreCreditBalances([
     { balance: { amount: "10.25", currencyCode: "USD" } },
