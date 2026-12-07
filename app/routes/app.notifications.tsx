@@ -413,10 +413,10 @@ export default function NotificationsPage() {
   return (
     <s-page heading="Customer emails">
       <div className="cfe-page">
-        <style>{`.cfe-page{display:grid;gap:18px;padding:8px 0 36px;color:#202a26}.cfe-intro{margin:0;color:#65736b;font-size:13px;line-height:1.65;max-width:900px}.cfe-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);gap:16px;align-items:start}.cfe-card{background:#fff;border:1px solid #e2e8e4;border-radius:14px;padding:18px;display:grid;gap:15px;min-width:0}.cfe-card h2{font-size:15px;margin:0}.cfe-card p{margin:0;color:#65736b;font-size:12px;line-height:1.6}.cfe-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cfe-field{display:grid;gap:6px;min-width:0}.cfe-field-label{font-size:12px;font-weight:650;color:#35443c}.cfe-field input,.cfe-field textarea,.cfe-select{width:100%;box-sizing:border-box;border:1px solid #d7dfda;border-radius:8px;background:#fff;padding:10px 11px;font:inherit;font-size:13px;color:#202a26}.cfe-field textarea{resize:vertical;line-height:1.5}.cfe-hint{font-size:11px;color:#78847d;line-height:1.45}.cfe-divider{height:1px;background:#edf0ed}.cfe-section-title{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#64736a}.cfe-mode{border:1px solid #e3e9e5;border-radius:10px;padding:12px;display:grid;gap:8px}.cfe-mode label{display:flex;gap:9px;align-items:flex-start;font-size:13px}.cfe-checks{display:flex;flex-wrap:wrap;gap:14px}.cfe-checks label{display:flex;gap:6px;align-items:center;font-size:12px}.cfe-status{font-size:11px;border-radius:20px;padding:5px 9px;font-weight:700;background:#f3f5f3;color:#55635b}.cfe-status--ok{background:#e8f4ec;color:#236240}.cfe-status--bad{background:#fff1dd;color:#80571d}.cfe-preview{border:1px solid #e2e8e4;border-radius:14px;background:#f4f7f5;padding:16px;display:grid;gap:12px;position:sticky;top:16px}.cfe-preview-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.cfe-preview-subject{color:#6c7972;font-size:11px}.cfe-mail{max-width:520px;margin:0 auto;background:white;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(22,42,30,.07);width:100%}.cfe-mail-head{padding:30px 24px;text-align:center;border-top:5px solid #176B5B}.cfe-mail-brand{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#75827b;font-weight:700;margin-bottom:18px}.cfe-mail-title{font-size:25px;line-height:1.18;font-weight:750;letter-spacing:-.5px;margin:0 0 14px;color:#202a26}.cfe-mail-copy{font-size:13px;line-height:1.7;color:#65736b;margin:0 0 22px;white-space:pre-wrap}.cfe-mail-button{display:inline-block;border-radius:8px;padding:12px 18px;color:#fff;font-size:12px;font-weight:750}.cfe-mail-foot{background:#f8faf8;text-align:center;padding:16px;color:#7b8780;font-size:10px;line-height:1.5}.cfe-notice{background:#f7f9f7;border:1px solid #e5ebe6;border-radius:10px;padding:12px;font-size:12px;line-height:1.6;color:#5f6e65}.cfe-alert{border-radius:9px;padding:11px 13px;font-size:12px;line-height:1.5}.cfe-alert--error{background:#fff0ee;color:#933d32}.cfe-alert--success{background:#eaf5ed;color:#27623f}.cfe-save{border:0;border-radius:9px;background:#193c31;color:white;font-weight:700;padding:12px 18px;font-size:13px;cursor:pointer}.cfe-save:disabled{opacity:.55;cursor:wait}.cfe-colour{width:46px;height:38px;padding:2px;border:1px solid #d7dfda;border-radius:8px;background:#fff}.cfe-inline{display:flex;gap:12px;align-items:center;flex-wrap:wrap}@media(max-width:900px){.cfe-grid{grid-template-columns:1fr}.cfe-preview{position:static}}@media(max-width:600px){.cfe-fields{grid-template-columns:1fr}}`}</style>
+        <style>{`.cfe-page{display:grid;gap:18px;padding:8px 0 36px;color:#202a26}.cfe-intro{margin:0;color:#65736b;font-size:13px;line-height:1.65;max-width:900px}.cfe-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);gap:16px;align-items:start}.cfe-card{background:#fff;border:1px solid #e2e8e4;border-radius:14px;padding:18px;display:grid;gap:15px;min-width:0}.cfe-card h2{font-size:15px;margin:0}.cfe-card p{margin:0;color:#65736b;font-size:12px;line-height:1.6}.cfe-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cfe-field{display:grid;gap:6px;min-width:0}.cfe-field-label{font-size:12px;font-weight:650;color:#35443c}.cfe-field input,.cfe-field textarea,.cfe-select{width:100%;box-sizing:border-box;border:1px solid #d7dfda;border-radius:8px;background:#fff;padding:10px 11px;font:inherit;font-size:13px;color:#202a26}.cfe-field textarea{resize:vertical;line-height:1.5}.cfe-hint{font-size:11px;color:#78847d;line-height:1.45}.cfe-divider{height:1px;background:#edf0ed}.cfe-section-title{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#64736a}.cfe-mode{border:1px solid #e3e9e5;border-radius:10px;padding:12px;display:grid;gap:8px}.cfe-mode label{display:flex;gap:9px;align-items:flex-start;font-size:13px}.cfe-checks{display:flex;flex-wrap:wrap;gap:14px}.cfe-checks label{display:flex;gap:6px;align-items:center;font-size:12px}.cfe-status{font-size:11px;border-radius:20px;padding:5px 9px;font-weight:700;background:#f3f5f3;color:#55635b}.cfe-status--ok{background:#e8f4ec;color:#236240}.cfe-status--bad{background:#fff1dd;color:#80571d}.cfe-preview{border:1px solid #e2e8e4;border-radius:14px;background:#f4f7f5;padding:16px;display:grid;gap:12px;position:sticky;top:16px}.cfe-collapsible,.cfe-preview-disclosure{border:1px solid #e5ebe6;border-radius:10px;background:#fbfcfb;padding:12px}.cfe-collapsible>summary,.cfe-preview-disclosure>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none;color:#34463a;font-size:12px;font-weight:680}.cfe-collapsible>summary::-webkit-details-marker,.cfe-preview-disclosure>summary::-webkit-details-marker{display:none}.cfe-collapsible>summary span{color:#87938a;font-size:10px;font-weight:550}.cfe-collapsible-body{display:grid;gap:12px;margin-top:13px;padding-top:12px;border-top:1px solid #e9efea}.cfe-preview-disclosure{background:#fff}.cfe-preview-disclosure[open]{padding:0;border:0;background:transparent}.cfe-preview-disclosure[open]>summary{margin-bottom:8px}.cfe-preview-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.cfe-preview-subject{color:#6c7972;font-size:11px}.cfe-mail{max-width:520px;margin:0 auto;background:white;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(22,42,30,.07);width:100%}.cfe-mail-head{padding:30px 24px;text-align:center;border-top:5px solid #176B5B}.cfe-mail-brand{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#75827b;font-weight:700;margin-bottom:18px}.cfe-mail-title{font-size:25px;line-height:1.18;font-weight:750;letter-spacing:-.5px;margin:0 0 14px;color:#202a26}.cfe-mail-copy{font-size:13px;line-height:1.7;color:#65736b;margin:0 0 22px;white-space:pre-wrap}.cfe-mail-button{display:inline-block;border-radius:8px;padding:12px 18px;color:#fff;font-size:12px;font-weight:750}.cfe-mail-foot{background:#f8faf8;text-align:center;padding:16px;color:#7b8780;font-size:10px;line-height:1.5}.cfe-notice{background:#f7f9f7;border:1px solid #e5ebe6;border-radius:10px;padding:12px;font-size:12px;line-height:1.6;color:#5f6e65}.cfe-alert{border-radius:9px;padding:11px 13px;font-size:12px;line-height:1.5}.cfe-alert--error{background:#fff0ee;color:#933d32}.cfe-alert--success{background:#eaf5ed;color:#27623f}.cfe-save{border:0;border-radius:9px;background:#193c31;color:white;font-weight:700;padding:12px 18px;font-size:13px;cursor:pointer}.cfe-save:disabled{opacity:.55;cursor:wait}.cfe-colour{width:46px;height:38px;padding:2px;border:1px solid #d7dfda;border-radius:8px;background:#fff}.cfe-inline{display:flex;gap:12px;align-items:center;flex-wrap:wrap}@media(max-width:900px){.cfe-grid{grid-template-columns:1fr}.cfe-preview{position:static}}@media(max-width:600px){.cfe-fields{grid-template-columns:1fr}}`}</style>
 
         <p className="cfe-intro">
-          Configure transactional emails for store-credit rewards, expiry reminders and confirmed refund reversals. Shopify remains the source of truth for every credit balance and expiry.
+          Choose how customers hear about their store credit. Keep Shopify emails, or use your own branded design.
         </p>
 
         {!data.emailProviderConfigured ? (
@@ -492,8 +492,9 @@ export default function NotificationsPage() {
                 </label>
               </div>
 
-              <div className="cfe-divider" />
-              <div className="cfe-section-title">Brand identity</div>
+              <details className="cfe-collapsible">
+                <summary>Brand identity <span>Optional</span></summary>
+                <div className="cfe-collapsible-body">
               <div className="cfe-fields">
                 <Field label="Sender display name" name="senderName" value={settings.senderName} onChange={(v) => update("senderName", v)} maxLength={100} />
                 <Field label="Reply-to email" name="replyToEmail" value={settings.replyToEmail} onChange={(v) => update("replyToEmail", v)} maxLength={254} />
@@ -505,22 +506,31 @@ export default function NotificationsPage() {
                     <span className="cfe-hint">{settings.accentColor}</span>
                   </span>
                 </label>
-              </div>
+                </div>
+              </details>
 
               <div className="cfe-divider" />
-              <div className="cfe-section-title">Credit issued content</div>
+              <details className="cfe-collapsible">
+                <summary>Credit issued email <span>Customize</span></summary>
+                <div className="cfe-collapsible-body">
               <Field label="Email subject" name="issuedSubject" value={settings.issuedSubject} onChange={(v) => update("issuedSubject", v)} maxLength={180} />
               <Field label="Headline" name="issuedHeadline" value={settings.issuedHeadline} onChange={(v) => update("issuedHeadline", v)} maxLength={120} />
               <MessageField label="Message" name="issuedMessage" value={settings.issuedMessage} onChange={(v) => update("issuedMessage", v)} maxLength={500} hint="Tokens: {{ shop_name }}, {{ customer_first_name }}, {{ credit_amount }}" />
               <Field label="Button text" name="issuedCtaLabel" value={settings.issuedCtaLabel} onChange={(v) => update("issuedCtaLabel", v)} maxLength={40} />
+                </div>
+              </details>
 
               <div className="cfe-divider" />
-              <div className="cfe-section-title">Refund and reward reversal content</div>
+              <details className="cfe-collapsible">
+                <summary>Refund adjustment email <span>Customize</span></summary>
+                <div className="cfe-collapsible-body">
               <p>Customers are notified only after Shopify confirms that the reward credit debit succeeded. The email explains the reward amount adjusted and preserves any remaining Store Credit.</p>
               <Field label="Email subject" name="reversalSubject" value={settings.reversalSubject} onChange={(v) => update("reversalSubject", v)} maxLength={180} />
               <Field label="Headline" name="reversalHeadline" value={settings.reversalHeadline} onChange={(v) => update("reversalHeadline", v)} maxLength={120} />
               <MessageField label="Message" name="reversalMessage" value={settings.reversalMessage} onChange={(v) => update("reversalMessage", v)} maxLength={500} hint="Tokens: {{ shop_name }}, {{ customer_first_name }}, {{ reversed_amount }}, {{ refund_reference }}" />
               <Field label="Button text" name="reversalCtaLabel" value={settings.reversalCtaLabel} onChange={(v) => update("reversalCtaLabel", v)} maxLength={40} />
+                </div>
+              </details>
 
               <div className="cfe-divider" />
               <div className="cfe-inline">
@@ -556,20 +566,25 @@ export default function NotificationsPage() {
                 ))}
               </div>
 
-              <div className="cfe-divider" />
-              <div className="cfe-section-title">Expiry reminder content</div>
+              <details className="cfe-collapsible">
+                <summary>Expiry reminder email <span>Customize</span></summary>
+                <div className="cfe-collapsible-body">
               <Field label="Email subject" name="expirySubject" value={settings.expirySubject} onChange={(v) => update("expirySubject", v)} maxLength={180} />
               <Field label="Headline" name="expiryHeadline" value={settings.expiryHeadline} onChange={(v) => update("expiryHeadline", v)} maxLength={120} />
               <MessageField label="Message" name="expiryMessage" value={settings.expiryMessage} onChange={(v) => update("expiryMessage", v)} maxLength={500} hint="Tokens: {{ shop_name }}, {{ customer_first_name }}, {{ remaining_amount }}, {{ expiry_date }}" />
               <Field label="Button text" name="expiryCtaLabel" value={settings.expiryCtaLabel} onChange={(v) => update("expiryCtaLabel", v)} maxLength={40} />
               <MessageField label="Footer note" name="footerText" value={settings.footerText} onChange={(v) => update("footerText", v)} maxLength={240} />
+                </div>
+              </details>
 
               <button className="cfe-save" type="submit" disabled={saving}>
                 {saving ? "Saving settings…" : "Save email settings"}
               </button>
             </div>
 
-            <aside className="cfe-preview">
+            <details className="cfe-preview-disclosure">
+              <summary>Preview email</summary>
+              <div className="cfe-preview">
               <div className="cfe-preview-top">
                 <div>
                   <div className="cfe-section-title">Live email preview</div>
@@ -597,7 +612,8 @@ export default function NotificationsPage() {
                 • Expiry reminders are sent only for issued credits with a remaining Shopify balance.<br />
                 • Emails are transactional and do not subscribe customers to marketing campaigns.
               </div>
-            </aside>
+              </div>
+            </details>
           </div>
         </fetcher.Form>
 
