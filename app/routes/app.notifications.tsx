@@ -505,6 +505,7 @@ export default function NotificationsPage() {
                     <span className="cfe-hint">{settings.accentColor}</span>
                   </span>
                 </label>
+              </div>
                 </div>
               </details>
 
