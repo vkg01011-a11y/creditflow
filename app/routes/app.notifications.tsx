@@ -353,47 +353,18 @@ export default function NotificationsPage() {
   const fetcher = useFetcher<ActionResponse>();
   const testFetcher = useFetcher<ActionResponse>();
   const [settings, setSettings] = useState<Settings>(data.settings ?? DEFAULT_SETTINGS);
-  const [previewType, setPreviewType] = useState<"issued" | "expiry" | "reversed">("issued");
+  const [templateType, setTemplateType] = useState<"issued" | "expiry" | "reversed">("issued");
   const [testType, setTestType] = useState<"issued" | "expiring" | "reversed">("issued");
   const [testRecipient, setTestRecipient] = useState("");
   const [previewSubmissionId, setPreviewSubmissionId] = useState("");
 
   useEffect(() => {
-    if (fetcher.data?.settings) {
-      setSettings(fetcher.data.settings);
-    }
+    if (fetcher.data?.settings) setSettings(fetcher.data.settings);
   }, [fetcher.data]);
 
   useEffect(() => {
     setPreviewSubmissionId(window.crypto.randomUUID());
   }, [testFetcher.data]);
-
-  const preview = useMemo(() => {
-    const text = previewType === "issued" ? settings.issuedMessage
-      : previewType === "expiry" ? settings.expiryMessage : settings.reversalMessage;
-    const values = {
-      shop_name: "Your Store",
-      customer_first_name: "Alex",
-      credit_amount: "₹250.00",
-      remaining_amount: "₹180.00",
-      expiry_date: "30 November 2026",
-      reward_reason: "your example order #1001",
-      reversed_amount: "₹50.00",
-      refund_reference: "#1001",
-    };
-    return {
-      subject: replacePreviewTokens(
-        previewType === "issued" ? settings.issuedSubject : previewType === "expiry" ? settings.expirySubject : settings.reversalSubject,
-        values,
-      ),
-      headline: replacePreviewTokens(
-        previewType === "issued" ? settings.issuedHeadline : previewType === "expiry" ? settings.expiryHeadline : settings.reversalHeadline,
-        values,
-      ),
-      message: replacePreviewTokens(text, values),
-      cta: previewType === "issued" ? settings.issuedCtaLabel : previewType === "expiry" ? settings.expiryCtaLabel : settings.reversalCtaLabel,
-    };
-  }, [settings, previewType]);
 
   const update = <K extends keyof Settings>(key: K, value: Settings[K]) => {
     setSettings((current) => ({
@@ -405,253 +376,258 @@ export default function NotificationsPage() {
     }));
   };
 
-  const days = [7, 3, 1];
+  const preview = useMemo(() => {
+    const values = {
+      shop_name: "Your Store",
+      customer_first_name: "Alex",
+      credit_amount: "₹250.00",
+      remaining_amount: "₹180.00",
+      expiry_date: "30 November 2026",
+      reward_reason: "your example order #1001",
+      reversed_amount: "₹50.00",
+      refund_reference: "#1001",
+    };
+    const subject = templateType === "issued" ? settings.issuedSubject
+      : templateType === "expiry" ? settings.expirySubject : settings.reversalSubject;
+    const headline = templateType === "issued" ? settings.issuedHeadline
+      : templateType === "expiry" ? settings.expiryHeadline : settings.reversalHeadline;
+    const message = templateType === "issued" ? settings.issuedMessage
+      : templateType === "expiry" ? settings.expiryMessage : settings.reversalMessage;
+    const cta = templateType === "issued" ? settings.issuedCtaLabel
+      : templateType === "expiry" ? settings.expiryCtaLabel : settings.reversalCtaLabel;
+    return {
+      subject: replacePreviewTokens(subject, values),
+      headline: replacePreviewTokens(headline, values),
+      message: replacePreviewTokens(message, values),
+      cta,
+    };
+  }, [settings, templateType]);
+
   const saving = fetcher.state !== "idle";
   const error = fetcher.data?.error ?? null;
   const success = fetcher.data?.message ?? null;
+  const days = [7, 3, 1];
 
   return (
     <s-page heading="Customer emails">
       <div className="cfe-page">
-        <style>{`.cfe-page{display:grid;gap:18px;padding:8px 0 36px;color:#202a26}.cfe-intro{margin:0;color:#65736b;font-size:13px;line-height:1.65;max-width:900px}.cfe-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);gap:16px;align-items:start}.cfe-card{background:#fff;border:1px solid #e2e8e4;border-radius:14px;padding:18px;display:grid;gap:15px;min-width:0}.cfe-card h2{font-size:15px;margin:0}.cfe-card p{margin:0;color:#65736b;font-size:12px;line-height:1.6}.cfe-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cfe-field{display:grid;gap:6px;min-width:0}.cfe-field-label{font-size:12px;font-weight:650;color:#35443c}.cfe-field input,.cfe-field textarea,.cfe-select{width:100%;box-sizing:border-box;border:1px solid #d7dfda;border-radius:8px;background:#fff;padding:10px 11px;font:inherit;font-size:13px;color:#202a26}.cfe-field textarea{resize:vertical;line-height:1.5}.cfe-hint{font-size:11px;color:#78847d;line-height:1.45}.cfe-divider{height:1px;background:#edf0ed}.cfe-section-title{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#64736a}.cfe-mode{border:1px solid #e3e9e5;border-radius:10px;padding:12px;display:grid;gap:8px}.cfe-mode label{display:flex;gap:9px;align-items:flex-start;font-size:13px}.cfe-checks{display:flex;flex-wrap:wrap;gap:14px}.cfe-checks label{display:flex;gap:6px;align-items:center;font-size:12px}.cfe-status{font-size:11px;border-radius:20px;padding:5px 9px;font-weight:700;background:#f3f5f3;color:#55635b}.cfe-status--ok{background:#e8f4ec;color:#236240}.cfe-status--bad{background:#fff1dd;color:#80571d}.cfe-preview{border:1px solid #e2e8e4;border-radius:14px;background:#f4f7f5;padding:16px;display:grid;gap:12px;position:sticky;top:16px}.cfe-collapsible,.cfe-preview-disclosure{border:1px solid #e5ebe6;border-radius:10px;background:#fbfcfb;padding:12px}.cfe-collapsible>summary,.cfe-preview-disclosure>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none;color:#34463a;font-size:12px;font-weight:680}.cfe-collapsible>summary::-webkit-details-marker,.cfe-preview-disclosure>summary::-webkit-details-marker{display:none}.cfe-collapsible>summary span{color:#87938a;font-size:10px;font-weight:550}.cfe-collapsible-body{display:grid;gap:12px;margin-top:13px;padding-top:12px;border-top:1px solid #e9efea}.cfe-preview-disclosure{background:#fff}.cfe-preview-disclosure[open]{padding:0;border:0;background:transparent}.cfe-preview-disclosure[open]>summary{margin-bottom:8px}.cfe-setup-details{padding:10px 12px;border:1px solid #e4ebe5;border-radius:9px;background:#fbfcfb;color:#637067;font-size:11px}.cfe-setup-details summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;color:#43554a;font-weight:680;list-style:none}.cfe-setup-details summary::-webkit-details-marker{display:none}.cfe-setup-details summary span{color:#89948c;font-size:10px;font-weight:550}.cfe-test-disclosure{border:1px solid #e4ebe5;border-radius:10px;background:#fff;padding:12px}.cfe-test-disclosure>summary{cursor:pointer;color:#43554a;font-size:12px;font-weight:680;list-style:none}.cfe-test-disclosure>summary::-webkit-details-marker{display:none}.cfe-test-disclosure[open]{display:grid;gap:12px}.cfe-test-disclosure .cfe-card{border:0;padding:4px 2px 2px;box-shadow:none}.cfe-setup-details>div{display:grid;gap:6px;margin-top:10px;line-height:1.55}.cfe-setup-details p{margin:0;color:#6f7c73;font-size:11px;line-height:1.55;overflow-wrap:anywhere}.cfe-preview-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.cfe-preview-subject{color:#6c7972;font-size:11px}.cfe-mail{max-width:520px;margin:0 auto;background:white;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(22,42,30,.07);width:100%}.cfe-mail-head{padding:30px 24px;text-align:center;border-top:5px solid #176B5B}.cfe-mail-brand{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#75827b;font-weight:700;margin-bottom:18px}.cfe-mail-title{font-size:25px;line-height:1.18;font-weight:750;letter-spacing:-.5px;margin:0 0 14px;color:#202a26}.cfe-mail-copy{font-size:13px;line-height:1.7;color:#65736b;margin:0 0 22px;white-space:pre-wrap}.cfe-mail-button{display:inline-block;border-radius:8px;padding:12px 18px;color:#fff;font-size:12px;font-weight:750}.cfe-mail-foot{background:#f8faf8;text-align:center;padding:16px;color:#7b8780;font-size:10px;line-height:1.5}.cfe-notice{background:#f7f9f7;border:1px solid #e5ebe6;border-radius:10px;padding:12px;font-size:12px;line-height:1.6;color:#5f6e65}.cfe-alert{border-radius:9px;padding:11px 13px;font-size:12px;line-height:1.5}.cfe-alert--error{background:#fff0ee;color:#933d32}.cfe-alert--success{background:#eaf5ed;color:#27623f}.cfe-save{border:0;border-radius:9px;background:#193c31;color:white;font-weight:700;padding:12px 18px;font-size:13px;cursor:pointer}.cfe-save:disabled{opacity:.55;cursor:wait}.cfe-colour{width:46px;height:38px;padding:2px;border:1px solid #d7dfda;border-radius:8px;background:#fff}.cfe-inline{display:flex;gap:12px;align-items:center;flex-wrap:wrap}@media(max-width:900px){.cfe-grid{grid-template-columns:1fr}.cfe-preview{position:static}}@media(max-width:600px){.cfe-fields{grid-template-columns:1fr}}`}</style>
+        <style>{".cfe-page{display:grid;gap:14px;padding:4px 0 28px;color:#202a26}.cfe-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.cfe-muted{margin:0;color:#68766e;font-size:12px;line-height:1.5}.cfe-plan{font-size:12px;color:#68766e}.cfe-plan a{font-weight:650}.cfe-statusline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:#67766c}.cfe-dot{width:7px;height:7px;border-radius:50%;display:inline-block;background:#c18a42}.cfe-dot--ok{background:#36845b}.cfe-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(290px,.9fr);gap:14px;align-items:start}.cfe-panel{background:#fff;border:1px solid #e1e8e3;border-radius:12px;padding:15px;display:grid;gap:13px;min-width:0}.cfe-panel h2{font-size:14px;margin:0}.cfe-panel h3{font-size:12px;margin:0;color:#48584e}.cfe-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.cfe-row--between{justify-content:space-between}.cfe-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cfe-field{display:grid;gap:5px;min-width:0}.cfe-field-label{font-size:11px;font-weight:650;color:#405047}.cfe-field input,.cfe-field textarea,.cfe-select{width:100%;box-sizing:border-box;border:1px solid #d9e1db;border-radius:7px;background:#fff;padding:8px 9px;font:inherit;font-size:12px;color:#202a26}.cfe-field textarea{resize:vertical;line-height:1.45;min-height:66px}.cfe-hint{font-size:10px;color:#7b887f;line-height:1.4}.cfe-mode-select{max-width:100%;min-width:250px;border:1px solid #d9e1db;border-radius:8px;padding:9px 10px;font-size:12px;background:#fff;color:#202a26}.cfe-divider{height:1px;background:#edf1ed}.cfe-tabs{display:flex;gap:5px;flex-wrap:wrap}.cfe-tab{border:1px solid #dce5de;background:#fff;color:#58665d;border-radius:7px;padding:7px 9px;font-size:11px;font-weight:650;cursor:pointer}.cfe-tab[aria-pressed=true]{background:#eaf2ed;color:#214b37;border-color:#bdd3c4}.cfe-colour{width:38px;height:32px;padding:2px;border:1px solid #d7dfda;border-radius:7px;background:#fff}.cfe-save{border:0;border-radius:8px;background:#193c31;color:white;font-weight:700;padding:10px 15px;font-size:12px;cursor:pointer}.cfe-save:disabled{opacity:.55;cursor:wait}.cfe-alert{border-radius:8px;padding:9px 11px;font-size:11px;line-height:1.5}.cfe-alert--error{background:#fff0ee;color:#933d32}.cfe-alert--success{background:#eaf5ed;color:#27623f}.cfe-preview{background:#f5f8f5;border:1px solid #e1e8e3;border-radius:12px;padding:13px;display:grid;gap:10px}.cfe-preview-meta{font-size:10px;color:#6f7c73;overflow-wrap:anywhere}.cfe-mail{background:#fff;border:1px solid #e8ede9;border-radius:9px;overflow:hidden}.cfe-mail-head{padding:23px 17px;text-align:center;border-top:4px solid #176B5B}.cfe-mail-brand{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#75827b;font-weight:700;margin-bottom:12px}.cfe-mail-title{font-size:19px;line-height:1.2;font-weight:750;margin:0 0 10px;color:#202a26}.cfe-mail-copy{font-size:11px;line-height:1.6;color:#65736b;margin:0 0 15px;white-space:pre-wrap}.cfe-mail-button{display:inline-block;border-radius:7px;padding:9px 13px;color:#fff;font-size:10px;font-weight:700}.cfe-mail-foot{background:#f8faf8;text-align:center;padding:11px;color:#7b8780;font-size:9px;line-height:1.5}.cfe-note{font-size:10px;color:#78847c;line-height:1.5}.cfe-days{display:flex;gap:12px;flex-wrap:wrap}.cfe-days label{display:flex;gap:5px;align-items:center;font-size:11px;color:#526158}.cfe-test{display:grid;grid-template-columns:minmax(200px,1fr) minmax(170px,.75fr) auto;gap:9px;align-items:end}.cfe-test .cfe-field{min-width:0}.cfe-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.cfe-brand-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:850px){.cfe-layout{grid-template-columns:1fr}.cfe-preview{order:2}}@media(max-width:600px){.cfe-fields,.cfe-brand-grid,.cfe-test{grid-template-columns:1fr}.cfe-mode-select{width:100%;min-width:0}}"} </style>
 
-        <p className="cfe-intro">
-          Choose how customers hear about their store credit. Keep Shopify emails, or use your own branded design.
-        </p>
+        <div className="cfe-topline">
+          <p className="cfe-muted">Set the customer email style and content in one place.</p>
+          <div className="cfe-statusline">
+            <span><i className={"cfe-dot" + (data.emailProviderConfigured ? " cfe-dot--ok" : "")} /> Resend credentials {data.emailProviderConfigured ? "found" : "missing"}</span>
+            <span>·</span>
+            <span><i className={"cfe-dot" + (data.emailTrackingConfigured ? " cfe-dot--ok" : "")} /> Delivery tracking {data.emailTrackingConfigured ? "ready" : "not set up"}</span>
+          </div>
+        </div>
 
-        {!data.emailProviderConfigured || !data.emailTrackingConfigured ? (
-          <details className="cfe-setup-details">
-            <summary>Email delivery setup <span>Admin configuration</span></summary>
-            <div>
-              {!data.emailProviderConfigured ? (
-                <p>Branded email delivery is not ready. An app administrator must configure a valid Resend API key and a sender address on a verified domain.</p>
-              ) : (
-                <p>Resend credentials are present. This does not verify that the API key works or that the sender domain is verified. Send a test email before enabling branded delivery.</p>
-              )}
-              {!data.emailTrackingConfigured ? (
-                <p>Delivery tracking also needs <strong>RESEND_WEBHOOK_SECRET</strong> and a registered webhook at <code>{data.emailWebhookUrl}</code>.</p>
-              ) : null}
-            </div>
-          </details>
-        ) : (
-          <div className="cfe-notice">Email provider settings are present. Send a test email before enabling branded delivery.</div>
-        )}
+        {!data.customEmailEntitled ? (
+          <div className="cfe-plan">Branded emails and expiry reminders are included with Professional and Business. <a href={data.billingUrl} target="_top" rel="noreferrer">View plans</a>.</div>
+        ) : null}
 
         {error ? <div className="cfe-alert cfe-alert--error">{error}</div> : null}
         {success ? <div className="cfe-alert cfe-alert--success">{success}</div> : null}
 
-        {!data.customEmailEntitled ? (
-          <div className="cfe-notice">
-            Branded emails and expiry reminders require Professional or Business. <a href={data.billingUrl} target="_top" rel="noreferrer">View plans</a>.
-          </div>
-        ) : null}
-
         <fetcher.Form method="post">
-          <div className="cfe-grid">
-            <div className="cfe-card">
+          <div className="cfe-layout">
+            <section className="cfe-panel">
               <div>
-                <h2>Customer notification mode</h2>
-                <p>Choose one channel for the reward lifecycle. Branded issue emails, opt-in expiry reminders, and confirmed reward-reversal messages use Pikmora Perks mode. Shopify native mode sends only Shopify&apos;s standard credit-issued notice.</p>
+                <h2>Notifications</h2>
+                <p className="cfe-muted">Choose how customers receive store-credit updates.</p>
               </div>
 
-              <div className="cfe-mode">
-                <label htmlFor="issued-email-mode-shopify" aria-label="Shopify native email">
-                  <input
-                    id="issued-email-mode-shopify"
-                    type="radio"
-                    name="issuedEmailMode"
-                    value="SHOPIFY_NATIVE"
-                    checked={settings.issuedEmailMode === "SHOPIFY_NATIVE"}
-                    onChange={() => update("issuedEmailMode", "SHOPIFY_NATIVE")}
-                  />
-                  <span><strong>Shopify native email</strong><br /><span className="cfe-hint">Shopify sends its standard store-credit email. Customize its template in Shopify Admin → Settings → Notifications.</span></span>
-                </label>
-                <label htmlFor="issued-email-mode-creditflow" aria-label="Pikmora Perks branded email">
-                  <input
-                    id="issued-email-mode-creditflow"
-                    type="radio"
-                    name="issuedEmailMode"
-                    value="CREDITFLOW_CUSTOM"
-                    disabled={!data.customEmailEntitled}
-                    checked={settings.issuedEmailMode === "CREDITFLOW_CUSTOM"}
-                    onChange={() => update("issuedEmailMode", "CREDITFLOW_CUSTOM")}
-                  />
-                  <span><strong>Pikmora Perks branded email</strong><br /><span className="cfe-hint">Send the custom issue design, and enable opt-in expiry and confirmed reversal messages. Shopify&apos;s native email is disabled for this grant to prevent duplicates.</span></span>
-                </label>
-                <label htmlFor="issued-email-mode-disabled" aria-label="Disable customer emails">
-                  <input
-                    id="issued-email-mode-disabled"
-                    type="radio"
-                    name="issuedEmailMode"
-                    value="DISABLED"
-                    checked={settings.issuedEmailMode === "DISABLED"}
-                    onChange={() => update("issuedEmailMode", "DISABLED")}
-                  />
-                  <span><strong>Disable customer emails</strong><br /><span className="cfe-hint">Credit is still issued normally; Shopify-native and Pikmora Perks customer emails are disabled for new rewards.</span></span>
-                </label>
-              </div>
+              <label className="cfe-field">
+                <span className="cfe-field-label">Email mode</span>
+                <select
+                  className="cfe-mode-select"
+                  name="issuedEmailMode"
+                  value={settings.issuedEmailMode}
+                  onChange={(event) => update("issuedEmailMode", event.currentTarget.value as Settings["issuedEmailMode"])}
+                >
+                  <option value="SHOPIFY_NATIVE">Shopify sends the standard credit email</option>
+                  <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Pikmora Perks branded emails</option>
+                  <option value="DISABLED">Turn off customer emails</option>
+                </select>
+              </label>
 
-              <details className="cfe-collapsible">
-                <summary>Brand identity <span>Optional</span></summary>
-                <div className="cfe-collapsible-body">
-              <div className="cfe-fields">
-                <Field label="Sender display name" name="senderName" value={settings.senderName} onChange={(v) => update("senderName", v)} maxLength={100} />
+              <div className="cfe-divider" />
+              <div className="cfe-row cfe-row--between">
+                <h3>Brand details</h3>
+                <span className="cfe-hint">Optional</span>
+              </div>
+              <div className="cfe-brand-grid">
+                <Field label="Sender name" name="senderName" value={settings.senderName} onChange={(v) => update("senderName", v)} maxLength={100} />
                 <Field label="Reply-to email" name="replyToEmail" value={settings.replyToEmail} onChange={(v) => update("replyToEmail", v)} maxLength={254} />
-                <Field label="Logo image URL" name="logoUrl" hint="Optional HTTPS image URL." value={settings.logoUrl} onChange={(v) => update("logoUrl", v)} maxLength={2048} />
+                <Field label="Logo URL" name="logoUrl" value={settings.logoUrl} onChange={(v) => update("logoUrl", v)} maxLength={2048} hint="HTTPS image URL" />
                 <label className="cfe-field">
-                  <span className="cfe-field-label">Brand accent colour</span>
-                  <span className="cfe-inline">
-                    <input className="cfe-colour" type="color" name="accentColor" value={settings.accentColor} onChange={(e) => update("accentColor", e.currentTarget.value)} />
+                  <span className="cfe-field-label">Brand colour</span>
+                  <span className="cfe-row">
+                    <input className="cfe-colour" type="color" name="accentColor" value={settings.accentColor} onChange={(event) => update("accentColor", event.currentTarget.value)} />
                     <span className="cfe-hint">{settings.accentColor}</span>
                   </span>
                 </label>
               </div>
-                </div>
-              </details>
 
               <div className="cfe-divider" />
-              <details className="cfe-collapsible">
-                <summary>Credit issued email <span>Customize</span></summary>
-                <div className="cfe-collapsible-body">
-              <Field label="Email subject" name="issuedSubject" value={settings.issuedSubject} onChange={(v) => update("issuedSubject", v)} maxLength={180} />
-              <Field label="Headline" name="issuedHeadline" value={settings.issuedHeadline} onChange={(v) => update("issuedHeadline", v)} maxLength={120} />
-              <MessageField label="Message" name="issuedMessage" value={settings.issuedMessage} onChange={(v) => update("issuedMessage", v)} maxLength={500} hint="Tokens: {{ shop_name }}, {{ customer_first_name }}, {{ credit_amount }}" />
-              <Field label="Button text" name="issuedCtaLabel" value={settings.issuedCtaLabel} onChange={(v) => update("issuedCtaLabel", v)} maxLength={40} />
-                </div>
-              </details>
-
-              <div className="cfe-divider" />
-              <details className="cfe-collapsible">
-                <summary>Refund adjustment email <span>Customize</span></summary>
-                <div className="cfe-collapsible-body">
-              <p>Customers are notified only after Shopify confirms that the reward credit debit succeeded. The email explains the reward amount adjusted and preserves any remaining Store Credit.</p>
-              <Field label="Email subject" name="reversalSubject" value={settings.reversalSubject} onChange={(v) => update("reversalSubject", v)} maxLength={180} />
-              <Field label="Headline" name="reversalHeadline" value={settings.reversalHeadline} onChange={(v) => update("reversalHeadline", v)} maxLength={120} />
-              <MessageField label="Message" name="reversalMessage" value={settings.reversalMessage} onChange={(v) => update("reversalMessage", v)} maxLength={500} hint="Tokens: {{ shop_name }}, {{ customer_first_name }}, {{ reversed_amount }}, {{ refund_reference }}" />
-              <Field label="Button text" name="reversalCtaLabel" value={settings.reversalCtaLabel} onChange={(v) => update("reversalCtaLabel", v)} maxLength={40} />
-                </div>
-              </details>
-
-              <div className="cfe-divider" />
-              <div className="cfe-inline">
-                <input
-                  type="checkbox"
-                  name="expiryReminderEnabled"
-                  value="true"
-                  disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM"}
-                  checked={settings.expiryReminderEnabled}
-                  onChange={(e) => update("expiryReminderEnabled", e.currentTarget.checked)}
-                />
-                <strong style={{fontSize:13}}>Send store-credit expiry reminders</strong>
+              <div className="cfe-row cfe-row--between">
+                <h3>Email content</h3>
+                <span className="cfe-hint">Choose a message to edit</span>
               </div>
-              <p>Pikmora Perks checks Shopify&apos;s actual remaining amount before sending. Reminders are not sent when the credit has already been fully spent.</p>
-              <div className="cfe-checks">
+              <div className="cfe-tabs" role="group" aria-label="Choose email template">
+                <button type="button" className="cfe-tab" aria-pressed={templateType === "issued"} onClick={() => setTemplateType("issued")}>Credit issued</button>
+                <button type="button" className="cfe-tab" aria-pressed={templateType === "expiry"} onClick={() => setTemplateType("expiry")}>Expiry reminder</button>
+                <button type="button" className="cfe-tab" aria-pressed={templateType === "reversed"} onClick={() => setTemplateType("reversed")}>Refund adjustment</button>
+              </div>
+
+              {templateType !== "issued" ? (
+                <>
+                  <input type="hidden" name="issuedSubject" value={settings.issuedSubject} />
+                  <input type="hidden" name="issuedHeadline" value={settings.issuedHeadline} />
+                  <input type="hidden" name="issuedMessage" value={settings.issuedMessage} />
+                  <input type="hidden" name="issuedCtaLabel" value={settings.issuedCtaLabel} />
+                </>
+              ) : (
+                <>
+                  <Field label="Email subject" name="issuedSubject" value={settings.issuedSubject} onChange={(v) => update("issuedSubject", v)} maxLength={180} />
+                  <Field label="Headline" name="issuedHeadline" value={settings.issuedHeadline} onChange={(v) => update("issuedHeadline", v)} maxLength={120} />
+                  <MessageField label="Message" name="issuedMessage" value={settings.issuedMessage} onChange={(v) => update("issuedMessage", v)} maxLength={500} hint="Available tokens: {{ shop_name }}, {{ customer_first_name }}, {{ credit_amount }}" />
+                  <Field label="Button text" name="issuedCtaLabel" value={settings.issuedCtaLabel} onChange={(v) => update("issuedCtaLabel", v)} maxLength={40} />
+                </>
+              )}
+
+              {templateType !== "expiry" ? (
+                <>
+                  <input type="hidden" name="expirySubject" value={settings.expirySubject} />
+                  <input type="hidden" name="expiryHeadline" value={settings.expiryHeadline} />
+                  <input type="hidden" name="expiryMessage" value={settings.expiryMessage} />
+                  <input type="hidden" name="expiryCtaLabel" value={settings.expiryCtaLabel} />
+                </>
+              ) : (
+                <>
+                  <Field label="Email subject" name="expirySubject" value={settings.expirySubject} onChange={(v) => update("expirySubject", v)} maxLength={180} />
+                  <Field label="Headline" name="expiryHeadline" value={settings.expiryHeadline} onChange={(v) => update("expiryHeadline", v)} maxLength={120} />
+                  <MessageField label="Message" name="expiryMessage" value={settings.expiryMessage} onChange={(v) => update("expiryMessage", v)} maxLength={500} hint="Available tokens: {{ shop_name }}, {{ customer_first_name }}, {{ remaining_amount }}, {{ expiry_date }}" />
+                  <Field label="Button text" name="expiryCtaLabel" value={settings.expiryCtaLabel} onChange={(v) => update("expiryCtaLabel", v)} maxLength={40} />
+                </>
+              )}
+
+              {templateType !== "reversed" ? (
+                <>
+                  <input type="hidden" name="reversalSubject" value={settings.reversalSubject} />
+                  <input type="hidden" name="reversalHeadline" value={settings.reversalHeadline} />
+                  <input type="hidden" name="reversalMessage" value={settings.reversalMessage} />
+                  <input type="hidden" name="reversalCtaLabel" value={settings.reversalCtaLabel} />
+                </>
+              ) : (
+                <>
+                  <p className="cfe-note">Sent only after Shopify confirms the reward-credit adjustment.</p>
+                  <Field label="Email subject" name="reversalSubject" value={settings.reversalSubject} onChange={(v) => update("reversalSubject", v)} maxLength={180} />
+                  <Field label="Headline" name="reversalHeadline" value={settings.reversalHeadline} onChange={(v) => update("reversalHeadline", v)} maxLength={120} />
+                  <MessageField label="Message" name="reversalMessage" value={settings.reversalMessage} onChange={(v) => update("reversalMessage", v)} maxLength={500} hint="Available tokens: {{ shop_name }}, {{ customer_first_name }}, {{ reversed_amount }}, {{ refund_reference }}" />
+                  <Field label="Button text" name="reversalCtaLabel" value={settings.reversalCtaLabel} onChange={(v) => update("reversalCtaLabel", v)} maxLength={40} />
+                </>
+              )}
+
+              <Field label="Email footer note" name="footerText" value={settings.footerText} onChange={(v) => update("footerText", v)} maxLength={240} />
+              <div className="cfe-divider" />
+              <div className="cfe-row cfe-row--between">
+                <div>
+                  <h3>Expiry reminders</h3>
+                  <p className="cfe-note">Only sent when Shopify confirms there is credit remaining.</p>
+                </div>
+                <label className="cfe-row" style={{fontSize:11}}>
+                  <input
+                    type="checkbox"
+                    name="expiryReminderEnabled"
+                    value="true"
+                    disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM"}
+                    checked={settings.expiryReminderEnabled}
+                    onChange={(event) => update("expiryReminderEnabled", event.currentTarget.checked)}
+                  />
+                  Enable
+                </label>
+              </div>
+              <div className="cfe-days">
                 {days.map((day) => (
                   <label key={day}>
                     <input
                       type="checkbox"
                       name="expiryReminderDays"
                       value={String(day)}
-                      disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM"}
+                      disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM" || !settings.expiryReminderEnabled}
                       checked={settings.expiryReminderDays.includes(day)}
-                      onChange={(e) => {
-                        const next = e.currentTarget.checked
+                      onChange={(event) => {
+                        const next = event.currentTarget.checked
                           ? [...settings.expiryReminderDays, day]
                           : settings.expiryReminderDays.filter((item) => item !== day);
                         update("expiryReminderDays", next.sort((a, b) => b - a));
                       }}
                     />
-                    {day} day{day === 1 ? "" : "s"} before
+                    {day} days before
                   </label>
                 ))}
               </div>
 
-              <details className="cfe-collapsible">
-                <summary>Expiry reminder email <span>Customize</span></summary>
-                <div className="cfe-collapsible-body">
-              <Field label="Email subject" name="expirySubject" value={settings.expirySubject} onChange={(v) => update("expirySubject", v)} maxLength={180} />
-              <Field label="Headline" name="expiryHeadline" value={settings.expiryHeadline} onChange={(v) => update("expiryHeadline", v)} maxLength={120} />
-              <MessageField label="Message" name="expiryMessage" value={settings.expiryMessage} onChange={(v) => update("expiryMessage", v)} maxLength={500} hint="Tokens: {{ shop_name }}, {{ customer_first_name }}, {{ remaining_amount }}, {{ expiry_date }}" />
-              <Field label="Button text" name="expiryCtaLabel" value={settings.expiryCtaLabel} onChange={(v) => update("expiryCtaLabel", v)} maxLength={40} />
-              <MessageField label="Footer note" name="footerText" value={settings.footerText} onChange={(v) => update("footerText", v)} maxLength={240} />
-                </div>
-              </details>
+              <div className="cfe-footer">
+                <span className="cfe-note">Shopify remains the source of truth for credit balances.</span>
+                <button className="cfe-save" type="submit" disabled={saving}>{saving ? "Saving…" : "Save email settings"}</button>
+              </div>
+            </section>
 
-              <button className="cfe-save" type="submit" disabled={saving}>
-                {saving ? "Saving settings…" : "Save email settings"}
-              </button>
-            </div>
-
-            <details className="cfe-preview-disclosure">
-              <summary>Preview email</summary>
+            <aside className="cfe-panel">
+              <div className="cfe-row cfe-row--between">
+                <h2>Preview</h2>
+                <span className="cfe-hint">Sample customer</span>
+              </div>
               <div className="cfe-preview">
-              <div className="cfe-preview-top">
-                <div>
-                  <div className="cfe-section-title">Live email preview</div>
-                  <div className="cfe-preview-subject">Subject: {preview.subject}</div>
+                <div className="cfe-preview-meta">Subject: {preview.subject}</div>
+                <div className="cfe-mail">
+                  <div className="cfe-mail-head" style={{borderTopColor:settings.accentColor}}>
+                    {settings.logoUrl && /^https:\/\//i.test(settings.logoUrl) ? <img src={settings.logoUrl} alt="Store logo" style={{maxWidth:120,maxHeight:40,objectFit:"contain",margin:"0 auto 12px",display:"block"}} /> : null}
+                    <div className="cfe-mail-brand">{settings.senderName || "Your Store"}</div>
+                    <h3 className="cfe-mail-title">{preview.headline || "Your store credit"}</h3>
+                    <p className="cfe-mail-copy">{replacePreviewTokens(preview.message, {shop_name:"Your Store",customer_first_name:"Alex",credit_amount:"₹250.00",remaining_amount:"₹180.00",expiry_date:"30 November 2026",reversed_amount:"₹50.00",refund_reference:"#1001"})}</p>
+                    <span className="cfe-mail-button" style={{background:settings.accentColor}}>{preview.cta || "Shop now"}</span>
+                  </div>
+                  <div className="cfe-mail-foot">{settings.footerText || "You received this email because your store credit account was updated."}<br />Store credit is managed securely by Shopify.</div>
                 </div>
-                <div className="cfe-inline">
-                  <button type="button" className="cfe-save" style={{padding:"7px 10px",fontSize:11,background:previewType === "issued" ? "#193c31" : "#84928a"}} onClick={() => setPreviewType("issued")}>Issued</button>
-                  <button type="button" className="cfe-save" style={{padding:"7px 10px",fontSize:11,background:previewType === "expiry" ? "#193c31" : "#84928a"}} onClick={() => setPreviewType("expiry")}>Expiry</button>
-                  <button type="button" className="cfe-save" style={{padding:"7px 10px",fontSize:11,background:previewType === "reversed" ? "#193c31" : "#84928a"}} onClick={() => setPreviewType("reversed")}>Refund</button>
-                </div>
+                <p className="cfe-note">Preview uses sample values. Actual amounts and dates come from Shopify.</p>
               </div>
-              <div className="cfe-mail">
-                <div className="cfe-mail-head" style={{borderTopColor:settings.accentColor}}>
-                  {settings.logoUrl && /^https:\/\//i.test(settings.logoUrl) ? <img src={settings.logoUrl} alt="Store logo" style={{maxWidth:150,maxHeight:54,objectFit:"contain",margin:"0 auto 18px",display:"block"}} /> : null}
-                  <div className="cfe-mail-brand">{settings.senderName || "Your Store"}</div>
-                  <h3 className="cfe-mail-title">{preview.headline || "Your store credit"}</h3>
-                  <p className="cfe-mail-copy">{preview.message}</p>
-                  <span className="cfe-mail-button" style={{background:settings.accentColor}}>{preview.cta || "Shop now"}</span>
-                </div>
-                <div className="cfe-mail-foot">{settings.footerText || "You received this email because your store credit account was updated."}<br />Store credit is managed securely by Shopify.</div>
+
+              <div className="cfe-divider" />
+              <div>
+                <h2>Send a test email</h2>
+                <p className="cfe-muted">Send a sample to your own inbox. No customer or credit balance is affected.</p>
               </div>
-              <div className="cfe-notice">
-                <strong>Email delivery notes</strong><br />
-                • Credit-issued emails use the mode selected above.<br />
-                • Expiry reminders are sent only for issued credits with a remaining Shopify balance.<br />
-                • Emails are transactional and do not subscribe customers to marketing campaigns.
-              </div>
-              </div>
-            </details>
+              <testFetcher.Form method="post" action="/api/email-preview" className="cfe-test">
+                <input type="hidden" name="submissionId" value={previewSubmissionId} />
+                <label className="cfe-field">
+                  <span className="cfe-field-label">Send to</span>
+                  <input type="email" name="recipient" value={testRecipient} maxLength={254} required onChange={(event) => setTestRecipient(event.currentTarget.value)} placeholder="you@example.com" />
+                </label>
+                <label className="cfe-field">
+                  <span className="cfe-field-label">Email type</span>
+                  <select className="cfe-select" name="type" value={testType} onChange={(event) => setTestType(event.currentTarget.value as "issued" | "expiring" | "reversed")}>
+                    <option value="issued">Credit issued</option>
+                    <option value="expiring">Expiry reminder</option>
+                    <option value="reversed">Refund adjustment</option>
+                  </select>
+                </label>
+                <button className="cfe-save" type="submit" disabled={!data.emailProviderConfigured || !data.customEmailEntitled || !previewSubmissionId || testFetcher.state !== "idle" || saving}>
+                  {testFetcher.state !== "idle" ? "Sending…" : "Send test"}
+                </button>
+              </testFetcher.Form>
+              {!data.emailProviderConfigured ? <p className="cfe-note">Test sending is unavailable until the email provider is configured.</p> : null}
+              {!data.customEmailEntitled ? <p className="cfe-note">Test branded emails on Professional or Business. <a href={data.billingUrl} target="_top" rel="noreferrer">View plans</a>.</p> : null}
+              {testFetcher.data?.error ? <div className="cfe-alert cfe-alert--error" role="alert">{testFetcher.data.error}</div> : null}
+              {testFetcher.data?.message ? <div className="cfe-alert cfe-alert--success" role="status">{testFetcher.data.message}</div> : null}
+              <p className="cfe-note">Resend accepting a request does not guarantee inbox delivery; the sending domain must be verified.</p>
+            </aside>
           </div>
         </fetcher.Form>
-
-        <details className="cfe-test-disclosure">
-          <summary>Send yourself a test email</summary>
-          <section className="cfe-card">
-          <p>Save your design first. The test uses sample values and goes only to the address you enter; it does not contact a customer or create store credit.</p>
-          {!data.customEmailEntitled ? (
-            <div className="cfe-notice">Test sending branded previews is available on Professional and Business plans. <a href={data.billingUrl}>Review plans in Shopify</a>.</div>
-          ) : null}
-          <testFetcher.Form method="post" action="/api/email-preview" className="cfe-fields">
-            <input type="hidden" name="submissionId" value={previewSubmissionId} />
-            <label className="cfe-field">
-              <span className="cfe-field-label">Test recipient</span>
-              <input type="email" name="recipient" value={testRecipient} maxLength={254} required onChange={(event) => setTestRecipient(event.currentTarget.value)} placeholder="you@example.com" />
-            </label>
-            <label className="cfe-field">
-              <span className="cfe-field-label">Preview email</span>
-              <select className="cfe-select" name="type" value={testType} onChange={(event) => setTestType(event.currentTarget.value as "issued" | "expiring" | "reversed")}>
-                <option value="issued">Credit issued</option>
-                <option value="expiring">Credit expiring</option>
-                <option value="reversed">Reward reversed after refund</option>
-              </select>
-            </label>
-            <div className="cfe-field" style={{ gridColumn: "1 / -1" }}>
-              <button className="cfe-save" type="submit" disabled={!data.emailProviderConfigured || !data.customEmailEntitled || !previewSubmissionId || testFetcher.state !== "idle" || saving}>
-                {testFetcher.state !== "idle" ? "Sending preview…" : "Send test email"}
-              </button>
-            </div>
-          </testFetcher.Form>
-          {testFetcher.data?.error ? <div className="cfe-alert cfe-alert--error" role="alert">{testFetcher.data.error}</div> : null}
-          {testFetcher.data?.message ? <div className="cfe-alert cfe-alert--success" role="status">{testFetcher.data.message}</div> : null}
-          <div className="cfe-hint">A provider acceptance message means Resend accepted the request, not that it reached the inbox. The sending domain must be verified with Resend.</div>
-          </section>
-        </details>
       </div>
     </s-page>
   );
 }
-
 export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
