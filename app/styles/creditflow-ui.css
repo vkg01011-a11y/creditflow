@@ -1675,3 +1675,38 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .pp-progress-track > span, .pp-button { transition: none; }
 }
+
+
+/* Minimal merchant flow: keep setup diagnostics available without leading with them. */
+.pp-setup-note {
+  margin: -8px 0 0;
+  color: #748078;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.pp-setup-note a {
+  color: #426b50;
+  font-weight: 650;
+  text-decoration: none;
+}
+.pp-setup-note a:hover { text-decoration: underline; }
+.pp-setup-details {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border: 1px solid #e5ebe6;
+  border-radius: 9px;
+  background: #fbfcfb;
+}
+.pp-setup-details > summary {
+  cursor: pointer;
+  color: #43564a;
+  font-size: 11px;
+  font-weight: 680;
+  list-style: none;
+}
+.pp-setup-details > summary::-webkit-details-marker { display: none; }
+.pp-setup-details[open] { display: grid; gap: 12px; }
+.pp-setup-details-body { display: grid; gap: 12px; padding-top: 11px; border-top: 1px solid #edf1ed; }
+@media (max-width: 620px) {
+  .pp-setup-note { margin-top: -3px; }
+}
