@@ -39,8 +39,12 @@ function minorUnits(amount, currencyCode) {
 }
 
 function absoluteMinorUnits(amount, currencyCode) {
-  const minor = minorUnits(amount, currencyCode);
-  return minor < 0n ? -minor : minor;
+  // Shopify debit transactions can carry a leading minus sign. Convert the
+  // magnitude only because this analytics view groups transaction amounts by
+  // category; the transaction type carries the credit/debit classification.
+  const text = String(amount ?? "0").trim();
+  const unsigned = text.startsWith("-") ? text.slice(1) : text;
+  return minorUnits(unsigned, currencyCode);
 }
 
 /** Classifies Native Store Credit transactions using Shopify transaction data and local references. */
