@@ -256,14 +256,9 @@ export default function SetupPage() {
           </aside>
         </section>
 
-        <section className="pp-native-credit-note" aria-label="How Pikmora Perks works">
-          <span className="pp-native-credit-mark" aria-hidden="true">PP</span>
-          <div>
-            <h2>Shopify owns every customer balance</h2>
-            <p>When an eligible order is fulfilled, the worker asks Shopify to issue Native Store Credit. Pikmora Perks stores rule and transaction references for reporting and refunds; it does not create a separate wallet.</p>
-          </div>
-          <Link to="/app/analytics">View Store Credit analytics</Link>
-        </section>
+        <p className="pp-setup-note">
+          Shopify remains the source of truth for customer balances. <Link to="/app/analytics">View transactions</Link>
+        </p>
 
         {fetcher.data?.success && <p className="pp-setup-alert pp-setup-alert--success" role="status">{fetcher.data.message}</p>}
         {actionError && <p className="pp-setup-alert pp-setup-alert--error" role="alert">{actionError}</p>}
@@ -287,32 +282,37 @@ export default function SetupPage() {
               <span><strong>Store configuration</strong><small>{data.storeConfigVerified ? `${data.storeName} · ${data.currencyCode} · ${data.timeZone}` : "Store name, currency, or timezone could not be verified from Shopify."}</small></span>
               <span className={`pp-status pp-status--${data.storeConfigVerified ? "good" : "warning"}`}>{data.storeConfigVerified ? "Verified" : "Needs verification"}</span>
             </div>
-            <div className="pp-scope-list">
-              {data.scopeStatuses.map((scope) => {
-                const label = SCOPE_LABELS[scope.handle];
-                const status = scopeStatusLabel(scope.status);
-                const tone = scope.status === "VERIFIED" ? "good" : scope.status === "MISSING" || scope.status === "NOT_CONFIGURED" ? "warning" : "neutral";
-                return (
-                  <div className="pp-scope-row" key={scope.handle}>
-                    <span><strong>{label?.title ?? scope.handle}</strong><small>{label?.detail}</small></span>
-                    <span className={`pp-status pp-status--${tone}`}>{status}</span>
+            <details className="pp-setup-details">
+              <summary>View permissions and connection checks</summary>
+              <div className="pp-setup-details-body">
+                <div className="pp-scope-list">
+                  {data.scopeStatuses.map((scope) => {
+                    const label = SCOPE_LABELS[scope.handle];
+                    const status = scopeStatusLabel(scope.status);
+                    const tone = scope.status === "VERIFIED" ? "good" : scope.status === "MISSING" || scope.status === "NOT_CONFIGURED" ? "warning" : "neutral";
+                    return (
+                      <div className="pp-scope-row" key={scope.handle}>
+                        <span><strong>{label?.title ?? scope.handle}</strong><small>{label?.detail}</small></span>
+                        <span className={`pp-status pp-status--${tone}`}>{status}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="pp-probe-grid">
+                  <div className="pp-probe-card">
+                    <span className="pp-probe-label">Existing Store Credit account</span>
+                    <span className={`pp-status pp-status--${accountStatus.tone}`}>{accountStatus.label}</span>
+                    <small>{data.accountIdKnown ? "Checked using an account reference from a Shopify-issued reward." : "No account created by an issued reward is available to probe yet. No test credit was created."}</small>
                   </div>
-                );
-              })}
-            </div>
-            <div className="pp-probe-grid">
-              <div className="pp-probe-card">
-                <span className="pp-probe-label">Existing Store Credit account</span>
-                <span className={`pp-status pp-status--${accountStatus.tone}`}>{accountStatus.label}</span>
-                <small>{data.accountIdKnown ? "Checked using an account reference from a Shopify-issued reward." : "No account created by an issued reward is available to probe yet. No test credit was created."}</small>
+                  <div className="pp-probe-card">
+                    <span className="pp-probe-label">Existing transaction history</span>
+                    <span className={`pp-status pp-status--${transactionStatus.tone}`}>{transactionStatus.label}</span>
+                    <small>{data.accountIdKnown ? "The app requested at most one transaction type from Shopify; balances and transaction amounts are not displayed here." : "Transaction access will be checked after Shopify returns an account from a real reward."}</small>
+                  </div>
+                </div>
+                <p className="pp-setup-guidance">If a scope is missing, ask the app owner to review Shopify access approval. Scope changes may require a new merchant approval; this page never starts that flow.</p>
               </div>
-              <div className="pp-probe-card">
-                <span className="pp-probe-label">Existing transaction history</span>
-                <span className={`pp-status pp-status--${transactionStatus.tone}`}>{transactionStatus.label}</span>
-                <small>{data.accountIdKnown ? "The app requested at most one transaction type from Shopify; balances and transaction amounts are not displayed here." : "Transaction access will be checked after Shopify returns an account from a real reward."}</small>
-              </div>
-            </div>
-            <p className="pp-setup-guidance">If a scope is missing, ask the app owner to review Shopify access approval. Scope changes may require a new merchant approval; this page never starts that flow.</p>
+            </details>
           </article>
 
           <article className="pp-setup-card">
@@ -398,11 +398,6 @@ export default function SetupPage() {
           </article>
         </section>
 
-        <fetcher.Form method="post" className="pp-setup-footer-save">
-          <input type="hidden" name="intent" value="save-progress" />
-          <span>Setup progress is private to this Shopify store and contains only completed step IDs.</span>
-          {!data.readiness.completed && <button type="submit" disabled={fetcher.state !== "idle"}>Save verified progress</button>}
-        </fetcher.Form>
       </main>
     </s-page>
   );
