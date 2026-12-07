@@ -555,7 +555,7 @@ export default function NotificationsPage() {
                       type="checkbox"
                       name="expiryReminderDays"
                       value={String(day)}
-                      disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM" || !settings.expiryReminderEnabled}
+                      disabled={!data.customEmailEntitled || settings.issuedEmailMode !== "CREDITFLOW_CUSTOM"}
                       checked={settings.expiryReminderDays.includes(day)}
                       onChange={(event) => {
                         const next = event.currentTarget.checked
