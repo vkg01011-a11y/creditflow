@@ -91,7 +91,7 @@ export default function StoreCreditAnalyticsPage() {
     data.coverage.transactionHistoryIncompleteCount > 0;
 
   return (
-    <s-page heading="Store Credit analytics">
+    <s-page heading="Transactions">
       <div className="pp-analytics">
         <style>{`
           .pp-analytics{display:grid;gap:18px;padding:8px 0 36px;color:#262132;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -103,10 +103,11 @@ export default function StoreCreditAnalyticsPage() {
           .ppa-currency{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid #f0ebf4;border-radius:9px;padding:11px}.ppa-currency span{font-size:11px;color:#625b6d}.ppa-currency strong{font-size:14px}
           .ppa-warning{border:1px solid #f2d7b5;background:#fff9f0;color:#76501f;border-radius:9px;padding:12px;font-size:12px;line-height:1.55}
           .ppa-table-wrap{overflow-x:auto} .ppa-table{width:100%;border-collapse:collapse;font-size:11px}.ppa-table th,.ppa-table td{text-align:left;border-bottom:1px solid #f0edf3;padding:9px 8px;white-space:nowrap}.ppa-table th{color:#6e6679;font-weight:650}.ppa-table td:last-child,.ppa-table th:last-child{text-align:right}
+.ppa-details{padding:11px 13px;border:1px solid #e6e0eb;border-radius:9px;background:#fff;color:#716a7c;font-size:10px}.ppa-details summary{cursor:pointer;color:#5d5668;font-weight:650}.ppa-details-content{display:grid;gap:6px;margin-top:10px;line-height:1.55}.ppa-details-content p{margin:0;overflow-wrap:anywhere}
           @media(max-width:700px){.ppa-grid{grid-template-columns:1fr}.ppa-card{padding:14px}}
         `}</style>
 
-        <p className="ppa-intro">Balances and transaction activity are read from Shopify Native Store Credit. Pikmora Perks stores transaction references and reporting metadata, but does not calculate or maintain a separate customer balance.</p>
+        <p className="ppa-intro">See customer store-credit balances and recent activity, read directly from Shopify.</p>
 
         <form className="ppa-card ppa-filters" method="get">
           <div className="ppa-field"><label htmlFor="ppa-from">From ({data.timezone})</label><input id="ppa-from" type="date" name="from" value={data.from} /></div>
@@ -116,28 +117,18 @@ export default function StoreCreditAnalyticsPage() {
 
         {coverageIncomplete ? (
           <div className="ppa-warning" role="status">
-            Data coverage is partial. {data.coverage.accountDataCount} of {data.coverage.knownAccountCount} known Native Store Credit accounts were read; {data.coverage.failedAccountCount} balance reads failed, {data.coverage.cappedAccountCount} accounts were beyond the per-load limit, and {data.coverage.transactionHistoryIncompleteCount} transaction histories are incomplete. The figures below include only data Shopify returned.
+            Some account or transaction data could not be read. The figures below include only information returned by Shopify.
           </div>
         ) : null}
-        {accountReadDiagnostics.length ? (
-          <p className="ppa-help" role="note">
-            Shopify balance-read diagnostics: {accountReadDiagnostics.map((item) => [
-              item.failureKind,
-              item.httpStatus ? `HTTP ${item.httpStatus}` : null,
-              item.graphqlErrorCodes.length ? `codes ${item.graphqlErrorCodes.join(", ")}` : null,
-              item.graphqlErrorPaths.length ? `fields ${item.graphqlErrorPaths.join(", ")}` : null,
-            ].filter(Boolean).join(" · ")).join("; ")}
-          </p>
-        ) : null}
-        {transactionReadDiagnostics.length ? (
-          <p className="ppa-help" role="note">
-            Shopify transaction-history diagnostics: {transactionReadDiagnostics.map((item) => [
-              item.failureKind,
-              item.httpStatus ? `HTTP ${item.httpStatus}` : null,
-              item.graphqlErrorCodes.length ? `codes ${item.graphqlErrorCodes.join(", ")}` : null,
-              item.graphqlErrorPaths.length ? `fields ${item.graphqlErrorPaths.join(", ")}` : null,
-            ].filter(Boolean).join(" · ")).join("; ")}
-          </p>
+        {(accountReadDiagnostics.length > 0 || transactionReadDiagnostics.length > 0 || coverageIncomplete) ? (
+          <details className="ppa-details">
+            <summary>Data coverage details</summary>
+            <div className="ppa-details-content">
+              <p>Accounts read: {data.coverage.accountDataCount} / {data.coverage.knownAccountCount}. Failed balance reads: {data.coverage.failedAccountCount}. Accounts beyond the current scan limit: {data.coverage.cappedAccountCount}. Incomplete transaction histories: {data.coverage.transactionHistoryIncompleteCount}.</p>
+              {accountReadDiagnostics.length ? <p>Balance reads: {accountReadDiagnostics.map((item) => [item.failureKind, item.httpStatus ? `HTTP ${item.httpStatus}` : null, item.graphqlErrorCodes.length ? item.graphqlErrorCodes.join(", ") : null, item.graphqlErrorPaths.length ? item.graphqlErrorPaths.join(", ") : null].filter(Boolean).join(" · ")).join("; ")}</p> : null}
+              {transactionReadDiagnostics.length ? <p>Transaction reads: {transactionReadDiagnostics.map((item) => [item.failureKind, item.httpStatus ? `HTTP ${item.httpStatus}` : null, item.graphqlErrorCodes.length ? item.graphqlErrorCodes.join(", ") : null, item.graphqlErrorPaths.length ? item.graphqlErrorPaths.join(", ") : null].filter(Boolean).join(" · ")).join("; ")}</p> : null}
+            </div>
+          </details>
         ) : null}
 
         {data.coverage.knownAccountCount > 0 && data.coverage.failedAccountCount === data.coverage.knownAccountCount ? (
@@ -146,15 +137,14 @@ export default function StoreCreditAnalyticsPage() {
 
         <div className="ppa-grid">
           <section className="ppa-card">
-            <h2>Current Native Store Credit balances</h2>
-            <p className="ppa-help">Live balances as of {formatTimestamp(data.balanceAsOf)}. Includes queried currency accounts belonging to customers with issued Pikmora Perks rewards; balances are independent of the selected activity dates.</p>
+            <h2>Current balances</h2>
+            <p className="ppa-help">Balances for customers with issued Pikmora Perks rewards, as of {formatTimestamp(data.balanceAsOf)}.</p>
             {currencies.length ? <div className="ppa-currency-list">{currencies.filter((currency) => data.balances[currency] !== undefined).map((currency) => <div className="ppa-currency" key={currency}><span>{currency}</span><strong>{formatMoney(data.balances[currency], currency)}</strong></div>)}</div> : <p className="ppa-help">No linked Store Credit accounts with issued rewards were found.</p>}
-            <p className="ppa-help" style={{ marginTop: 12, marginBottom: 0 }}>Accounts successfully read: {data.coverage.accountDataCount} / {data.coverage.knownAccountCount}.</p>
           </section>
 
           <section className="ppa-card">
-            <h2>Activity during this period</h2>
-            <p className="ppa-help">Shopify Native Store Credit transactions, grouped by currency. Debit reversals are not counted as customer redemptions.</p>
+            <h2>Credit activity</h2>
+            <p className="ppa-help">Totals grouped by currency and transaction type.</p>
             {currencies.length ? currencies.filter((currency) => data.transactionsByCurrency[currency]).map((currency) => {
               const categories = data.transactionsByCurrency[currency];
               const metrics = ["CREDITFLOW_ISSUED", "REDEMPTION", "EXPIRATION", "REFUND_REVERSAL", "OTHER_CREDIT", "OTHER_DEBIT", "DEBIT_REVERT", "UNCLASSIFIED"];
@@ -163,16 +153,16 @@ export default function StoreCreditAnalyticsPage() {
           </section>
 
           <section className="ppa-card">
-            <h2>Observed repeat purchases</h2>
-            <p className="ppa-help">For customers with rewards issued during this date range, later processed “order fulfilled” events found in the app’s minimized webhook records.</p>
+            <h2>Repeat purchase insight</h2>
+            <p className="ppa-help">Subsequent fulfilled orders observed for customers who received rewards during this period.</p>
             <div className="ppa-currency"><span>Subsequent fulfilled orders observed</span><strong>{data.coverage.repeatOrderCount.toString()}</strong></div>
             <div className="ppa-currency" style={{ marginTop: 8 }}><span>Customers with a later fulfilled order</span><strong>{data.coverage.repeatCustomerCount.toString()}</strong></div>
-            <p className="ppa-help" style={{ marginTop: 10, marginBottom: 0 }}>This is observed timing, not evidence that store credit caused the purchase.</p>
+            <p className="ppa-help" style={{ marginTop: 10, marginBottom: 0 }}>Observed timing does not prove the reward caused a purchase.</p>
           </section>
 
           <section className="ppa-card">
-            <h2>Recent Native Store Credit transactions</h2>
-            <p className="ppa-help">Transaction amounts use Shopify’s returned records. Customer and order identifiers are intentionally omitted.</p>
+            <h2>Recent transactions</h2>
+            <p className="ppa-help">Customer and order details are kept private.</p>
             {data.recentTransactions.length ? <div className="ppa-table-wrap"><table className="ppa-table"><thead><tr><th>Date (UTC)</th><th>Activity</th><th>Shopify event</th><th>Amount</th></tr></thead><tbody>{data.recentTransactions.map((row) => <tr key={`${row.id}-${row.createdAt}`}><td>{formatTimestamp(row.createdAt)}</td><td>{categoryLabel(row.category)}</td><td>{row.event.replaceAll("_", " ")}</td><td>{formatMoney(row.amount, row.currencyCode)}</td></tr>)}</tbody></table></div> : <p className="ppa-help">No transactions to display.</p>}
           </section>
         </div>
