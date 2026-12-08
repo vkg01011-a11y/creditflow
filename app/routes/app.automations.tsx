@@ -1135,7 +1135,7 @@ export default function AutomationsPage() {
       const firstField = Object.keys(errors)[0] as BuilderField;
       const fieldId: Record<BuilderField, string> = {
         name: "cf-name", minimumOrderValue: "cf-minimum", productIds: "cf-product-mode",
-        collectionIds: "cf-collection-mode", conditions: "cf-condition-value-0-0",
+        collectionIds: "cf-collection-mode", conditions: "cf-conditions-heading",
         rewardValue: "cf-value", maximumReward: "cf-cap", startsOn: "cf-starts-on",
         endsOn: "cf-ends-on", priority: "cf-priority",
       };
@@ -1184,7 +1184,7 @@ export default function AutomationsPage() {
       const firstField = Object.keys(errors)[0] as BuilderField;
       const fieldId: Record<BuilderField, string> = {
         name: "cf-name", minimumOrderValue: "cf-minimum", productIds: "cf-product-mode",
-        collectionIds: "cf-collection-mode", conditions: "cf-condition-value-0-0",
+        collectionIds: "cf-collection-mode", conditions: "cf-conditions-heading",
         rewardValue: "cf-value", maximumReward: "cf-cap", startsOn: "cf-starts-on",
         endsOn: "cf-ends-on", priority: "cf-priority",
       };
@@ -2898,6 +2898,124 @@ export default function AutomationsPage() {
             .cfa-page .cfa-step-dot { width: 22px; height: 22px; flex-basis: 22px; }
             .cfa-page .cfa-detail-grid,
             .cfa-page .cfa-review-grid { grid-template-columns: 1fr; }
+          }
+
+
+          /* Reward wizard refinement: compact three-step flow, real step buttons,
+             modal-scoped validation, and a footer that never overlays the form. */
+          .cfa-page .cfa-modal {
+            display: flex; flex-direction: column; width: min(900px, calc(100vw - 40px)); max-width: 900px;
+            height: min(820px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); min-height: 0; overflow: hidden;
+          }
+          .cfa-page .cfa-modal-head { flex: 0 0 auto; padding: 15px 22px; }
+          .cfa-page .cfa-modal-title { font-size: 17px; }
+          .cfa-page .cfa-modal-subtitle { font-size: 11px; line-height: 1.4; }
+          .cfa-page .cfa-progress { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); flex:0 0 auto; gap:10px; padding:12px 22px 0; }
+          .cfa-page .cfa-progress-item {
+            appearance:none; width:100%; min-width:0; min-height:38px; display:flex; align-items:center; gap:8px;
+            padding:5px 7px 9px; border:0; border-bottom:2px solid #e6e8eb; border-radius:0; background:transparent;
+            color:#777e85; text-align:left; font:inherit; font-size:11px; font-weight:620; cursor:pointer;
+            transition:color .14s ease,border-color .14s ease,background-color .14s ease;
+          }
+          .cfa-page .cfa-progress-item:hover:not(:disabled) { border-bottom-color:#b5a6df; background:#faf9fe; color:#5038a2; }
+          .cfa-page .cfa-progress-item:focus-visible { outline:2px solid #7458c9; outline-offset:2px; border-radius:5px; }
+          .cfa-page .cfa-progress-item:disabled { cursor:wait; opacity:.65; }
+          .cfa-page .cfa-progress-item--active { border-bottom-color:#5b36c8; color:#4d32ae; }
+          .cfa-page .cfa-progress-item--complete { border-bottom-color:#b9abe4; color:#5e4aa7; }
+          .cfa-page .cfa-progress-item--upcoming { color:#737a82; }
+          .cfa-page .cfa-step-dot { width:22px; height:22px; flex:0 0 22px; border-radius:50%; background:#f0f1f3; color:#69717a; font-size:10px; font-weight:650; }
+          .cfa-page .cfa-progress-item--active .cfa-step-dot { background:#5b36c8; color:#fff; }
+          .cfa-page .cfa-progress-item--complete .cfa-step-dot { background:#eee9fb; color:#5634bd; }
+          .cfa-page .cfa-progress-caption { flex:0 0 auto; padding:5px 29px 0; color:#81878e; font-size:10px; }
+          .cfa-page .cfa-builder-error { flex:0 0 auto; display:flex; align-items:flex-start; gap:9px; margin:10px 22px 0; padding:9px 11px; border:1px solid #f0c9c7; border-radius:8px; background:#fff8f7; color:#9d2c25; font-size:11px; line-height:1.45; }
+          .cfa-page .cfa-builder-error > span:first-child { display:grid; width:17px; height:17px; flex:0 0 17px; place-items:center; border-radius:50%; background:#fbe8e6; color:#a52d26; font-size:10px; font-weight:750; }
+          .cfa-page .cfa-modal-body { flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:15px 22px 20px; }
+          .cfa-page .cfa-step-heading { margin-bottom:4px; font-size:15px; }
+          .cfa-page .cfa-step-help { margin-bottom:12px; font-size:11px; }
+          .cfa-page .cfa-template-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+          .cfa-page .cfa-template-button { min-height:62px; gap:4px; padding:9px 11px; border-radius:8px; }
+          .cfa-page .cfa-template-topline { min-height:17px; }
+          .cfa-page .cfa-template-button strong { font-size:11px; line-height:1.3; }
+          .cfa-page .cfa-template-button > span:last-child:not(.cfa-template-topline) { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-size:9px; line-height:1.35; }
+          .cfa-page .cfa-template-button.is-selected { border:1.5px solid #6847ca; background:#f8f6ff; box-shadow:0 0 0 2px rgba(104,71,202,.09); }
+          .cfa-page .cfa-form-grid { gap:10px 13px; }
+          .cfa-page .cfa-field { gap:5px; }
+          .cfa-page .cfa-field--full { grid-column:1 / -1; }
+          .cfa-page .cfa-label { font-size:10px; }
+          .cfa-page .cfa-field input:not([type="checkbox"]),.cfa-page .cfa-field select,.cfa-page .cfa-field textarea { min-height:36px; padding:7px 10px; font-size:11px; }
+          .cfa-page .cfa-field textarea { min-height:54px; }
+          .cfa-page .cfa-help { font-size:9px; line-height:1.4; }
+          .cfa-page .cfa-field-error { display:block; color:#b42318; font-size:10px; line-height:1.4; }
+          .cfa-page .cfa-field input[aria-invalid="true"],.cfa-page .cfa-field select[aria-invalid="true"] { border-color:#d92d20; box-shadow:0 0 0 1px rgba(217,45,32,.1); }
+          .cfa-page .cfa-condition-builder { display:grid; gap:10px; padding:12px; border:1px solid #e1e4e8; border-radius:9px; background:#fff; }
+          .cfa-page .cfa-condition-builder-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+          .cfa-page .cfa-condition-builder-head h3 { margin:0; color:#2b3036; font-size:12px; font-weight:680; }
+          .cfa-page .cfa-condition-builder-head h3:focus { outline:none; }
+          .cfa-page .cfa-condition-builder-head p { margin:3px 0 0; color:#707780; font-size:10px; line-height:1.4; }
+          .cfa-page .cfa-group-logic { gap:6px; }
+          .cfa-page .cfa-group-logic--overall { display:flex; align-items:center; flex-wrap:wrap; padding-bottom:9px; border-bottom:1px solid #eef0f2; }
+          .cfa-page .cfa-condition-groups { gap:8px; }
+          .cfa-page .cfa-condition-group { padding:9px; border:1px solid #e6e8eb; border-radius:8px; background:#fafbfc; }
+          .cfa-page .cfa-group-title { font-size:10px; }
+          .cfa-page .cfa-logic-btn { min-height:27px; padding:5px 8px; font-size:9px; }
+          .cfa-page .cfa-condition-row { grid-template-columns:minmax(130px,1.1fr) minmax(120px,.9fr) minmax(120px,.9fr) 27px; gap:6px; padding:6px; }
+          .cfa-page .cfa-condition-row select,.cfa-page .cfa-condition-row input { min-height:32px; padding:6px 8px; font-size:10px; }
+          .cfa-page .cfa-condition-empty { padding:8px; color:#79818a; font-size:10px; }
+          .cfa-page .cfa-add-condition { min-height:29px; margin-top:7px; padding:5px 9px; font-size:10px; }
+          .cfa-page .cfa-condition-builder-foot { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+          .cfa-page .cfa-condition-builder-foot > .cfa-button { min-height:30px; padding:6px 9px; font-size:10px; }
+          .cfa-page .cfa-advanced { border:1px solid #e1e4e8; border-radius:9px; background:#fff; }
+          .cfa-page .cfa-advanced > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; padding:9px 12px; color:#30353b; cursor:pointer; list-style:none; }
+          .cfa-page .cfa-advanced > summary::-webkit-details-marker { display:none; }
+          .cfa-page .cfa-advanced > summary > span:first-child { display:grid; gap:2px; min-width:0; }
+          .cfa-page .cfa-advanced > summary strong { color:#30353b; font-size:11px; font-weight:650; }
+          .cfa-page .cfa-advanced > summary small { color:#777f87; font-size:9px; line-height:1.35; }
+          .cfa-page .cfa-advanced > summary:hover { background:#faf9fd; }
+          .cfa-page .cfa-advanced-toggle { display:grid; width:23px; height:23px; flex:0 0 23px; place-items:center; border:1px solid #e2e4e8; border-radius:6px; color:#5c43aa; font-size:15px; }
+          .cfa-page .cfa-advanced[open] > summary { border-bottom:1px solid #eceef1; background:#fbfaff; }
+          .cfa-page .cfa-advanced[open] .cfa-advanced-toggle { background:#f1edfc; }
+          .cfa-page .cfa-advanced-content { padding:12px; }
+          .cfa-page .cfa-advanced-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+          .cfa-page .cfa-picker-clear { min-height:27px; padding:5px 8px; font-size:9px; }
+          .cfa-page .cfa-product-box { border-radius:8px; }
+          .cfa-page .cfa-product-search { display:flex; gap:7px; padding:8px; }
+          .cfa-page .cfa-product-search input { min-width:0; min-height:33px; }
+          .cfa-page .cfa-product-list { max-height:180px; }
+          .cfa-page .cfa-product-item { padding:7px 9px; }
+          .cfa-page .cfa-product-name { font-size:10px; }
+          .cfa-page .cfa-product-handle { font-size:9px; }
+          .cfa-page .cfa-picker-more { padding:7px; text-align:center; }
+          .cfa-page .cfa-reward-basics { gap:12px; }
+          .cfa-page .cfa-reward-type-picker { gap:8px; }
+          .cfa-page .cfa-reward-type-card { min-height:60px; padding:9px 11px; }
+          .cfa-page .cfa-reward-type-icon { width:29px; height:29px; flex-basis:29px; font-size:14px; }
+          .cfa-page .cfa-preview { padding:12px 14px; }
+          .cfa-page .cfa-preview-label,.cfa-page .cfa-preview-description { font-size:10px; }
+          .cfa-page .cfa-preview-amount { font-size:22px; }
+          .cfa-page .cfa-modal-foot { position:static; flex:0 0 auto; min-height:58px; padding:10px 22px; border-top:1px solid #e9ebee; background:#fff; box-shadow:0 -2px 7px rgba(16,24,40,.025); }
+          .cfa-page .cfa-modal-foot .cfa-button { min-height:35px; padding:7px 13px; font-size:11px; }
+          @media (max-width:760px) {
+            .cfa-page .cfa-modal { width:calc(100vw - 16px); height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); }
+            .cfa-page .cfa-modal-head { padding:13px 15px; }
+            .cfa-page .cfa-progress { gap:5px; padding:10px 14px 0; }
+            .cfa-page .cfa-progress-item { justify-content:center; gap:5px; padding:5px 2px 8px; font-size:10px; }
+            .cfa-page .cfa-progress-caption { padding:5px 16px 0; font-size:9px; }
+            .cfa-page .cfa-builder-error { margin:8px 14px 0; padding:8px 9px; }
+            .cfa-page .cfa-modal-body { padding:13px 14px 18px; }
+            .cfa-page .cfa-modal-foot { padding:9px 14px; }
+            .cfa-page .cfa-template-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+            .cfa-page .cfa-template-button { min-height:66px; padding:8px; }
+            .cfa-page .cfa-advanced-grid { grid-template-columns:1fr; }
+            .cfa-page .cfa-condition-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+            .cfa-page .cfa-condition-row select:first-child { grid-column:1 / -1; }
+            .cfa-page .cfa-condition-row .cfa-remove { justify-self:end; }
+            .cfa-page .cfa-preview-input-grid,.cfa-page .cfa-review-grid { grid-template-columns:1fr; }
+          }
+          @media (max-width:420px) {
+            .cfa-page .cfa-progress-item { flex-direction:column; gap:3px; min-height:46px; font-size:9px; }
+            .cfa-page .cfa-modal-title { font-size:15px; }
+            .cfa-page .cfa-template-grid,.cfa-page .cfa-reward-type-picker { grid-template-columns:1fr; }
+            .cfa-page .cfa-condition-builder-head { flex-direction:column; }
           }
 
         `}</style>
