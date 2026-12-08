@@ -34,7 +34,7 @@ async function requestProbe(request) {
 }
 
 /** Reads only installation scopes and existing account metadata. Never mutates Shopify. */
-export async function verifyOnboardingAccess(admin, shop, database) {
+export async function verifyOnboardingAccess(admin, shop, database, { probeStoreCredit = true } = {}) {
   const installationResult = await requestProbe(
     admin.graphql(INSTALLATION_SCOPES_QUERY),
   );
@@ -84,7 +84,7 @@ export async function verifyOnboardingAccess(admin, shop, database) {
 
   const hasReadAccounts = grantedScopes.includes("read_store_credit_accounts");
   const hasReadTransactions = grantedScopes.includes("read_store_credit_account_transactions");
-  if (!scopesVerified || !hasReadAccounts || !hasReadTransactions) return report;
+  if (!probeStoreCredit || !scopesVerified || !hasReadAccounts || !hasReadTransactions) return report;
 
   let accountId = null;
   try {
