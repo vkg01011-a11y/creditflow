@@ -19,6 +19,15 @@ export type PromotionalWidgetSettings = {
   textColor: string;
   borderRadius: number;
   fontSize: number;
+  widthPercent?: number;
+  verticalPadding?: number;
+  horizontalPadding: number;
+  borderWidth: number;
+  fontFamily: "SYSTEM" | "SERIF" | "MONO";
+  fontWeight: 400 | 500 | 600 | 700;
+  textAlignment: "LEFT" | "CENTER" | "RIGHT";
+  boxAlignment: "LEFT" | "CENTER" | "RIGHT";
+  boxShadow: "NONE" | "SOFT";
   icon: "SPARKLES" | "GIFT" | "STAR" | "HEART" | "NONE";
   mobilePresentation: "STACKED" | "COMPACT";
   priority: number;
