@@ -282,7 +282,7 @@ test("service-boundary fixture: transaction-history failure preserves the Shopif
 test("overview transaction-only mode avoids balance and repeat-purchase queries", async () => {
   const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/overview", latestIssuedAt: new Date() }];
   const { db, calls: dbCalls } = makeDb({ accountRows });
-  const { admin, calls: adminCalls } = adminForAccountResponse((variables, _call, query) => ({
+  const { admin, calls: adminCalls } = adminForAccountResponse((variables) => ({
     data: {
       storeCreditAccount: {
         id: variables.id,
@@ -326,7 +326,7 @@ test("overview transaction-only mode avoids balance and repeat-purchase queries"
 test("overview transaction-only mode reports partial history when its one-page sample is exhausted", async () => {
   const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/overview-partial", latestIssuedAt: new Date() }];
   const { db } = makeDb({ accountRows });
-  const { admin, calls } = adminForAccountResponse((variables, _call, query) => ({
+  const { admin, calls } = adminForAccountResponse((variables) => ({
     data: {
       storeCreditAccount: {
         id: variables.id,
