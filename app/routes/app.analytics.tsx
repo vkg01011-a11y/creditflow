@@ -642,7 +642,7 @@ export default function StoreCreditAnalyticsPage() {
           <article className="ppa-summary-card">
             <h2 className="ppa-summary-title">Current customer balance</h2>
             {hasBalances
-              ? renderMetricRows(Object.entries(data.balances).map(([currencyCode, amount]) => ({ currencyCode, amount })), "No outstanding balance")
+              ? renderMetricRows(Object.entries(data.balances).map(([currencyCode, amount]) => ({ currencyCode, amount: String(amount) })), "No outstanding balance")
               : balanceUnavailable
                 ? <p className="ppa-metric-empty">Unavailable</p>
                 : <p className="ppa-metric-empty">{formatMoney("0", data.currencyCode)}</p>}
