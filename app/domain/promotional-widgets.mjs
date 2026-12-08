@@ -15,6 +15,7 @@ const ICONS = new Set(["SPARKLES", "GIFT", "STAR", "HEART", "NONE"]);
 const FONT_FAMILIES = new Set(["SYSTEM", "SERIF", "MONO"]);
 const ALIGNMENTS = new Set(["LEFT", "CENTER", "RIGHT"]);
 const BOX_SHADOWS = new Set(["NONE", "SOFT"]);
+const BANNER_TONES = new Set(["INFO", "SUCCESS", "WARNING"]);
 const MOBILE_PRESENTATIONS = new Set(["STACKED", "COMPACT"]);
 const COUNTRIES = new Set((
   "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IS IT JE JM JO JP KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW"
@@ -109,6 +110,7 @@ export function normalizePromotionalWidgetSettings(input) {
   const textAlignment = String(input.textAlignment || "LEFT").trim().toUpperCase();
   const boxAlignment = String(input.boxAlignment || "LEFT").trim().toUpperCase();
   const boxShadow = String(input.boxShadow || "NONE").trim().toUpperCase();
+  const bannerTone = String(input.bannerTone || "INFO").trim().toUpperCase();
   if (!Number.isInteger(priority) || priority < 0 || priority > 100000) {
     throw new TypeError("Priority must be a whole number from 0 to 100000.");
   }
@@ -134,6 +136,7 @@ export function normalizePromotionalWidgetSettings(input) {
   if (![400, 500, 600, 700].includes(fontWeight)) throw new TypeError("Choose a valid font weight.");
   if (!ALIGNMENTS.has(textAlignment) || !ALIGNMENTS.has(boxAlignment)) throw new TypeError("Choose a valid alignment.");
   if (!BOX_SHADOWS.has(boxShadow)) throw new TypeError("Choose a valid box shadow.");
+  if (!BANNER_TONES.has(bannerTone)) throw new TypeError("Choose a valid Shopify banner tone.");
 
   const scheduleTimeZone = String(input.scheduleTimeZone || "UTC").trim();
   if (!isValidTimeZone(scheduleTimeZone)) throw new TypeError("Enter a valid IANA timezone.");
@@ -175,6 +178,7 @@ export function normalizePromotionalWidgetSettings(input) {
     textAlignment,
     boxAlignment,
     boxShadow,
+    bannerTone,
     icon,
     mobilePresentation,
     priority,
