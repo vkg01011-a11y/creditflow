@@ -21,6 +21,7 @@ ENV PORT=3000
 
 EXPOSE 3000
 
-# Database migrations run as a one-off release/pre-deploy command:
-# npm run setup
-CMD ["npm", "run", "start"]
+# Run Prisma setup before starting the web server. This also applies migrations
+# on Render Free services, where Render's separate pre-deploy command is unavailable.
+# "prisma migrate deploy" is safe to repeat and skips already-applied migrations.
+CMD ["npm", "run", "docker-start"]
