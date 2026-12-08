@@ -3568,10 +3568,10 @@ export default function AutomationsPage() {
                                   {!productsBusy && !productError && products.length === 0 && <div className="cfa-empty">No matching products. Try another search term.</div>}
                                   {pickerProducts.map((product) => {
                                     const id = legacyProductId(product.id);
-                                    return <label className="cfa-product-item" key={product.id} htmlFor={`cf-product-${id}`}>
-                                      <input id={`cf-product-${id}`} type="checkbox" checked={form.productIds.includes(id)} disabled={!form.productIds.includes(id) && form.productIds.length >= MAX_SELECTED_PRODUCTS} onChange={(event) => toggleProduct(id, event.target.checked)} />
-                                      <span><strong className="cfa-product-name">{product.title}</strong><small className="cfa-product-handle">/{product.handle}</small></span>
-                                    </label>;
+                                    return <div className="cfa-product-item" key={product.id}>
+                                      <input id={`cf-product-${id}`} type="checkbox" aria-label={`Select ${product.title}`} checked={form.productIds.includes(id)} disabled={!form.productIds.includes(id) && form.productIds.length >= MAX_SELECTED_PRODUCTS} onChange={(event) => toggleProduct(id, event.target.checked)} />
+                                      <label htmlFor={`cf-product-${id}`}><strong className="cfa-product-name">{product.title}</strong><small className="cfa-product-handle">/{product.handle}</small></label>
+                                    </div>;
                                   })}
                                 </div>
                                 {hasMoreProducts && !productError && <div className="cfa-picker-more"><button type="button" className="cfa-button" onClick={loadMoreProducts} disabled={productsBusy}>{productsBusy ? "Loading..." : "Load more products"}</button></div>}
@@ -3616,10 +3616,10 @@ export default function AutomationsPage() {
                                   {!collectionsBusy && !collectionError && collections.length === 0 && <div className="cfa-empty">No matching collections. Try another search.</div>}
                                   {pickerCollections.map((collection) => {
                                     const id = legacyCollectionId(collection.id);
-                                    return <label className="cfa-product-item" key={collection.id} htmlFor={`cf-collection-${id}`}>
-                                      <input id={`cf-collection-${id}`} type="checkbox" checked={form.collectionIds.includes(id)} disabled={!form.collectionIds.includes(id) && form.collectionIds.length >= 50} onChange={(event) => toggleCollection(id, event.target.checked)} />
-                                      <span><strong className="cfa-product-name">{collection.title}</strong><small className="cfa-product-handle">/{collection.handle}</small></span>
-                                    </label>;
+                                    return <div className="cfa-product-item" key={collection.id}>
+                                      <input id={`cf-collection-${id}`} type="checkbox" aria-label={`Select ${collection.title}`} checked={form.collectionIds.includes(id)} disabled={!form.collectionIds.includes(id) && form.collectionIds.length >= 50} onChange={(event) => toggleCollection(id, event.target.checked)} />
+                                      <label htmlFor={`cf-collection-${id}`}><strong className="cfa-product-name">{collection.title}</strong><small className="cfa-product-handle">/{collection.handle}</small></label>
+                                    </div>;
                                   })}
                                 </div>
                                 {hasMoreCollections && !collectionError && <div className="cfa-picker-more"><button type="button" className="cfa-button" onClick={loadMoreCollections} disabled={collectionsBusy}>{collectionsBusy ? "Loading..." : "Load more collections"}</button></div>}
@@ -3639,10 +3639,10 @@ export default function AutomationsPage() {
                           </div>
 
                           <div className="cfa-field cfa-field--full">
-                            <label className="cfa-check-row" htmlFor="cf-require-prepaid">
+                            <div className="cfa-check-row">
                               <input id="cf-require-prepaid" type="checkbox" checked={form.requirePrepaid} onChange={(event) => setForm((current) => ({ ...current, requirePrepaid: event.target.checked }))} />
-                              <span className="cfa-check-content"><strong className="cfa-check-title">Prepaid orders only</strong><small className="cfa-check-help">Restrict the reward to orders identified as paid and not using a COD gateway.</small></span>
-                            </label>
+                              <label className="cfa-check-content" htmlFor="cf-require-prepaid"><strong className="cfa-check-title">Prepaid orders only</strong><small className="cfa-check-help">Restrict the reward to orders identified as paid and not using a COD gateway.</small></label>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -3703,10 +3703,10 @@ export default function AutomationsPage() {
                       </div>
 
                       <div className="cfa-field cfa-field--full">
-                        <label className="cfa-check-row" htmlFor="cf-notify-customer">
+                        <div className="cfa-check-row">
                           <input id="cf-notify-customer" type="checkbox" checked={form.notifyCustomer} onChange={(event) => setForm((current) => ({ ...current, notifyCustomer: event.target.checked }))} />
-                          <span className="cfa-check-content"><strong className="cfa-check-title">Notify customer when credit is issued</strong><small className="cfa-check-help">Use Shopify's native store-credit notification where supported.</small></span>
-                        </label>
+                          <label className="cfa-check-content" htmlFor="cf-notify-customer"><strong className="cfa-check-title">Notify customer when credit is issued</strong><small className="cfa-check-help">Use Shopify&apos;s native store-credit notification where supported.</small></label>
+                        </div>
                       </div>
                     </div>
 
