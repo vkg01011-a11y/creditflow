@@ -260,7 +260,6 @@ function formatMoney(amount: string | number, currencyCode: string | null) {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: currencyCode,
-      maximumFractionDigits: 2,
     }).format(value);
   } catch {
     return currencyCode + " " + value.toLocaleString("en-IN");
