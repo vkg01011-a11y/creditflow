@@ -763,7 +763,7 @@ test("automation API supports the complete reward rule lifecycle without Shopify
   });
   assert.equal(edited.status, 200);
   assert.equal(edited.body.rule.name, "Lifecycle cashback edited");
-  assert.equal(edited.body.rule.percentage, "3");
+  assert.equal(edited.body.rule.percentage, "3.00");
   assert.equal(edited.body.rule.enabled, false, "Edit preserves the activation state");
 
   const duplicated = await requestAction({ operation: "duplicate", ruleId: createdId });
