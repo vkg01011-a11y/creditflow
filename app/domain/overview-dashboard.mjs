@@ -1,5 +1,17 @@
 export const OVERVIEW_WIDGET_PLACEMENTS = ["PRODUCT", "CART", "CHECKOUT", "CUSTOMER_PROFILE"];
 
+/**
+ * @param {{
+ *   connectionVerified: boolean;
+ *   storeConfigVerified: boolean;
+ *   scopeStatuses?: Array<{ handle: string; status: string }>;
+ *   emailMode?: string;
+ *   emailProviderConfigured?: boolean;
+ *   expiryReminderEnabled?: boolean;
+ *   widgets?: Array<{ enabled: boolean; placements: string[] }>;
+ *   activeRewardCount?: number;
+ * }} options
+ */
 export function buildOverviewSetupStatuses({
   connectionVerified,
   storeConfigVerified,
