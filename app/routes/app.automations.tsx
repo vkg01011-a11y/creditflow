@@ -1288,18 +1288,18 @@ export default function AutomationsPage() {
     ? `${form.startsOn || "No start date"} – ${form.endsOn || "No end date"} · ${form.scheduleTimeZone || data.timeZone}`
     : "No schedule restrictions";
   const editingRule = data.rules.find((rule) => rule.id === editingRuleId) ?? null;
-  const reviewStatusText = editingRuleId
-    ? (editingRule?.enabled ? "Active — stays active after saving" : "Paused — stays paused after saving")
-    : "Paused — activate manually after reviewing";
+  const reviewStatusBadge = editingRuleId
+    ? (editingRule?.enabled ? "Currently active" : "Currently paused")
+    : "Starts paused";
   
   // The sample preview reuses the backend integer-minor-unit calculator.
   // Targeted/eligible-item rewards ask the merchant for an estimated eligible
   // subtotal; the UI never guesses which catalogue items are in a hypothetical order.
   const previewUsesEligibleItems = form.rewardBase === "ELIGIBLE_ITEMS";
-  const previewOrderIsValid = /^\\d+(?:\\.\\d+)?$/.test(sampleOrderSubtotal.trim())
+  const previewOrderIsValid = /^\d+(?:\.\d+)?$/.test(sampleOrderSubtotal.trim())
     && Number(sampleOrderSubtotal) > 0;
   const previewEligibleIsValid = !previewUsesEligibleItems || (
-    /^\\d+(?:\\.\\d+)?$/.test(sampleEligibleSubtotal.trim())
+    /^\d+(?:\.\d+)?$/.test(sampleEligibleSubtotal.trim())
     && Number(sampleEligibleSubtotal) > 0
     && Number(sampleEligibleSubtotal) <= Number(sampleOrderSubtotal)
   );
@@ -3353,12 +3353,12 @@ export default function AutomationsPage() {
                         <div className="cfa-preview-input-grid">
                           <div className="cfa-field">
                             <label className="cfa-label" htmlFor="cf-sample-order">Example order value ({data.currencyCode ?? "store currency"})</label>
-                            <input id="cf-sample-order" type="number" min="0.01" step="0.01" value={sampleOrderSubtotal} onChange={(event) => setSampleOrderSubtotal(event.target.value)} />
+                            <input id="cf-sample-order" type="number" min="0.01" step="any" value={sampleOrderSubtotal} onChange={(event) => setSampleOrderSubtotal(event.target.value)} />
                           </div>
                           {previewUsesEligibleItems && (
                             <div className="cfa-field">
                               <label className="cfa-label" htmlFor="cf-sample-eligible">Estimated eligible product value ({data.currencyCode ?? "store currency"})</label>
-                              <input id="cf-sample-eligible" type="number" min="0.01" step="0.01" max={sampleOrderSubtotal || undefined} value={sampleEligibleSubtotal} onChange={(event) => setSampleEligibleSubtotal(event.target.value)} />
+                              <input id="cf-sample-eligible" type="number" min="0.01" step="any" max={sampleOrderSubtotal || undefined} value={sampleEligibleSubtotal} onChange={(event) => setSampleEligibleSubtotal(event.target.value)} />
                             </div>
                           )}
                         </div>
@@ -3383,7 +3383,7 @@ export default function AutomationsPage() {
                               <strong>Review your reward</strong>
                               <span>Confirm these settings before saving.</span>
                             </div>
-                            <span className="cfa-status cfa-status--paused">{reviewStatusText}</span>
+                            <span className={"cfa-status " + (editingRuleId && editingRule?.enabled ? "" : "cfa-status--paused")}>{reviewStatusBadge}</span>
                           </header>
                           <dl className="cfa-review-grid">
                             <div><dt>Trigger</dt><dd>Order fulfilled</dd></div>
@@ -3395,7 +3395,7 @@ export default function AutomationsPage() {
                             <div><dt>Schedule</dt><dd>{reviewScheduleText}</dd></div>
                             <div><dt>Rule priority</dt><dd>{form.priority} · Lower numbers are evaluated first; only the first matching reward issues credit.</dd></div>
                           </dl>
-                          <p className="cfa-review-status-note">{editingRuleId ? "Saving changes preserves the current activation status." : "New rewards are saved paused. You must activate the reward separately after reviewing it."}</p>
+                          <p className="cfa-review-status-note">{editingRuleId ? (editingRule?.enabled ? "Saving changes keeps this reward active." : "Saving changes keeps this reward paused.") : "New rewards are saved paused. You must activate the reward separately after reviewing it."}</p>
                         </section>
                       </div>
                     </div>
