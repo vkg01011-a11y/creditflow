@@ -113,7 +113,7 @@ function publicWidget(widget: PromotionalWidget, estimate: {
       : widget.ctaUrl,
     profileHeadline: widget.profileHeadline,
     profileMessage: widget.profileMessage,
-    style: (placement === "PRODUCT" || placement === "CART") && widget.style === "CARD" ? "INLINE" : widget.style,
+    style: widget.style,
     rewardDisplay: widget.rewardDisplay,
     accentColor: widget.accentColor,
     backgroundColor: widget.backgroundColor,
