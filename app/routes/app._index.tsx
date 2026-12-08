@@ -222,10 +222,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       percentage: program.percentage?.toString() ?? null,
       fixedAmount: program.fixedAmount?.toString() ?? null,
     })),
-    recentTransactions: transactionSummary.recent.map((transaction) => {
+    recentTransactions: transactionSummary.recent.map((transaction, index) => {
       const presentation = getOverviewActivityPresentation(transaction.category);
       return {
-        id: transaction.id,
+        id: transaction.id || `${transaction.category}-${transaction.createdAt}-${index}`,
         description: presentation.description,
         kind: presentation.kind,
         kindLabel: presentation.label,
