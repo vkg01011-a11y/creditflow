@@ -1335,10 +1335,12 @@ export default function AutomationsPage() {
       ? "Eligible product value must be greater than zero and no higher than the example order value."
       : "Enter a valid example order value to calculate the reward."
     : previewCalculation?.eligible
-      ? "This example order qualifies for the reward."
+      ? "Estimated credit for an otherwise qualifying order."
       : previewCalculation?.reason === "MINIMUM_ORDER_VALUE_NOT_MET"
-        ? "This example order is below the minimum order value."
-        : "This example currently calculates to no reward.";
+        ? "This example order is below the reward minimum."
+        : previewCalculation
+          ? "This example amount does not produce a credit reward."
+          : "Check the reward value and selected currency precision to calculate a preview.";
   const detailsRule = data.rules.find((rule) => rule.id === detailsRuleId) ?? null;
 
   return (
@@ -2799,7 +2801,7 @@ export default function AutomationsPage() {
                               Reward evaluation runs after the order is fully fulfilled.
                             </div>
                           </div>
-                          <span className="cfa-status">Default</span>
+                          <span className="cfa-status">Only supported trigger</span>
                         </div>
                         <span className="cfa-help">
                           Order fulfilled is currently the only trigger supported by the active reward processor. Other triggers will appear only after their event handling is implemented and validated.
@@ -3373,7 +3375,7 @@ export default function AutomationsPage() {
                           </div>
                           <div className="cfa-preview-amount">{previewInputIsValid && previewCalculation ? formatMoney(previewReward, data.currencyCode) : "—"}</div>
                         </div>
-                        <span className="cfa-help">Example only. Calculation uses the same reward engine, minimum, cap, currency precision and rounding as reward issuance. Actual eligible order value is determined when Shopify processes a fulfilled order.</span>
+                        <span className="cfa-help">Estimated amount only. This uses the same reward engine, minimum, cap, currency precision and rounding as issuance. It assumes the trigger and customer/order conditions pass; for targeted rewards, the eligible subtotal above is your estimate. It does not evaluate actual Shopify product membership, customer conditions or the schedule.</span>
                       </div>
 
                       <div className="cfa-field cfa-field--full">
@@ -3392,6 +3394,7 @@ export default function AutomationsPage() {
                             <div><dt>Reward</dt><dd>{liveRewardText}{form.maximumReward ? ` · Maximum ${formatMoney(form.maximumReward, data.currencyCode)}` : " · No maximum cap"}</dd></div>
                             <div><dt>Credit expiry</dt><dd>{form.expiryDays ? `${form.expiryDays} days after issue` : "Never expires"}</dd></div>
                             <div><dt>Customer notification</dt><dd>{form.notifyCustomer ? "Enabled · Shopify native notification where supported" : "Disabled"}</dd></div>
+                            <div><dt>{editingRuleId ? "Current status" : "Initial status"}</dt><dd>{reviewStatusBadge}{editingRuleId ? " · Saving preserves this status" : " · New rewards are saved paused"}</dd></div>
                             <div><dt>Schedule</dt><dd>{reviewScheduleText}</dd></div>
                             <div><dt>Rule priority</dt><dd>{form.priority} · Lower numbers are evaluated first; only the first matching reward issues credit.</dd></div>
                           </dl>
