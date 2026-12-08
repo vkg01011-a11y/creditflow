@@ -1,0 +1,3 @@
+ALTER TABLE "PromotionalWidget"
+  ADD COLUMN "widthPercent" INTEGER NOT NULL DEFAULT 100,
+  ADD COLUMN "verticalPadding" INTEGER NOT NULL DEFAULT 6;
