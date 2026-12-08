@@ -83,6 +83,7 @@ type WidgetRecord = {
   textAlignment: string;
   boxAlignment: string;
   boxShadow: string;
+  bannerTone: string;
   icon: string;
   mobilePresentation: string;
   startsAt: string | null;
@@ -110,6 +111,7 @@ type DesignDraft = {
   verticalPadding: number;
   horizontalPadding: number;
   boxShadow: "NONE" | "SOFT";
+  bannerTone: "INFO" | "SUCCESS" | "WARNING";
   icon: "NONE" | "SPARKLES" | "GIFT" | "STAR" | "HEART";
 };
 type ActionResult = { success: boolean; message: string; kind?: "toggle" | "save" };
@@ -132,6 +134,7 @@ const DEFAULT_APPEARANCE = {
   boxAlignment: "LEFT",
   boxShadow: "NONE",
   icon: "NONE",
+  bannerTone: "INFO",
   mobilePresentation: "COMPACT",
 };
 
@@ -167,6 +170,7 @@ function pageData(shop: string, page: typeof PAGE_CONFIGS[number], source?: Widg
       textAlignment: source.textAlignment || "LEFT",
       boxAlignment: source.boxAlignment || "LEFT",
       boxShadow: source.boxShadow || "NONE",
+      bannerTone: source.bannerTone || "INFO",
       icon: source.icon,
       mobilePresentation: source.mobilePresentation || "COMPACT",
     } : {}),
@@ -314,6 +318,7 @@ export async function action({ request }: ActionFunctionArgs) {
       textAlignment: nativeSurface ? current.textAlignment : form.get("textAlignment"),
       boxAlignment: nativeSurface ? current.boxAlignment : form.get("boxAlignment"),
       boxShadow: nativeSurface ? current.boxShadow : form.get("boxShadow"),
+      bannerTone: form.get("bannerTone"),
       icon: nativeSurface ? "NONE" : form.get("icon"),
       mobilePresentation: "COMPACT",
       startsAt: null,
@@ -360,6 +365,7 @@ function makeDraft(widget: WidgetRecord): DesignDraft {
     verticalPadding: widget.verticalPadding ?? 6,
     horizontalPadding: widget.horizontalPadding ?? 12,
     boxShadow: (widget.boxShadow || "NONE") as DesignDraft["boxShadow"],
+    bannerTone: (widget.bannerTone || "INFO") as DesignDraft["bannerTone"],
     icon: (widget.icon || "NONE") as DesignDraft["icon"],
   };
 }
@@ -392,7 +398,7 @@ function PreviewWidget({ draft, nativeSurface }: { draft: DesignDraft; nativeSur
     boxShadow: draft.boxShadow === "SOFT" ? "0 3px 12px rgba(20,35,28,.12)" : "none",
   };
   return (
-    <div className={nativeSurface ? "cfpw-preview-native" : "cfpw-live-widget cfpw-live-widget--" + draft.style} style={style}>
+    <div className={nativeSurface ? "cfpw-preview-native cfpw-preview-native--" + draft.bannerTone.toLowerCase() : "cfpw-live-widget cfpw-live-widget--" + draft.style} style={style}>
       {draft.icon !== "NONE" && !nativeSurface ? <span className="cfpw-live-icon" style={{color:draft.accentColor}}>{draft.icon === "GIFT" ? "♧" : draft.icon === "HEART" ? "♥" : draft.icon === "STAR" ? "★" : "✦"}</span> : null}
       <span className="cfpw-live-copy">
         <strong>{draft.headline || "You can earn"}</strong>
@@ -449,7 +455,7 @@ function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
         </div>
       </div>
       {nativeSurface ? (
-        <p className="cfpw-preview-note">Shopify controls font, colour and component styling on checkout and customer-account extensions. This preview shows the text in Shopify's native banner style.</p>
+        <p className="cfpw-preview-note">Shopify controls the font and base styling. The preview reflects the selected native banner tone.</p>
       ) : (
         <p className="cfpw-preview-note">Sample reward shown for design preview only. Actual amount follows the first matching active reward rule.</p>
       )}
@@ -510,6 +516,7 @@ function DesignEditor({
           <input type="hidden" name="verticalPadding" value={String(draft.verticalPadding)} />
           <input type="hidden" name="horizontalPadding" value={String(draft.horizontalPadding)} />
           <input type="hidden" name="boxShadow" value={draft.boxShadow} />
+          <input type="hidden" name="bannerTone" value={draft.bannerTone} />
           <input type="hidden" name="icon" value={draft.icon} />
 
           <div className="cfpw-editor-section">
@@ -527,13 +534,21 @@ function DesignEditor({
                 <span>Message</span>
                 <textarea rows={2} value={draft.message} maxLength={240} onChange={(event) => update("message", event.currentTarget.value)} />
               </label>
+              <label className="cfpw-control">
+                <span>Banner tone</span>
+                <select value={draft.bannerTone} onChange={(event) => update("bannerTone", event.currentTarget.value as DesignDraft["bannerTone"])}>
+                  <option value="INFO">Informational</option>
+                  <option value="SUCCESS">Success</option>
+                  <option value="WARNING">Warning</option>
+                </select>
+              </label>
             ) : null}
           </div>
 
           {nativeSurface ? (
             <div className="cfpw-platform-note">
               <strong>Shopify-managed styling</strong>
-              <p>Shopify checkout and customer-account extensions do not allow apps to apply custom CSS, fonts or arbitrary colours. This page uses your store's Shopify branding. You can still customize the text shown above.</p>
+              <p>Shopify controls fonts, custom colours and CSS on these pages. You can edit the message and choose a supported banner tone; the rest follows your store's Shopify branding.</p>
             </div>
           ) : (
             <>
