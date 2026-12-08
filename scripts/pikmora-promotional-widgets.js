@@ -115,7 +115,12 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
       }
 
       if (isThemePlacement) {
-        if (widget.headline) card.appendChild(textElement("h3", "pkw-heading", widget.headline));
+        var stripHeadline = String(widget.headline || "You can earn")
+          .replace(/\s*(?:Shopify\s+)?Store Credit\b/gi, "")
+          .replace(/\s{2,}/g, " ")
+          .replace(/[.!:]+$/g, "")
+          .trim();
+        if (stripHeadline) card.appendChild(textElement("h3", "pkw-heading", stripHeadline));
         var stripAmount = textElement("strong", "pkw-amount", amount + " Store Credit");
         stripAmount.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
         card.appendChild(stripAmount);
