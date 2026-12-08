@@ -8,6 +8,7 @@ import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getShopMetadata } from "../services/merchant.server";
 import { getRewardRuleTemplate, listRewardRuleTemplates } from "../domain/reward-rule-templates.mjs";
+import { calculateReward } from "../domain/reward-engine.mjs";
 
 type ProductOption = {
   id: string;
@@ -371,6 +372,10 @@ function humanize(value: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function formatTrigger(value: string) {
+  return value === "ORDER_FULFILLED" ? "Order fulfilled" : humanize(value);
+}
+
 function shortDate(value: string) {
   return new Intl.DateTimeFormat(undefined, {
     day: "numeric",
@@ -475,6 +480,9 @@ export default function AutomationsPage() {
 
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [detailsRuleId, setDetailsRuleId] = useState<string | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [showWidgetNextStep, setShowWidgetNextStep] = useState(false);
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<FormState>(() => initialForm(data.timeZone));
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -630,14 +638,15 @@ export default function AutomationsPage() {
 
     if (result.success) {
       const messages: Record<string, string> = {
-        create: "Automation created paused. Review it, then activate it when ready.",
-        update: "Automation updated. Changes apply to future order evaluations.",
-        toggle: "Automation status updated.",
-        duplicate: "A paused copy of the automation was created.",
-        archive: "Automation archived.",
-        restore: "Automation restored as paused.",
+        create: "Reward saved as paused. Review it, then activate it when ready.",
+        update: "Reward updated. Changes apply to future order evaluations.",
+        toggle: "Reward status updated.",
+        duplicate: "A paused copy of the reward was created.",
+        archive: "Reward archived.",
+        restore: "Reward restored as paused.",
       };
 
+      setShowWidgetNextStep(result.operation === "create");
       setNotice({
         type: "success",
         message: result.operation === "delete"
@@ -662,6 +671,7 @@ export default function AutomationsPage() {
 
   function sendOperation(payload: Record<string, unknown>) {
     setNotice(null);
+    setShowWidgetNextStep(false);
     pendingActionResponseRef.current = true;
 
     fetcher.submit(JSON.stringify(payload), {
@@ -742,6 +752,9 @@ export default function AutomationsPage() {
   }
 
   function openCreate() {
+    setDetailsRuleId(null);
+    setSelectedTemplateId(null);
+    setShowWidgetNextStep(false);
     setSelectedProducts([]);
     setSelectedCollections([]);
     setForm(initialForm(data.timeZone));
@@ -753,6 +766,8 @@ export default function AutomationsPage() {
   }
 
   function openEdit(rule: Rule) {
+    setDetailsRuleId(null);
+    setSelectedTemplateId(null);
     if (rule.productMode !== "ALL") {
       setProductSearch("");
       loadProductCatalog("", rule.productIds);
@@ -801,6 +816,7 @@ export default function AutomationsPage() {
     if (busy) return;
 
     setBuilderOpen(false);
+    setSelectedTemplateId(null);
     setEditingRuleId(null);
     setStep(1);
   }
@@ -931,12 +947,21 @@ export default function AutomationsPage() {
     const template = getRewardRuleTemplate(templateId) as FormState | null;
     if (!template) return;
     setForm({ ...template, scheduleTimeZone: data.timeZone });
+    setSelectedTemplateId(templateId);
     setSelectedProducts([]);
     setSelectedCollections([]);
     setEditingRuleId(null);
     setStep(1);
     setNotice(null);
     if (template.productMode !== "ALL") loadProductCatalog("");
+  }
+
+  function applyScratchTemplate() {
+    setSelectedTemplateId("scratch");
+    setForm(initialForm(data.timeZone));
+    setSelectedProducts([]);
+    setSelectedCollections([]);
+    setNotice(null);
   }
 
   function toggleProduct(productId: string, checked: boolean) {
@@ -1192,6 +1217,13 @@ export default function AutomationsPage() {
   }
 
   function toggleRule(rule: Rule) {
+    if (!rule.enabled) {
+      const confirmed = window.confirm(
+        "Activate \"" + rule.name + "\"? It will start evaluating eligible fulfilled orders and issuing Shopify Native Store Credit.",
+      );
+      if (!confirmed) return;
+    }
+
     sendOperation({
       operation: "toggle",
       ruleId: rule.id,
@@ -1244,16 +1276,36 @@ export default function AutomationsPage() {
     "Only the first matching rule by priority awards credit.",
   ].filter(Boolean).join(" ");
 
-  const previewBase = 25000;
-
-  const rawReward =
-    form.rewardType === "PERCENTAGE"
-      ? previewBase * (Number(form.percentage) || 0) / 100
-      : Number(form.fixedAmount) || 0;
-
-  const previewReward = form.maximumReward
-    ? Math.min(rawReward, Number(form.maximumReward) || 0)
-    : rawReward;
+  // Use the same integer-minor-unit calculator as reward issuance so the
+  // example follows the backend cap, minimum, currency precision and rounding.
+  const previewBase = Math.max(25000, Number(form.minimumOrderValue) || 0);
+  const previewCalculation = (() => {
+    try {
+      return calculateReward({
+        orderSubtotal: String(previewBase),
+        eligibleSubtotal: String(previewBase),
+        currencyCode: data.currencyCode || "INR",
+        paymentStatus: "PREPAID",
+        rule: {
+          enabled: true,
+          requirePrepaid: form.requirePrepaid,
+          minimumOrderValue: form.minimumOrderValue || null,
+          rewardBase: form.rewardBase,
+          rewardType: form.rewardType,
+          percentage: form.percentage,
+          fixedAmount: form.fixedAmount,
+          maximumReward: form.maximumReward || null,
+        },
+      });
+    } catch {
+      return null;
+    }
+  })();
+  const previewReward = previewCalculation?.eligible ? Number(previewCalculation.amount) : 0;
+  const previewBasisLabel = form.rewardBase === "ELIGIBLE_ITEMS" || form.productMode !== "ALL" || form.collectionMode !== "ALL"
+    ? "eligible product value"
+    : "order subtotal";
+  const detailsRule = data.rules.find((rule) => rule.id === detailsRuleId) ?? null;
 
   return (
     <s-page heading="Rewards">
@@ -2130,6 +2182,159 @@ export default function AutomationsPage() {
               animation: none !important;
             }
           }
+          /* Rewards refresh: Polaris-inspired spacing, neutrals and purple actions */
+          .cfa-page { --ink:#202124; --muted:#6d7175; --border:#e3e5e7; --green:#247a52; color:#202124; gap:18px; padding-top:4px; }
+          .cfa-head { align-items:center; }
+          .cfa-kicker { display:none; }
+          .cfa-title { margin:0 0 5px; font-size:25px; letter-spacing:-.45px; }
+          .cfa-subtitle { color:#61666b; font-size:13px; }
+          .cfa-button { min-height:36px; padding:8px 13px; border-radius:8px; border-color:#d9dce0; color:#30343a; font-size:12px; }
+          .cfa-button--primary { background:#5b36c8; border-color:#5b36c8; color:#fff; }
+          .cfa-button--primary:hover { background:#4c2bb5; border-color:#4c2bb5; }
+          .cfa-stats { gap:12px; }
+          .cfa-stat { padding:15px 16px; border-color:#e3e5e7; border-radius:10px; }
+          .cfa-stat-label { margin-bottom:7px; color:#62676d; font-size:12px; }
+          .cfa-stat-value { color:#202124; font-size:24px; }
+          .cfa-stat-note { color:#777c82; font-size:11px; }
+          .cfa-tools { justify-content:flex-start; gap:12px; }
+          .cfa-search { width:min(360px,100%); min-height:38px; border-color:#d9dce0; border-radius:8px; font-size:12px; }
+          .cfa-tabs { padding:3px; background:#f4f3f7; border:1px solid #eceaf0; border-radius:8px; }
+          .cfa-tab { min-height:30px; padding:6px 12px; color:#5f6368; font-size:11px; }
+          .cfa-tab[aria-pressed="true"] { color:#4f2bb5; box-shadow:0 1px 3px #27202e12; }
+          .cfa-list { border-color:#e3e5e7; border-radius:10px; }
+          .cfa-list-head { padding:14px 16px; }
+          .cfa-list-title { color:#202124; font-size:13px; }
+          .cfa-muted { color:#777c82; font-size:11px; }
+          .cfa-table { min-width:0; font-size:12px; }
+          .cfa-table th { padding:11px 14px; background:#f8f8f9; color:#6f7379; font-size:10px; }
+          .cfa-table td { padding:14px; color:#41464d; font-size:12px; }
+          .cfa-rule-name { color:#272a30; font-size:12px; font-weight:650; }
+          .cfa-rule-name-link { display:inline; padding:0; border:0; background:transparent; text-align:left; cursor:pointer; }
+          .cfa-rule-name-link:hover { color:#5b36c8; text-decoration:underline; }
+          .cfa-rule-desc { max-width:270px; font-size:11px; color:#70757b; }
+          .cfa-reward-value { color:#30343a; font-weight:600; white-space:nowrap; }
+          .cfa-status { padding:4px 9px; background:#eaf5ee; color:#207346; font-size:10px; }
+          .cfa-status--paused { background:#fff5e5; color:#916015; }
+          .cfa-status--archived { background:#f1f2f3; color:#62676d; }
+          .cfa-actions { flex-wrap:nowrap; gap:6px; }
+          .cfa-edit-button { min-height:31px; padding:6px 11px; font-size:11px; }
+          .cfa-button--quiet { min-height:31px; padding:6px 9px; font-size:11px; }
+          .cfa-more { position:relative; flex:0 0 auto; }
+          .cfa-more > summary { display:grid; width:31px; height:31px; place-items:center; border:1px solid #e0e2e5; border-radius:7px; color:#52575d; background:#fff; font-size:16px; line-height:1; cursor:pointer; list-style:none; }
+          .cfa-more > summary::-webkit-details-marker { display:none; }
+          .cfa-more[open] > summary { border-color:#c9bdf0; background:#f7f4ff; color:#5933c5; }
+          .cfa-more-menu { position:absolute; z-index:20; top:calc(100% + 5px); right:0; display:grid; min-width:170px; padding:5px; border:1px solid #e1e3e6; border-radius:9px; background:#fff; box-shadow:0 8px 24px #17151d1c; }
+          .cfa-more-menu button { width:100%; padding:9px 10px; border:0; border-radius:6px; background:transparent; color:#30343a; text-align:left; font-size:11px; cursor:pointer; }
+          .cfa-more-menu button:hover { background:#f5f4f7; }
+          .cfa-more-menu button.is-danger { color:#b42318; }
+          .cfa-more-menu button:disabled { opacity:.45; cursor:not-allowed; }
+          .cfa-next-step { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:13px 15px; border:1px solid #dcd5f2; border-radius:9px; background:#faf9fe; }
+          .cfa-next-step-copy { display:grid; gap:3px; min-width:0; }
+          .cfa-next-step-copy strong { color:#30234d; font-size:12px; }
+          .cfa-next-step-copy span { color:#686171; font-size:11px; line-height:1.45; }
+          .cfa-next-step-link { flex:0 0 auto; color:#5634bd; font-size:11px; font-weight:650; text-decoration:none; }
+          .cfa-next-step-link:hover { text-decoration:underline; }
+          .cfa-overlay { padding:20px; background:#17151d66; backdrop-filter:blur(2px); }
+          .cfa-modal { width:min(760px,100%); max-height:min(90vh,900px); border-color:#e2e3e6; border-radius:14px; box-shadow:0 24px 70px #17151d2b; }
+          .cfa-modal-head { padding:19px 23px; border-color:#ececef; }
+          .cfa-modal-title { color:#202124; font-size:17px; letter-spacing:-.25px; }
+          .cfa-modal-subtitle { color:#6d7278; font-size:12px; }
+          .cfa-close { width:32px; height:32px; border-radius:7px; background:#f3f3f5; font-size:19px; }
+          .cfa-progress { gap:9px; padding:15px 23px 0; }
+          .cfa-progress-item { gap:8px; padding:0 0 10px; border-color:#e7e7eb; color:#777b82; font-size:11px; }
+          .cfa-progress-item--active { border-color:#5b36c8; color:#4f2bb5; }
+          .cfa-progress-item--complete { border-color:#b9a9ec; color:#5740a0; }
+          .cfa-step-dot { width:23px; height:23px; flex-basis:23px; background:#f0eff3; color:#6e7077; font-size:10px; }
+          .cfa-progress-item--active .cfa-step-dot { background:#5b36c8; color:#fff; }
+          .cfa-progress-item--complete .cfa-step-dot { background:#eee9fb; color:#5634bd; }
+          .cfa-progress-caption { padding:8px 23px 0; color:#7a7e84; font-size:10px; }
+          .cfa-modal-body { padding:20px 23px 23px; }
+          .cfa-step-heading { color:#25282d; font-size:15px; }
+          .cfa-step-help { margin-bottom:17px; color:#6f747a; font-size:12px; }
+          .cfa-label { color:#41464d; font-size:11px; }
+          .cfa-field input:not([type="checkbox"]), .cfa-field select, .cfa-field textarea { min-height:39px; padding:9px 11px; border-color:#d9dce0; border-radius:8px; color:#282c31; font-size:12px; }
+          .cfa-field input:focus, .cfa-field select:focus, .cfa-field textarea:focus, .cfa-condition-row input:focus, .cfa-condition-row select:focus { outline:2px solid #8b73da; outline-offset:1px; border-color:#5b36c8; }
+          .cfa-help { color:#737980; font-size:10px; }
+          .cfa-trigger { border-color:#ddd5f3; background:#faf9fe; }
+          .cfa-trigger-title { color:#2d263b; font-size:12px; }
+          .cfa-trigger-help { color:#6d6878; font-size:10px; }
+          .cfa-template-intro { margin:-4px 0 5px; color:#6c7177; font-size:11px; line-height:1.5; }
+          .cfa-template-grid { gap:9px; }
+          .cfa-template-button { min-height:82px; gap:7px; padding:12px; border-color:#e0e1e5; border-radius:9px; }
+          .cfa-template-button:hover { border-color:#b7a8e6; background:#fbfaff; }
+          .cfa-template-button.is-selected { border:1.5px solid #6847ca; background:#f8f6ff; box-shadow:0 0 0 2px #6847ca12; }
+          .cfa-template-topline { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+          .cfa-template-button strong { color:#2d3036; font-size:11px; }
+          .cfa-template-button span { color:#6e737a; font-size:10px; line-height:1.45; }
+          .cfa-template-check { display:inline-grid; width:18px; height:18px; flex:0 0 18px; place-items:center; border-radius:50%; background:#5b36c8; color:#fff !important; font-size:11px !important; font-weight:700; }
+          .cfa-template-scratch { border-style:dashed; background:#fbfbfc; }
+          .cfa-condition-group { padding:13px; border-color:#e1e2e6; border-radius:9px; background:#fbfbfc; }
+          .cfa-group-title { color:#34383e; font-size:11px; }
+          .cfa-logic-btn { min-height:30px; border-radius:7px; font-size:10px; }
+          .cfa-logic-btn[aria-pressed="true"] { border-color:#c8b9ee; background:#f5f2ff; color:#5634bd; }
+          .cfa-condition-row { border-color:#e4e5e8; border-radius:8px; }
+          .cfa-condition-row select, .cfa-condition-row input { min-height:36px; border-color:#d9dce0; border-radius:7px; font-size:11px; }
+          .cfa-check-row { border-color:#e2e3e7; border-radius:8px; }
+          .cfa-page input[type="checkbox"] { accent-color:#5b36c8; }
+          .cfa-reward-type-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+          .cfa-reward-type-card { display:flex; align-items:center; gap:10px; min-width:0; padding:12px; border:1px solid #e0e1e5; border-radius:9px; background:#fff; color:#30343a; text-align:left; cursor:pointer; }
+          .cfa-reward-type-card:hover { border-color:#b7a8e6; background:#fbfaff; }
+          .cfa-reward-type-card.is-selected { border:1.5px solid #6847ca; background:#f8f6ff; }
+          .cfa-reward-type-icon { display:grid; width:34px; height:34px; flex:0 0 34px; place-items:center; border-radius:8px; background:#f0ecfb; color:#5b36c8; font-size:16px; font-weight:700; }
+          .cfa-reward-type-card > span:nth-child(2) { display:grid; gap:3px; min-width:0; }
+          .cfa-reward-type-card strong { color:#2c3036; font-size:11px; }
+          .cfa-reward-type-card small { color:#6e737a; font-size:10px; line-height:1.4; }
+          .cfa-preview { padding:14px; border-color:#ddd5f3; border-radius:9px; background:#faf9fe; }
+          .cfa-preview-label { color:#6f687b; font-size:10px; }
+          .cfa-preview-description { color:#474052; font-size:11px; }
+          .cfa-preview-amount { color:#5634bd; font-size:22px; }
+          .cfa-rule-summary { padding:14px; border-color:#e2e0e9; border-radius:9px; background:#f8f8fa; color:#535860; font-size:11px; }
+          .cfa-rule-summary strong { color:#383044; font-size:11px; }
+          .cfa-modal-foot { position:sticky; bottom:0; padding:13px 23px; background:#fff; border-color:#ececef; }
+          .cfa-details-modal { width:min(700px,100%); }
+          .cfa-detail-topline { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+          .cfa-detail-description { margin:0 0 16px; color:#646970; font-size:12px; line-height:1.5; }
+          .cfa-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px; border-top:1px solid #ececef; }
+          .cfa-detail-grid > div { display:grid; gap:4px; padding:11px 0; border-bottom:1px solid #ececef; min-width:0; }
+          .cfa-detail-grid > div > span { color:#747980; font-size:10px; }
+          .cfa-detail-grid strong { color:#30343a; font-size:11px; font-weight:600; overflow-wrap:anywhere; }
+          .cfa-detail-grid small { color:#777c82; font-size:10px; font-weight:400; }
+          .cfa-detail-section { margin-top:18px; }
+          .cfa-detail-section h3 { margin:0 0 9px; color:#30343a; font-size:12px; }
+          .cfa-detail-section p { margin:0; color:#6d7279; font-size:11px; line-height:1.5; }
+          .cfa-detail-condition-groups { display:grid; gap:8px; }
+          .cfa-detail-condition-group { display:grid; gap:6px; padding:11px; border:1px solid #e4e5e8; border-radius:8px; background:#fafafa; }
+          .cfa-detail-condition-group > span { color:#6f747a; font-size:10px; font-weight:650; }
+          .cfa-detail-condition-group > div { color:#4c5158; font-size:11px; line-height:1.5; }
+          .cfa-detail-condition-group strong { color:#282c32; font-weight:650; }
+          @media (max-width:720px) {
+            .cfa-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+            .cfa-stat { min-width:0; padding:12px; }
+            .cfa-stat:last-child { grid-column:1 / -1; }
+            .cfa-table { display:block; min-width:0; }
+            .cfa-table thead { display:none; }
+            .cfa-table tbody { display:grid; }
+            .cfa-table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; padding:13px; border-bottom:1px solid #ececef; }
+            .cfa-table tbody tr:last-child { border-bottom:0; }
+            .cfa-table td { display:block; min-width:0; padding:2px 0; border:0; font-size:11px; overflow-wrap:anywhere; }
+            .cfa-table td[data-label="Program"], .cfa-table td[data-label="Actions"] { grid-column:1 / -1; }
+            .cfa-table td[data-label="Trigger"]::before, .cfa-table td[data-label="Reward"]::before, .cfa-table td[data-label="Status"]::before { display:block; margin-bottom:4px; color:#797e84; content:attr(data-label); font-size:9px; text-transform:uppercase; letter-spacing:.04em; }
+            .cfa-actions { flex-wrap:wrap; }
+            .cfa-next-step { align-items:flex-start; flex-direction:column; }
+          }
+          @media (max-width:560px) {
+            .cfa-template-grid, .cfa-reward-type-picker { grid-template-columns:1fr; }
+            .cfa-template-button { min-height:70px; }
+            .cfa-modal { max-height:96vh; }
+            .cfa-modal-head, .cfa-modal-body, .cfa-modal-foot { padding-left:15px; padding-right:15px; }
+            .cfa-progress, .cfa-progress-caption { padding-left:15px; padding-right:15px; }
+            .cfa-progress-item { font-size:10px; }
+            .cfa-detail-grid { grid-template-columns:1fr; }
+            .cfa-tools { align-items:stretch; flex-direction:column; }
+            .cfa-tabs { width:fit-content; max-width:100%; flex-wrap:wrap; }
+            .cfa-tab { padding:6px 9px; }
+          }
+
         `}</style>
 
         <header className="cfa-head">
@@ -2137,7 +2342,7 @@ export default function AutomationsPage() {
             <div className="cfa-kicker">Store credit rewards</div>
             <h1 className="cfa-title">Rewards</h1>
             <p className="cfa-subtitle">
-              Choose when customers earn store credit, who qualifies and how much they receive.
+              Create and manage your customer reward programs.
             </p>
           </div>
 
@@ -2164,13 +2369,23 @@ export default function AutomationsPage() {
           </div>
         )}
 
+        {showWidgetNextStep && (
+          <section className="cfa-next-step" aria-label="Next step">
+            <div className="cfa-next-step-copy">
+              <strong>Your reward is saved.</strong>
+              <span>Next, check that your storefront widget is set up so customers can discover their rewards.</span>
+            </div>
+            <a className="cfa-next-step-link" href="/app/promotional-widgets">Open Widgets <span aria-hidden="true">→</span></a>
+          </section>
+        )}
+
         <section className="cfa-stats">
           <article className="cfa-stat">
-            <div className="cfa-stat-label">Saved rewards</div>
+            <div className="cfa-stat-label">Total programs</div>
             <div className="cfa-stat-value">
               {data.rules.filter((rule) => !rule.archivedAt).length}
             </div>
-            <div className="cfa-stat-note">Available reward rules</div>
+            <div className="cfa-stat-note">All saved reward rules</div>
           </article>
 
           <article className="cfa-stat">
@@ -2242,7 +2457,7 @@ export default function AutomationsPage() {
                   className="cfa-button cfa-button--primary"
                   onClick={openCreate}
                 >
-                  Create automation
+                  Create reward
                 </button>
               )}
             </div>
@@ -2254,8 +2469,6 @@ export default function AutomationsPage() {
                     <th>Program</th>
                     <th>Trigger</th>
                     <th>Reward</th>
-                    <th>Conditions</th>
-                    <th>Priority</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -2267,120 +2480,44 @@ export default function AutomationsPage() {
 
                     return (
                       <tr key={rule.id}>
-                        <td>
-                          <div className="cfa-rule-name">{rule.name}</div>
-                          {rule.description && (
-                            <div className="cfa-rule-desc">
-                              {rule.description}
-                            </div>
-                          )}
-                          <div className="cfa-muted" style={{ marginTop: 3 }}>
-                            Created {shortDate(rule.createdAt)}
-                          </div>
+                        <td data-label="Program">
+                          <button type="button" className="cfa-rule-name cfa-rule-name-link" onClick={() => setDetailsRuleId(rule.id)} aria-label={"View details for " + rule.name}>
+                            {rule.name}
+                          </button>
+                          {rule.description && <div className="cfa-rule-desc">{rule.description}</div>}
+                          <div className="cfa-muted" style={{ marginTop: 4 }}>Created {shortDate(rule.createdAt)}</div>
                         </td>
-
-                        <td>{humanize(rule.trigger)}</td>
-
-                        <td>{formatReward(rule, data.currencyCode)}</td>
-
-                        <td>{conditionSummary(rule.conditions)}</td>
-
-                        <td>{rule.priority}</td>
-
-                        <td>
-                          <span
-                            className={`cfa-status ${
-                              archived
-                                ? "cfa-status--archived"
-                                : rule.enabled
-                                  ? ""
-                                  : "cfa-status--paused"
-                            }`}
-                          >
-                            {archived
-                              ? "Archived"
-                              : rule.enabled
-                                ? "Active"
-                                : "Paused"}
+                        <td data-label="Trigger">{formatTrigger(rule.trigger)}</td>
+                        <td data-label="Reward"><span className="cfa-reward-value">{formatReward(rule, data.currencyCode)}</span></td>
+                        <td data-label="Status">
+                          <span className={"cfa-status " + (archived ? "cfa-status--archived" : rule.enabled ? "" : "cfa-status--paused")}>
+                            {archived ? "Archived" : rule.enabled ? "Active" : "Paused"}
                           </span>
                         </td>
-
-                        <td>
+                        <td data-label="Actions">
                           <div className="cfa-actions">
                             {!archived ? (
                               <>
-                                <button
-                                  type="button"
-                                  className="cfa-button cfa-button--quiet"
-                                  disabled={busy}
-                                  onClick={() => openEdit(rule)}
-                                >
-                                  Edit
-                                </button>
-
-                                <button
-                                  className="cfa-button cfa-button--quiet"
-                                  disabled={busy}
-                                  onClick={() => duplicateRule(rule)}
-                                >
-                                  Copy
-                                </button>
-
-                                <button
-                                  type="button"
-                                  className="cfa-switch"
-                                  role="switch"
-                                  aria-checked={rule.enabled}
-                                  aria-label={`${
-                                    rule.enabled ? "Pause" : "Enable"
-                                  } ${rule.name}`}
-                                  disabled={busy}
-                                  onClick={() => toggleRule(rule)}
-                                >
-                                  <span />
-                                </button>
-
-                                <button
-                                  className="cfa-button cfa-button--quiet cfa-button--danger"
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => archiveRule(rule)}
-                                >
-                                  Archive
-                                </button>
-
-                                <button
-                                  className="cfa-button cfa-button--quiet cfa-button--danger"
-                                  type="button"
-                                  disabled={busy || rule.enabled}
-                                  title={rule.enabled
-                                    ? "Pause this rule before permanently deleting it."
-                                    : "Permanently delete this rule while retaining financial history."}
-                                  onClick={() => deleteRule(rule)}
-                                >
-                                  Delete permanently
-                                </button>
+                                <button type="button" className="cfa-button cfa-button--primary cfa-edit-button" disabled={busy} onClick={() => openEdit(rule)}>Edit</button>
+                                <button type="button" className="cfa-button cfa-button--quiet" disabled={busy} onClick={() => duplicateRule(rule)}>Duplicate</button>
+                                <details className="cfa-more">
+                                  <summary aria-label={"More actions for " + rule.name} title="More actions">•••</summary>
+                                  <div className="cfa-more-menu">
+                                    <button type="button" disabled={busy} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); toggleRule(rule); }}>{rule.enabled ? "Pause reward" : "Activate reward"}</button>
+                                    <button type="button" disabled={busy} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); archiveRule(rule); }}>Archive</button>
+                                    <button type="button" className="is-danger" disabled={busy || rule.enabled} title={rule.enabled ? "Pause this reward before deleting it." : "Financial grant and transaction history will be retained."} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); deleteRule(rule); }}>Delete permanently</button>
+                                  </div>
+                                </details>
                               </>
                             ) : (
                               <>
-                                <button
-                                  className="cfa-button cfa-button--quiet"
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => restoreRule(rule)}
-                                >
-                                  Restore
-                                </button>
-
-                                <button
-                                  className="cfa-button cfa-button--quiet cfa-button--danger"
-                                  type="button"
-                                  disabled={busy || rule.enabled}
-                                  title="Permanently delete this rule while retaining financial history."
-                                  onClick={() => deleteRule(rule)}
-                                >
-                                  Delete permanently
-                                </button>
+                                <button className="cfa-button cfa-button--quiet" type="button" disabled={busy} onClick={() => restoreRule(rule)}>Restore</button>
+                                <details className="cfa-more">
+                                  <summary aria-label={"More actions for " + rule.name} title="More actions">•••</summary>
+                                  <div className="cfa-more-menu">
+                                    <button type="button" className="is-danger" disabled={busy || rule.enabled} title="Financial grant and transaction history will be retained." onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); deleteRule(rule); }}>Delete permanently</button>
+                                  </div>
+                                </details>
                               </>
                             )}
                           </div>
@@ -2393,6 +2530,66 @@ export default function AutomationsPage() {
             </div>
           )}
         </section>
+
+        {detailsRule && (
+          <div className="cfa-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailsRuleId(null); }}>
+            <section className="cfa-modal cfa-details-modal" role="dialog" aria-modal="true" aria-labelledby="cfa-details-title">
+              <header className="cfa-modal-head">
+                <div>
+                  <div className="cfa-modal-title" id="cfa-details-title">{detailsRule.name}</div>
+                  <div className="cfa-modal-subtitle">Reward program details and saved settings</div>
+                </div>
+                <button className="cfa-close" type="button" onClick={() => setDetailsRuleId(null)} aria-label="Close reward details">×</button>
+              </header>
+              <div className="cfa-modal-body">
+                <div className="cfa-detail-topline">
+                  <span className={"cfa-status " + (detailsRule.archivedAt ? "cfa-status--archived" : detailsRule.enabled ? "" : "cfa-status--paused")}>{detailsRule.archivedAt ? "Archived" : detailsRule.enabled ? "Active" : "Paused"}</span>
+                  <span className="cfa-muted">Created {shortDate(detailsRule.createdAt)}</span>
+                </div>
+                {detailsRule.description && <p className="cfa-detail-description">{detailsRule.description}</p>}
+                <div className="cfa-detail-grid">
+                  <div><span>Trigger</span><strong>{formatTrigger(detailsRule.trigger)}</strong></div>
+                  <div><span>Reward</span><strong>{formatReward(detailsRule, data.currencyCode)}</strong></div>
+                  <div><span>Calculation basis</span><strong>{detailsRule.rewardBase === "ELIGIBLE_ITEMS" || detailsRule.productMode !== "ALL" || detailsRule.collectionMode !== "ALL" ? "Eligible product subtotal" : "Entire order subtotal"}</strong></div>
+                  <div><span>Minimum order value</span><strong>{detailsRule.minimumOrderValue ? formatMoney(detailsRule.minimumOrderValue, data.currencyCode) : "No minimum"}</strong></div>
+                  <div><span>Maximum reward</span><strong>{detailsRule.maximumReward ? formatMoney(detailsRule.maximumReward, data.currencyCode) : "No cap"}</strong></div>
+                  <div><span>Credit expiry</span><strong>{detailsRule.expiryDays ? detailsRule.expiryDays + " days" : "Never expires"}</strong></div>
+                  <div><span>Products</span><strong>{detailsRule.productMode === "ALL" ? "All products" : (detailsRule.productMode === "INCLUDE" ? "Selected products only" : "All except selected") + " · " + detailsRule.productIds.length + " selected"}</strong></div>
+                  <div><span>Collections</span><strong>{detailsRule.collectionMode === "ALL" ? "All collections" : (detailsRule.collectionMode === "INCLUDE" ? "Selected collections only" : "All except selected") + " · " + detailsRule.collectionIds.length + " selected"}</strong></div>
+                  <div><span>Schedule</span><strong>{detailsRule.startsOn || detailsRule.endsOn ? (detailsRule.startsOn || "No start") + " – " + (detailsRule.endsOn || "No end") : "Always available"}</strong></div>
+                  <div><span>Schedule timezone</span><strong>{detailsRule.scheduleTimeZone || data.timeZone}</strong></div>
+                  <div><span>Prepaid orders only</span><strong>{detailsRule.requirePrepaid ? "Yes" : "No"}</strong></div>
+                  <div><span>Customer notification</span><strong>{detailsRule.notifyCustomer ? "Enabled" : "Disabled"}</strong></div>
+                  <div><span>Priority</span><strong>{detailsRule.priority} <small>(lower runs first)</small></strong></div>
+                </div>
+                <section className="cfa-detail-section">
+                  <h3>Eligibility conditions</h3>
+                  {detailsRule.conditions.groups.filter((group) => group.rules.length > 0).length === 0 ? (
+                    <p>No additional conditions. Orders that meet the trigger and product settings can qualify.</p>
+                  ) : (
+                    <div className="cfa-detail-condition-groups">
+                      {detailsRule.conditions.groups.filter((group) => group.rules.length > 0).map((group, groupIndex) => (
+                        <div className="cfa-detail-condition-group" key={groupIndex}>
+                          <span>Group {groupIndex + 1} · Match {group.logic === "AND" ? "all" : "any"}</span>
+                          {group.rules.map((condition, conditionIndex) => {
+                            const conditionLabel = CONDITION_FIELDS.find((field) => field.value === condition.field)?.label ?? humanize(condition.field);
+                            const conditionValue = condition.field === "ORDER_SUBTOTAL" ? formatMoney(condition.value, data.currencyCode) : condition.field === "PAYMENT_STATUS" ? humanize(condition.value) : condition.value;
+                            return <div key={conditionIndex}>{conditionLabel} {humanize(condition.operator).toLowerCase()} <strong>{conditionValue}</strong></div>;
+                          })}
+                        </div>
+                      ))}
+                      <p className="cfa-help">Across groups: match {detailsRule.conditions.logic === "AND" ? "all groups" : "any group"}.</p>
+                    </div>
+                  )}
+                </section>
+              </div>
+              <footer className="cfa-modal-foot">
+                <button type="button" className="cfa-button" onClick={() => setDetailsRuleId(null)}>Close</button>
+                {!detailsRule.archivedAt && <button type="button" className="cfa-button cfa-button--primary" onClick={() => openEdit(detailsRule)}>Edit reward</button>}
+              </footer>
+            </section>
+          </div>
+        )}
 
         {builderOpen && (
           <div
@@ -2416,10 +2613,10 @@ export default function AutomationsPage() {
               <header className="cfa-modal-head">
                 <div>
                   <div className="cfa-modal-title" id="cfa-dialog-title">
-                    {editingRuleId ? "Edit automation" : "Save reward"}
+                    {editingRuleId ? "Edit reward" : "Create Reward"}
                   </div>
                   <div className="cfa-modal-subtitle">
-                    Configure the trigger, conditions and reward.
+                    Configure when customers earn store credit, who qualifies and how much they receive.
                   </div>
                 </div>
 
@@ -2433,25 +2630,19 @@ export default function AutomationsPage() {
                 </button>
               </header>
 
-              <div className="cfa-progress">
+              <div className="cfa-progress" aria-label={"Step " + step + " of 3"}>
                 {[
                   ["1", "Trigger"],
                   ["2", "Conditions"],
                   ["3", "Reward"],
                 ].map(([number, label], index) => (
-                  <div
-                    key={number}
-                    className={`cfa-progress-item ${
-                      step === index + 1
-                        ? "cfa-progress-item--active"
-                        : ""
-                    }`}
-                  >
-                    <span className="cfa-step-dot">{number}</span>
-                    {label}
+                  <div key={number} className={"cfa-progress-item " + (step === index + 1 ? "cfa-progress-item--active" : step > index + 1 ? "cfa-progress-item--complete" : "")} aria-current={step === index + 1 ? "step" : undefined}>
+                    <span className="cfa-step-dot">{step > index + 1 ? "✓" : number}</span>
+                    <span>{label}</span>
                   </div>
                 ))}
               </div>
+              <div className="cfa-progress-caption">Step {step} of 3</div>
 
               <div className="cfa-modal-body">
                 {step === 1 && (
@@ -2465,17 +2656,21 @@ export default function AutomationsPage() {
 
                     {!editingRuleId ? (
                       <section className="cfa-field cfa-field--full" aria-label="Reward templates">
-                        <div className="cfa-label">Start from an editable template</div>
-                        <p className="cfa-template-intro">Welcome cashback checks for a customer’s first order; Returning customer checks for a previous order; Win-back checks for a 60-day gap. Choose a template to fill the form, then review every condition. Templates never activate a rule.</p>
+                        <div className="cfa-label">Choose a starting point</div>
+                        <p className="cfa-template-intro">Choose a starting point for your reward program. You can customize the settings before saving.</p>
                         <div className="cfa-template-grid">
                           {RULE_TEMPLATES.map((template) => (
-                            <button className="cfa-template-button" type="button" key={template.id} onClick={() => applyTemplate(template.id)}>
-                              <strong>{template.name}</strong>
+                            <button className={"cfa-template-button " + (selectedTemplateId === template.id ? "is-selected" : "")} type="button" key={template.id} aria-pressed={selectedTemplateId === template.id} onClick={() => applyTemplate(template.id)}>
+                              <span className="cfa-template-topline"><strong>{template.name}</strong>{selectedTemplateId === template.id && <span className="cfa-template-check" aria-label="Selected">✓</span>}</span>
                               <span>{template.description}</span>
                             </button>
                           ))}
+                          <button className={"cfa-template-button cfa-template-scratch " + (selectedTemplateId === "scratch" ? "is-selected" : "")} type="button" aria-pressed={selectedTemplateId === "scratch"} onClick={applyScratchTemplate}>
+                            <span className="cfa-template-topline"><strong>Start from scratch</strong>{selectedTemplateId === "scratch" && <span className="cfa-template-check" aria-label="Selected">✓</span>}</span>
+                            <span>Create your own reward using the supported trigger and eligibility settings.</span>
+                          </button>
                         </div>
-                        <span className="cfa-help">Templates are editable starting points. New rules are saved paused for review.</span>
+                        <span className="cfa-help">Templates are editable starting points, not fixed rules. New rewards are saved paused for review.</span>
                       </section>
                     ) : null}
 
@@ -2954,27 +3149,20 @@ export default function AutomationsPage() {
                     </div>
 
                     <div className="cfa-form-grid">
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-type">
-                          Reward type
-                        </label>
-                        <select
-                          id="cf-type"
-                          aria-describedby="cf-type-help"
-                          value={form.rewardType}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              rewardType: event.target.value as FormState["rewardType"],
-                            })
-                          }
-                        >
-                          <option value="PERCENTAGE">Percentage cashback</option>
-                          <option value="FIXED">Fixed store credit</option>
-                        </select>
-                        <span className="cfa-help" id="cf-type-help">
-                          Percentage rewards use a share of eligible order value. Fixed rewards grant the same amount for every qualifying order.
-                        </span>
+                      <div className="cfa-field cfa-field--full">
+                        <span className="cfa-label">How should customers earn credit?</span>
+                        <div className="cfa-reward-type-picker" role="group" aria-label="Reward type">
+                          <button type="button" className={"cfa-reward-type-card " + (form.rewardType === "PERCENTAGE" ? "is-selected" : "")} aria-pressed={form.rewardType === "PERCENTAGE"} onClick={() => setForm({ ...form, rewardType: "PERCENTAGE" })}>
+                            <span className="cfa-reward-type-icon">%</span>
+                            <span><strong>Percentage cashback</strong><small>Give customers a percentage of eligible order value.</small></span>
+                            {form.rewardType === "PERCENTAGE" && <span className="cfa-template-check" aria-hidden="true">✓</span>}
+                          </button>
+                          <button type="button" className={"cfa-reward-type-card " + (form.rewardType === "FIXED" ? "is-selected" : "")} aria-pressed={form.rewardType === "FIXED"} onClick={() => setForm({ ...form, rewardType: "FIXED" })}>
+                            <span className="cfa-reward-type-icon">₹</span>
+                            <span><strong>Fixed store credit</strong><small>Give the same credit amount on every qualifying order.</small></span>
+                            {form.rewardType === "FIXED" && <span className="cfa-template-check" aria-hidden="true">✓</span>}
+                          </button>
+                        </div>
                       </div>
 
                       <div className="cfa-field">
@@ -3086,33 +3274,28 @@ export default function AutomationsPage() {
                         <div className="cfa-preview">
                           <div>
                             <div className="cfa-preview-label">
-                              Example reward on{" "}
-                              {formatMoney(25000, data.currencyCode)}
+                              Example qualifying order · {formatMoney(previewBase, data.currencyCode)}
                             </div>
                             <div className="cfa-preview-description">
                               {form.rewardType === "PERCENTAGE"
-                                ? `${form.percentage || "0"}% cashback`
-                                : "Fixed credit reward"}
+                                ? `${form.percentage || "0"}% of ${previewBasisLabel}`
+                                : `Fixed credit on ${previewBasisLabel}`}
                             </div>
                           </div>
 
                           <div className="cfa-preview-amount">
-                            {formatMoney(
-                              Math.max(0, previewReward),
-                              data.currencyCode,
-                            )}
+                            {previewCalculation ? formatMoney(previewReward, data.currencyCode) : "—"}
                           </div>
                         </div>
 
                         <span className="cfa-help">
-                          Illustrative calculation. Actual rewards use the
-                          qualifying order&apos;s values and currency.
+                          Calculated with the same minimum, reward cap, currency precision and rounding as reward issuance. Actual eligible order values may differ.
                         </span>
                       </div>
 
                       <div className="cfa-field cfa-field--full">
                         <div className="cfa-rule-summary" aria-live="polite">
-                          <strong>Rule summary</strong>
+                          <strong>Review this reward</strong>
                           {liveSummary}
                         </div>
                       </div>
@@ -3171,7 +3354,7 @@ export default function AutomationsPage() {
                         ? "Saving..."
                         : editingRuleId
                           ? "Save changes"
-                          : "Create automation"}
+                          : "Save reward"}
                     </button>
                   )}
                 </div>
