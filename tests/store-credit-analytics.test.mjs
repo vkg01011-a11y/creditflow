@@ -63,3 +63,55 @@ test("aggregates live account balances without combining currencies", () => {
     { balance: { amount: "200", currencyCode: "INR" } },
   ]), { USD: "15.00", INR: "200.00" });
 });
+
+test("transaction table filters and paginates rows without changing currency totals", () => {
+  const transactions = [
+    { id: "reward-1", __typename: "StoreCreditAccountCreditTransaction", createdAt: "2026-11-01T10:00:00Z", amount: { amount: "10.00", currencyCode: "INR" } },
+    { id: "other-credit-1", __typename: "StoreCreditAccountCreditTransaction", createdAt: "2026-11-02T10:00:00Z", amount: { amount: "2.00", currencyCode: "INR" } },
+    { id: "debit-revert-1", __typename: "StoreCreditAccountDebitRevertTransaction", createdAt: "2026-11-03T10:00:00Z", amount: { amount: "1.00", currencyCode: "INR" } },
+    { id: "redemption-1", __typename: "StoreCreditAccountDebitTransaction", event: "ORDER_PAYMENT", origin: { __typename: "OrderTransaction" }, createdAt: "2026-11-04T10:00:00Z", amount: { amount: "-3.00", currencyCode: "INR" } },
+    { id: "other-debit-1", __typename: "StoreCreditAccountDebitTransaction", event: "ADJUSTMENT", createdAt: "2026-11-05T10:00:00Z", amount: { amount: "-4.00", currencyCode: "INR" } },
+  ];
+
+  const creditFlowTransactionIds = new Set(["reward-1"]);
+  const allFirstPage = aggregateStoreCreditTransactions(transactions, {
+    creditFlowTransactionIds,
+    page: 1,
+    pageSize: 2,
+  });
+  const allSecondPage = aggregateStoreCreditTransactions(transactions, {
+    creditFlowTransactionIds,
+    page: 2,
+    pageSize: 2,
+  });
+  const otherCredits = aggregateStoreCreditTransactions(transactions, {
+    creditFlowTransactionIds,
+    categoryFilter: "credits",
+    page: 1,
+    pageSize: 10,
+  });
+  const referenceSearch = aggregateStoreCreditTransactions(transactions, {
+    creditFlowTransactionIds,
+    referenceQuery: "other-debit",
+    page: 1,
+    pageSize: 10,
+  });
+
+  assert.equal(allFirstPage.recentCount, 5);
+  assert.equal(allFirstPage.recentPageCount, 3);
+  assert.deepEqual(allFirstPage.recent.map((row) => row.id), ["other-debit-1", "redemption-1"]);
+  assert.deepEqual(allSecondPage.recent.map((row) => row.id), ["debit-revert-1", "other-credit-1"]);
+  assert.deepEqual(otherCredits.recent.map((row) => row.id), ["debit-revert-1", "other-credit-1"]);
+  assert.equal(otherCredits.recentCount, 2);
+  assert.deepEqual(referenceSearch.recent.map((row) => row.id), ["other-debit-1"]);
+  assert.equal(referenceSearch.recentCount, 1);
+
+  // Filters/pagination only alter the table rows. Overview amounts and counts
+  // still include every transaction in the selected date range.
+  assert.equal(otherCredits.byCurrency.INR.CREDITFLOW_ISSUED.amount, "10.00");
+  assert.equal(otherCredits.byCurrency.INR.CREDITFLOW_ISSUED.count, 1);
+  assert.equal(otherCredits.byCurrency.INR.OTHER_CREDIT.amount, "2.00");
+  assert.equal(otherCredits.byCurrency.INR.DEBIT_REVERT.amount, "1.00");
+  assert.equal(otherCredits.byCurrency.INR.REDEMPTION.amount, "3.00");
+  assert.equal(otherCredits.byCurrency.INR.OTHER_DEBIT.amount, "4.00");
+});
