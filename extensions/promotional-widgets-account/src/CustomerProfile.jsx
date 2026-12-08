@@ -63,7 +63,7 @@ function CustomerAccountPromotionalWidget() {
   if (!widget) return null;
 
   return (
-    <s-banner heading={widget.profileHeadline || widget.headline} tone="info">
+    <s-banner heading={widget.profileHeadline || widget.headline} tone={widget.bannerTone || "info"}>
       <s-text>{widget.profileMessage || widget.message}</s-text>
     </s-banner>
   );
