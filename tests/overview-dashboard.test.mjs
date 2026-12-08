@@ -32,6 +32,7 @@ test("overview setup does not claim connection when Shopify configuration cannot
 
   assert.equal(items.find((item) => item.key === "connection").status, "NEEDS_ATTENTION");
   assert.equal(items.find((item) => item.key === "permissions").status, "NEEDS_ATTENTION");
+  assert.equal(items.find((item) => item.key === "permissions").description, "Shopify did not return verifiable required permission details.");
 });
 
 test("customer email status reflects provider configuration and disabled delivery", () => {
