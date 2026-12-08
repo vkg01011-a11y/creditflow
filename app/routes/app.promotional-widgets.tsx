@@ -462,17 +462,19 @@ function DesignEditor({
   widget,
   draft,
   setDraft,
-  fetcher,
   onClose,
 }: {
   page: typeof PAGE_CONFIGS[number];
   widget: WidgetRecord;
   draft: DesignDraft;
   setDraft: (next: DesignDraft) => void;
-  fetcher: ReturnType<typeof useFetcher<ActionResult>>;
   onClose: () => void;
 }) {
+  const designFetcher = useFetcher<ActionResult>();
   const nativeSurface = page.placement === "CHECKOUT" || page.placement === "CUSTOMER_PROFILE";
+  useEffect(() => {
+    if (designFetcher.data?.success && designFetcher.data.kind === "save") onClose();
+  }, [designFetcher.data]);
   const update = <K extends keyof DesignDraft>(key: K, value: DesignDraft[K]) => setDraft({ ...draft, [key]: value });
   return (
     <section className="cfpw-editor">
@@ -486,12 +488,12 @@ function DesignEditor({
       </header>
 
       <div className="cfpw-editor-layout">
-        <fetcher.Form method="post" className="cfpw-editor-form">
+        <designFetcher.Form method="post" className="cfpw-editor-form">
           <input type="hidden" name="operation" value="save-design" />
           <input type="hidden" name="id" value={widget.id} />
           <input type="hidden" name="placement" value={page.placement} />
           <input type="hidden" name="headline" value={draft.headline} />
-          <input type="hidden" name="message" value={draft.message} />
+          {!nativeSurface ? <input type="hidden" name="message" value={draft.message} /> : null}
           <input type="hidden" name="supportingText" value={draft.supportingText} />
           <input type="hidden" name="style" value={draft.style} />
           <input type="hidden" name="widthPercent" value={String(draft.widthPercent)} />
@@ -647,11 +649,11 @@ function DesignEditor({
 
           <div className="cfpw-editor-actions">
             <button className="cfpw-button cfpw-button--quiet" type="button" onClick={onClose}>Cancel</button>
-            <button className="cfpw-button cfpw-button--primary" type="submit" disabled={fetcher.state !== "idle"}>
-              {fetcher.state !== "idle" ? "Saving…" : "Save design"}
+            <button className="cfpw-button cfpw-button--primary" type="submit" disabled={designFetcher.state !== "idle"}>
+              {designFetcher.state !== "idle" ? "Saving…" : "Save design"}
             </button>
           </div>
-        </fetcher.Form>
+        </designFetcher.Form>
 
         <DevicePreview draft={draft} page={page} />
       </div>
@@ -661,16 +663,9 @@ function DesignEditor({
 
 export default function PromotionalWidgetsPage() {
   const data = useLoaderData<typeof loader>();
-  const fetcher = useFetcher<ActionResult>();
+  const toggleFetcher = useFetcher<ActionResult>();
   const [editingPlacement, setEditingPlacement] = useState<Placement | null>(null);
   const [draft, setDraft] = useState<DesignDraft | null>(null);
-
-  useEffect(() => {
-    if (fetcher.data?.success && fetcher.data.kind === "save") {
-      setEditingPlacement(null);
-      setDraft(null);
-    }
-  }, [fetcher.data]);
 
   const currentWidget = editingPlacement
     ? data.widgets.find((widget) => widget.placements.includes(editingPlacement))
@@ -697,9 +692,9 @@ export default function PromotionalWidgetsPage() {
           </span>
         </header>
 
-        {fetcher.data?.message ? (
-          <div className={fetcher.data.success ? "cfpw-result" : "cfpw-result cfpw-result--error"} role="status">
-            {fetcher.data.message}
+        {toggleFetcher.data?.message ? (
+          <div className={toggleFetcher.data.success ? "cfpw-result" : "cfpw-result cfpw-result--error"} role="status">
+            {toggleFetcher.data.message}
           </div>
         ) : null}
 
@@ -718,8 +713,8 @@ export default function PromotionalWidgetsPage() {
                   <input
                     type="checkbox"
                     checked={widget.enabled}
-                    disabled={fetcher.state !== "idle"}
-                    onChange={(event) => fetcher.submit({
+                    disabled={toggleFetcher.state !== "idle"}
+                    onChange={(event) => toggleFetcher.submit({
                       operation: "toggle",
                       id: widget.id,
                       placement: page.placement,
@@ -751,7 +746,6 @@ export default function PromotionalWidgetsPage() {
             widget={currentWidget}
             draft={draft}
             setDraft={setDraft}
-            fetcher={fetcher}
             onClose={() => { setEditingPlacement(null); setDraft(null); }}
           />
         ) : null}
