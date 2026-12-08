@@ -101,7 +101,7 @@ function CheckoutPromotionalWidgets() {
     .replace(/\{\{\s*credit_amount\s*\}\}/g, amount);
 
   return (
-    <s-banner heading={widget.headline || "You can earn Store Credit"} tone="info">
+    <s-banner heading={widget.headline || "You can earn Store Credit"} tone={widget.bannerTone || "info"}>
       <s-stack direction="block" gap="small">
         <s-heading>{amount} Store Credit</s-heading>
         {message ? <s-text>{message}</s-text> : null}
