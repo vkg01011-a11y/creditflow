@@ -2914,7 +2914,7 @@ export default function AutomationsPage() {
           </div>
         </header>
 
-        {notice && (
+        {notice && !builderOpen && (
           <div
             className={`cfa-notice ${
               notice.type === "success"
@@ -3199,6 +3199,7 @@ export default function AutomationsPage() {
                 </div>
 
                 <button
+                  type="button"
                   className="cfa-close"
                   onClick={closeBuilder}
                   disabled={busy}
@@ -3208,19 +3209,34 @@ export default function AutomationsPage() {
                 </button>
               </header>
 
-              <div className="cfa-progress" aria-label={"Step " + step + " of 3"}>
+              <nav className="cfa-progress" aria-label="Reward setup steps">
                 {[
                   ["1", "Trigger"],
                   ["2", "Conditions"],
                   ["3", "Reward"],
                 ].map(([number, label], index) => (
-                  <div key={number} className={"cfa-progress-item " + (step === index + 1 ? "cfa-progress-item--active" : step > index + 1 ? "cfa-progress-item--complete" : "")} aria-current={step === index + 1 ? "step" : undefined}>
+                  <button
+                    key={number}
+                    type="button"
+                    className={"cfa-progress-item " + (step === index + 1 ? "cfa-progress-item--active" : step > index + 1 ? "cfa-progress-item--complete" : "cfa-progress-item--upcoming")}
+                    aria-current={step === index + 1 ? "step" : undefined}
+                    aria-label={`Go to ${label} step`}
+                    disabled={busy}
+                    onClick={() => navigateToStep(index + 1)}
+                  >
                     <span className="cfa-step-dot">{step > index + 1 ? "✓" : number}</span>
                     <span>{label}</span>
-                  </div>
+                  </button>
                 ))}
-              </div>
-              <div className="cfa-progress-caption">Step {step} of 3</div>
+              </nav>
+              <div className="cfa-progress-caption">Step {step} of 3 · Your entries are kept when you move between steps.</div>
+
+              {builderError && (
+                <div className="cfa-builder-error" role="alert" aria-live="assertive">
+                  <span aria-hidden="true">!</span>
+                  <span>{builderError}</span>
+                </div>
+              )}
 
               <div className="cfa-modal-body">
                 {step === 1 && (
@@ -3904,6 +3920,7 @@ export default function AutomationsPage() {
 
               <footer className="cfa-modal-foot">
                 <button
+                  type="button"
                   className="cfa-button"
                   onClick={closeBuilder}
                   disabled={busy}
@@ -3914,12 +3931,10 @@ export default function AutomationsPage() {
                 <div className="cfa-foot-actions">
                   {step > 1 && (
                     <button
+                      type="button"
                       className="cfa-button"
                       disabled={busy}
-                      onClick={() => {
-                        setNotice(null);
-                        setStep((current) => current - 1);
-                      }}
+                      onClick={() => navigateToStep(step - 1)}
                     >
                       Back
                     </button>
@@ -3927,23 +3942,16 @@ export default function AutomationsPage() {
 
                   {step < 3 ? (
                     <button
+                      type="button"
                       className="cfa-button cfa-button--primary"
-                      onClick={() => {
-                        const valid =
-                          step === 1
-                            ? validateStepOne()
-                            : validateStepTwo();
-
-                        if (valid) {
-                          setNotice(null);
-                          setStep((current) => current + 1);
-                        }
-                      }}
+                      onClick={() => navigateToStep(step + 1)}
+                      disabled={busy}
                     >
                       Continue
                     </button>
                   ) : (
                     <button
+                      type="button"
                       className="cfa-button cfa-button--primary"
                       onClick={saveRule}
                       disabled={busy}
