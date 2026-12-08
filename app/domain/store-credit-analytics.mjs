@@ -11,6 +11,9 @@ const CATEGORIES = [
   "UNCLASSIFIED",
 ];
 
+const CREDIT_FILTER_CATEGORIES = new Set(["OTHER_CREDIT", "DEBIT_REVERT"]);
+const DEBIT_FILTER_CATEGORIES = new Set(["REDEMPTION", "REFUND_REVERSAL", "EXPIRATION", "OTHER_DEBIT"]);
+
 function transactionCategory(transaction, creditFlowTransactionIds, refundReversalTransactionIds) {
   const type = String(transaction?.__typename ?? "");
   const id = String(transaction?.id ?? "");
@@ -47,6 +50,13 @@ function absoluteMinorUnits(amount, currencyCode) {
   return minorUnits(unsigned, currencyCode);
 }
 
+function matchesTransactionFilter(category, filter) {
+  if (filter === "rewards") return category === "CREDITFLOW_ISSUED";
+  if (filter === "credits") return CREDIT_FILTER_CATEGORIES.has(category);
+  if (filter === "debits") return DEBIT_FILTER_CATEGORIES.has(category);
+  return true;
+}
+
 /** Classifies Native Store Credit transactions using Shopify transaction data and local references. */
 export function classifyStoreCreditTransaction(transaction, {
   creditFlowTransactionIds = new Set(),
@@ -55,7 +65,11 @@ export function classifyStoreCreditTransaction(transaction, {
   return transactionCategory(transaction, creditFlowTransactionIds, refundReversalTransactionIds);
 }
 
-/** Aggregates transaction magnitudes by currency and category; amounts across currencies are never combined. */
+/**
+ * Aggregates transaction magnitudes by currency and category; amounts across
+ * currencies are never combined. Optional table filters and pagination only
+ * affect the returned transaction rows, never the financial totals.
+ */
 export function aggregateStoreCreditTransactions(transactions, options = {}) {
   const creditFlowTransactionIds = options.creditFlowTransactionIds ?? new Set();
   const refundReversalTransactionIds = options.refundReversalTransactionIds ?? new Set();
@@ -92,9 +106,33 @@ export function aggregateStoreCreditTransactions(transactions, options = {}) {
     }])),
   ]));
 
+  const filter = ["all", "rewards", "credits", "debits"].includes(options.categoryFilter)
+    ? options.categoryFilter
+    : "all";
+  const referenceQuery = String(options.referenceQuery ?? "").trim().toLowerCase();
+  const filteredRecent = recent
+    .filter((row) => matchesTransactionFilter(row.category, filter))
+    .filter((row) => !referenceQuery || row.id.toLowerCase().includes(referenceQuery))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const pageSize = Number.isInteger(options.pageSize)
+    ? Math.min(100, Math.max(1, options.pageSize))
+    : 20;
+  const pageCount = Math.max(1, Math.ceil(filteredRecent.length / pageSize));
+  const requestedPage = Number.isInteger(options.page) ? options.page : 1;
+  const page = Math.max(1, Math.min(requestedPage, pageCount));
+  const startIndex = (page - 1) * pageSize;
+  const paginated = options.pageSize
+    ? filteredRecent.slice(startIndex, startIndex + pageSize)
+    : filteredRecent.slice(0, 20);
+
   return {
     byCurrency: normalized,
-    recent: recent.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
+    recent: paginated,
+    recentCount: filteredRecent.length,
+    recentPage: page,
+    recentPageSize: pageSize,
+    recentPageCount: pageCount,
   };
 }
 
