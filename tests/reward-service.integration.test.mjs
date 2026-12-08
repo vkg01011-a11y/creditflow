@@ -656,6 +656,151 @@ test("automation API handler ignores enabled=true when creating a new rule", asy
   assert.equal(body.rule.enabled, false);
 });
 
+test("automation API supports the complete reward rule lifecycle without Shopify writes", async () => {
+  const db = globalThis.__creditFlowTestDb;
+  const rules = new Map();
+  let nextId = 0;
+  const shopName = shop;
+
+  const matches = (rule, where) => {
+    if (!rule || rule.shop !== where.shop || rule.id !== where.id) return false;
+    if (where.archivedAt === null && rule.archivedAt !== null) return false;
+    if (where.archivedAt && typeof where.archivedAt === "object" &&
+        "not" in where.archivedAt && rule.archivedAt === where.archivedAt.not) return false;
+    return true;
+  };
+
+  db.merchant = { findUnique: async () => ({ timezone: "America/New_York" }) };
+  db.automationRule = {
+    create: async ({ data }) => {
+      const rule = {
+        id: `lifecycle-rule-${++nextId}`,
+        createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        archivedAt: null,
+        ...data,
+      };
+      rules.set(rule.id, rule);
+      return rule;
+    },
+    findFirst: async ({ where }) => {
+      const rule = rules.get(where.id);
+      return matches(rule, where) ? rule : null;
+    },
+    updateMany: async ({ where, data }) => {
+      const rule = rules.get(where.id);
+      if (!matches(rule, where)) return { count: 0 };
+      Object.assign(rule, data);
+      return { count: 1 };
+    },
+  };
+  db.$transaction = async (callback) => callback({
+    $queryRaw: async (_strings, id, requestedShop) => {
+      const rule = rules.get(id);
+      return rule && rule.shop === requestedShop
+        ? [{ id: rule.id, enabled: rule.enabled }]
+        : [];
+    },
+    $executeRaw: async () => 1,
+    automationRule: {
+      findFirst: async ({ where }) => {
+        const rule = rules.get(where.id);
+        return rule && rule.shop === where.shop ? rule : null;
+      },
+      delete: async ({ where }) => {
+        rules.delete(where.id);
+        return {};
+      },
+    },
+    creditGrant: { count: async () => 3 },
+  });
+  globalThis.__creditFlowTestDb = db;
+  globalThis.__creditFlowTestAuth = async () => ({
+    session: { shop: shopName },
+    admin: { graphql: async () => { throw new Error("No Shopify catalogue lookup expected"); } },
+  });
+
+  const { action } = await import(pathToFileURL(automationRouteBundle).href);
+  const requestAction = async (payload) => {
+    const response = await action({
+      request: new Request("https://app.example.test/api/automations", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+
+  const basePayload = {
+    name: "Lifecycle cashback",
+    description: "Fixture for reward lifecycle coverage.",
+    trigger: "ORDER_FULFILLED",
+    rewardType: "PERCENTAGE",
+    rewardBase: "ORDER_SUBTOTAL",
+    percentage: "2.50",
+    productMode: "ALL",
+    productIds: [],
+    collectionMode: "ALL",
+    collectionIds: [],
+    conditions: { version: 2, logic: "AND", groups: [{ logic: "AND", rules: [] }] },
+    requirePrepaid: false,
+    expiryDays: "90",
+    notifyCustomer: true,
+    priority: 100,
+  };
+
+  const created = await requestAction({ ...basePayload, operation: "create", enabled: true });
+  assert.equal(created.status, 201);
+  const createdId = created.body.rule.id;
+  assert.equal(created.body.rule.enabled, false, "Create always saves paused");
+
+  const edited = await requestAction({
+    ...basePayload,
+    operation: "update",
+    ruleId: createdId,
+    name: "Lifecycle cashback edited",
+    percentage: "3.00",
+  });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.rule.name, "Lifecycle cashback edited");
+  assert.equal(edited.body.rule.percentage, "3");
+  assert.equal(edited.body.rule.enabled, false, "Edit preserves the activation state");
+
+  const duplicated = await requestAction({ operation: "duplicate", ruleId: createdId });
+  assert.equal(duplicated.status, 200);
+  assert.equal(duplicated.body.rule.name, "Lifecycle cashback edited (Copy)");
+  assert.equal(duplicated.body.rule.enabled, false, "Duplicate always saves paused");
+  const duplicateId = duplicated.body.rule.id;
+
+  const activated = await requestAction({ operation: "toggle", ruleId: createdId, enabled: true });
+  assert.equal(activated.status, 200);
+  assert.equal(activated.body.enabled, true);
+
+  const blockedDelete = await requestAction({ operation: "delete", ruleId: createdId });
+  assert.equal(blockedDelete.status, 409, "Active rules cannot be permanently deleted");
+
+  const paused = await requestAction({ operation: "toggle", ruleId: createdId, enabled: false });
+  assert.equal(paused.status, 200);
+  assert.equal(paused.body.enabled, false);
+
+  const archived = await requestAction({ operation: "archive", ruleId: createdId });
+  assert.equal(archived.status, 200);
+  assert.ok(rules.get(createdId).archivedAt instanceof Date);
+  assert.equal(rules.get(createdId).enabled, false);
+
+  const restored = await requestAction({ operation: "restore", ruleId: createdId });
+  assert.equal(restored.status, 200);
+  assert.equal(rules.get(createdId).archivedAt, null);
+  assert.equal(rules.get(createdId).enabled, false, "Restore returns the reward paused");
+
+  const deleted = await requestAction({ operation: "delete", ruleId: createdId });
+  assert.equal(deleted.status, 200);
+  assert.equal(deleted.body.preservedGrantCount, 3);
+  assert.equal(rules.has(createdId), false, "Delete removes only the rule definition");
+
+  assert.equal(rules.has(duplicateId), true, "The copied reward remains intact");
+  assert.equal(rules.get(duplicateId).enabled, false);
+});
 test("simulator API evaluates a saved rule without touching reward or Shopify mutation services", async () => {
   const ruleLookups = [];
   const db = {
