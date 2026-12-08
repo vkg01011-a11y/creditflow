@@ -903,6 +903,7 @@ export default function AutomationsPage() {
     conditionIndex: number,
     patch: Partial<RuleCondition>,
   ) {
+    clearFieldError("conditions");
     setForm((current) => ({
       ...current,
       conditions: {
@@ -936,6 +937,7 @@ export default function AutomationsPage() {
   }
 
   function addCondition(groupIndex: number) {
+    clearFieldError("conditions");
     const totalConditions = form.conditions.groups.reduce(
       (sum, group) => sum + group.rules.length,
       0,
@@ -966,8 +968,9 @@ export default function AutomationsPage() {
   }
 
   function addConditionGroup() {
+    clearFieldError("conditions");
     if (form.conditions.groups.length >= 10) {
-      setNotice({ type: "error", message: "A maximum of 10 condition groups is supported." });
+      setBuilderError("A maximum of 10 condition groups is supported.");
       return;
     }
     setForm((current) => ({
@@ -980,6 +983,7 @@ export default function AutomationsPage() {
   }
 
   function removeConditionGroup(groupIndex: number) {
+    clearFieldError("conditions");
     setForm((current) => ({
       ...current,
       conditions: {
@@ -992,6 +996,7 @@ export default function AutomationsPage() {
   }
 
   function removeCondition(groupIndex: number, conditionIndex: number) {
+    clearFieldError("conditions");
     setForm((current) => ({
       ...current,
       conditions: {
@@ -1018,6 +1023,7 @@ export default function AutomationsPage() {
   }
 
   function applyTemplate(templateId: string) {
+    clearBuilderValidation();
     const template = getRewardRuleTemplate(templateId) as FormState | null;
     if (!template) return;
     setForm({ ...template, scheduleTimeZone: data.timeZone });
@@ -1031,6 +1037,7 @@ export default function AutomationsPage() {
   }
 
   function applyScratchTemplate() {
+    clearBuilderValidation();
     setSelectedTemplateId("scratch");
     setForm(initialForm(data.timeZone));
     setSelectedProducts([]);
@@ -3277,11 +3284,15 @@ export default function AutomationsPage() {
                           id="cf-name"
                           maxLength={100}
                           value={form.name}
-                          onChange={(event) =>
-                            setForm({ ...form, name: event.target.value })
-                          }
+                          aria-invalid={Boolean(fieldErrors.name)}
+                          aria-describedby={fieldErrors.name ? "cf-name-error" : undefined}
+                          onChange={(event) => {
+                            clearFieldError("name");
+                            setForm((current) => ({ ...current, name: event.target.value }));
+                          }}
                           placeholder="e.g. 2% cashback on orders"
                         />
+                        {fieldErrors.name && <span className="cfa-field-error" id="cf-name-error">{fieldErrors.name}</span>}
                       </div>
 
                       <div className="cfa-field cfa-field--full">
@@ -3292,12 +3303,10 @@ export default function AutomationsPage() {
                           id="cf-description"
                           maxLength={500}
                           value={form.description}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              description: event.target.value,
-                            })
-                          }
+                          onChange={(event) => {
+                            setBuilderError(null);
+                            setForm((current) => ({ ...current, description: event.target.value }));
+                          }}
                           placeholder="Explain the purpose of this reward."
                         />
                       </div>
