@@ -650,9 +650,9 @@ export default function AutomationsPage() {
       setNotice({
         type: "success",
         message: result.operation === "delete"
-          ? `Automation permanently deleted. ${result.preservedGrantCount ?? 0} historical grant(s) and their financial records were retained.`
+          ? `Reward permanently deleted. ${result.preservedGrantCount ?? 0} historical grant(s) and their financial records were retained.`
           : messages[result.operation ?? ""] ||
-            "Automation updated successfully.",
+            "Reward updated successfully.",
       });
 
       if (
@@ -2351,7 +2351,7 @@ export default function AutomationsPage() {
               className="cfa-button cfa-button--primary"
               onClick={openCreate}
             >
-              Create reward
+              + Create reward
             </button>
           </div>
         </header>
@@ -2564,6 +2564,7 @@ export default function AutomationsPage() {
                 </div>
                 <section className="cfa-detail-section">
                   <h3>Eligibility conditions</h3>
+                  <div className="cfa-muted">{conditionSummary(detailsRule.conditions)}</div>
                   {detailsRule.conditions.groups.filter((group) => group.rules.length > 0).length === 0 ? (
                     <p>No additional conditions. Orders that meet the trigger and product settings can qualify.</p>
                   ) : (
