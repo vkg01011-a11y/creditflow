@@ -391,6 +391,10 @@ function PreviewWidget({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
     ? "auto"
     : draft.boxAlignment === "RIGHT" ? "0 0 0 auto" : "0 auto 0 0";
   const style: CSSProperties = nativeSurface ? {} : {
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    gap: "7px",
     width: draft.widthPercent + "%",
     maxWidth: "100%",
     margin: alignMargin,
@@ -399,27 +403,26 @@ function PreviewWidget({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
     borderColor: draft.accentColor,
     borderWidth: draft.borderWidth + "px",
     borderStyle: "solid",
-    borderRadius: draft.borderRadius + "px",
-    padding: draft.verticalPadding + "px " + draft.horizontalPadding + "px",
+    borderLeftWidth: "3px",
+    borderRadius: Math.min(draft.borderRadius, 8) + "px",
+    padding: Math.min(draft.verticalPadding, 8) + "px " + Math.min(draft.horizontalPadding, 14) + "px",
     fontFamily: FONT_STACKS[draft.fontFamily],
-    fontSize: draft.fontSize + "px",
+    fontSize: Math.min(draft.fontSize, 14) + "px",
     fontWeight: draft.fontWeight,
     textAlign: draft.textAlignment.toLowerCase() as "left" | "center" | "right",
-    boxShadow: draft.boxShadow === "SOFT" ? "0 3px 12px rgba(20,35,28,.12)" : "none",
+    lineHeight: 1.35,
+    boxShadow: draft.boxShadow === "SOFT" ? "0 2px 8px rgba(20,35,28,.08)" : "none",
   };
   return (
-    <div className={nativeSurface ? "cfpw-preview-native cfpw-preview-native--" + draft.bannerTone.toLowerCase() : "cfpw-live-widget cfpw-live-widget--" + draft.style} style={style}>
-      {draft.icon !== "NONE" && !nativeSurface ? <span className="cfpw-live-icon" style={{color:draft.accentColor}}>{draft.icon === "GIFT" ? "♧" : draft.icon === "HEART" ? "♥" : draft.icon === "STAR" ? "★" : "✦"}</span> : null}
+    <div className={nativeSurface ? "cfpw-preview-native cfpw-preview-native--" + draft.bannerTone.toLowerCase() : "cfpw-live-widget cfpw-live-widget--strip"} style={style}>
+      {draft.icon !== "NONE" && !nativeSurface ? <span className="cfpw-live-icon" style={{ color: draft.accentColor }}>{draft.icon === "GIFT" ? "♧" : draft.icon === "HEART" ? "♥" : draft.icon === "STAR" ? "★" : "✦"}</span> : null}
       <span className="cfpw-live-copy">
-        <strong>{draft.headline || "You can earn"}</strong>
-        {nativeSurface && page.placement === "CHECKOUT" && draft.message ? <small>{draft.message}</small> : null}
-        {draft.supportingText ? <small>{draft.supportingText}</small> : null}
+        {page.placement === "CUSTOMER_PROFILE" ? (
+          draft.message || "Earn Store Credit on your next eligible purchase."
+        ) : (
+          <>Estimated: You will earn <strong className="cfpw-live-amount" style={{ color: draft.accentColor }}>₹500.00</strong> Store Credit on this purchase.</>
+        )}
       </span>
-      {page.placement === "CUSTOMER_PROFILE" ? (
-        <small className="cfpw-live-account-message">{draft.message}</small>
-      ) : (
-        <strong className="cfpw-live-amount" style={{color:nativeSurface ? "inherit" : draft.accentColor}}>₹500.00 Store Credit</strong>
-      )}
     </div>
   );
 }

@@ -87,7 +87,7 @@ function CheckoutPromotionalWidgets() {
   }, []);
 
   if (unavailable) {
-    return <s-text color="subdued">Store Credit estimates are temporarily unavailable. Eligibility is confirmed after fulfilment.</s-text>;
+    return <s-text color="subdued" type="small">Store Credit estimate is temporarily unavailable.</s-text>;
   }
 
   const widget = payload?.widgets?.[0];
@@ -97,16 +97,19 @@ function CheckoutPromotionalWidgets() {
     style: "currency",
     currency: widget.currencyCode,
   }).format(Number(widget.estimatedCredit));
-  const message = String(widget.message || "Complete this purchase to earn Store Credit.")
-    .replace(/\{\{\s*credit_amount\s*\}\}/g, amount);
-
   return (
-    <s-banner heading={widget.headline || "You can earn Store Credit"} tone={widget.bannerTone || "info"}>
-      <s-stack direction="block" gap="small">
-        <s-heading>{amount} Store Credit</s-heading>
-        {message ? <s-text>{message}</s-text> : null}
-        {widget.supportingText ? <s-text>{widget.supportingText}</s-text> : null}
-      </s-stack>
-    </s-banner>
+    <s-box
+      padding="small"
+      background="subdued"
+      border="base"
+      borderRadius="small"
+      accessibilityLabel="Estimated Store Credit reward"
+    >
+      <s-paragraph>
+        Estimated: You will earn{" "}
+        <s-text type="strong" tone="success">{amount} Store Credit</s-text>
+        {" "}on this purchase.
+      </s-paragraph>
+    </s-box>
   );
 }

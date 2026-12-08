@@ -89,22 +89,8 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
       return;
     }
 
-    var isThemePlacement = root.dataset.placement === "PRODUCT" || root.dataset.placement === "CART";
-    var widget = payload.widgets[0];
-    if (!widget || !widget.estimatedCredit || !widget.currencyCode) {
-      root.hidden = true;
-      return;
-    }
-
-    var amount = formatMoney(widget.estimatedCredit, widget.currencyCode);
-    var style = String(widget.style || "INLINE").toLowerCase();
-    var fontFamilies = {
-      SYSTEM: "system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
-      SERIF: "Georgia,'Times New Roman',serif",
-      MONO: "'SFMono-Regular',Consolas,monospace"
-    };
     var card = document.createElement("article");
-    card.className = "pkw-card pkw-card--" + style;
+    card.className = "pkw-strip";
     card.style.setProperty("--pkw-accent", widget.accentColor || "#287A5A");
     card.style.setProperty("--pkw-background", widget.backgroundColor || "#F2FAF5");
     card.style.setProperty("--pkw-text", widget.textColor || "#183B2D");
@@ -120,38 +106,22 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     var boxAlignment = String(widget.boxAlignment || "LEFT").toLowerCase();
     card.style.setProperty("--pkw-margin-left", boxAlignment === "left" ? "0" : "auto");
     card.style.setProperty("--pkw-margin-right", boxAlignment === "right" ? "0" : "auto");
-    card.style.setProperty("--pkw-shadow", widget.boxShadow === "SOFT" ? "0 3px 12px rgba(20,35,28,.12)" : "none");
+    card.style.setProperty("--pkw-shadow", widget.boxShadow === "SOFT" ? "0 2px 8px rgba(20,35,28,.08)" : "none");
 
     if (widget.icon && widget.icon !== "NONE") {
-      var icon = textElement("span", "pkw-icon", ({ SPARKLES: "✦", GIFT: "🎁", STAR: "★", HEART: "♥" })[widget.icon] || "✦");
+      var icon = textElement("span", "pkw-strip__icon", ({ SPARKLES: "✦", GIFT: "🎁", STAR: "★", HEART: "♥" })[widget.icon] || "✦");
       icon.setAttribute("aria-hidden", "true");
       card.appendChild(icon);
     }
 
-    if (isThemePlacement) {
-      var stripHeadline = String(widget.headline || "You can earn")
-        .replace(/\s*(?:Shopify\s+)?Store Credit\b/gi, "")
-        .replace(/\s{2,}/g, " ")
-        .replace(/[.!:]+$/g, "")
-        .trim();
-      if (stripHeadline) card.appendChild(textElement("h3", "pkw-heading", stripHeadline));
-      var stripAmount = textElement("strong", "pkw-amount", amount + " Store Credit");
-      stripAmount.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
-      card.appendChild(stripAmount);
-      if (widget.supportingText) {
-        card.appendChild(textElement("small", "pkw-supporting", widget.supportingText));
-      }
-    } else {
-      if (widget.headline) card.appendChild(textElement("h3", "pkw-heading", widget.headline));
-      var messageText = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
-        .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
-        .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
-      card.appendChild(textElement("p", "pkw-message", messageText));
-      if (widget.supportingText) card.appendChild(textElement("small", "pkw-supporting", widget.supportingText));
-      var reward = textElement("strong", "pkw-amount", amount + " Store Credit");
-      reward.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
-      card.appendChild(reward);
-    }
+    var copy = textElement("span", "pkw-strip__copy", "");
+    copy.appendChild(document.createTextNode("Estimated: You will earn "));
+    var rewardAmount = textElement("strong", "pkw-strip__amount", amount);
+    rewardAmount.setAttribute("aria-label", amount + " estimated Store Credit");
+    copy.appendChild(rewardAmount);
+    copy.appendChild(document.createTextNode(" Store Credit on this purchase."));
+    copy.setAttribute("aria-label", "Estimated: You will earn " + amount + " Store Credit on this purchase.");
+    card.appendChild(copy);
 
     root.appendChild(card);
     root.hidden = false;

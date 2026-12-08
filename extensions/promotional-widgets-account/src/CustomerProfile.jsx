@@ -57,14 +57,29 @@ function CustomerAccountPromotionalWidget() {
   }, []);
 
   if (unavailable) {
-    return <s-text color="subdued">Reward information is temporarily unavailable. Store Credit is confirmed after fulfilment.</s-text>;
+    return <s-text color="subdued" type="small">Store Credit information is temporarily unavailable.</s-text>;
   }
   const widget = widgets[0];
   if (!widget) return null;
 
+  const accountMessage = String(widget.profileMessage || "Earn Store Credit on your next eligible purchase.")
+    .replace(/\s+/g, " ")
+    .trim();
+  const compactMessage = accountMessage.length > 88
+    ? accountMessage.slice(0, 85).trimEnd() + "…"
+    : accountMessage;
+
   return (
-    <s-banner heading={widget.profileHeadline || widget.headline} tone={widget.bannerTone || "info"}>
-      <s-text>{widget.profileMessage || widget.message}</s-text>
-    </s-banner>
+    <s-box
+      padding="small"
+      background="subdued"
+      border="base"
+      borderRadius="small"
+      accessibilityLabel="Store Credit reward information"
+    >
+      <s-paragraph>
+        <s-text type="strong">{compactMessage}</s-text>
+      </s-paragraph>
+    </s-box>
   );
 }
