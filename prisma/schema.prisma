@@ -729,6 +729,7 @@ model PromotionalWidget {
   textAlignment      String         @default("LEFT") @db.VarChar(12)
   boxAlignment       String         @default("LEFT") @db.VarChar(12)
   boxShadow          String         @default("NONE") @db.VarChar(12)
+  bannerTone         String         @default("INFO") @db.VarChar(12)
   icon               String         @default("NONE") @db.VarChar(16)
   mobilePresentation String         @default("STACKED") @db.VarChar(16)
   startsAt           String?        @db.VarChar(16)
