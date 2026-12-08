@@ -44,12 +44,12 @@ export function buildOverviewSetupStatuses({
     ? "NOT_SET_UP"
     : Number(activeRewardCount) === 0
       ? "NEEDS_ATTENTION"
-      : "CONFIGURED";
+      : "UNVERIFIED";
   const widgetDescription = enabledPlacementCount === 0
     ? "No storefront widget placements are enabled in Pikmora Perks."
     : Number(activeRewardCount) === 0
       ? `${enabledPlacementCount} placement(s) are enabled, but there is no active reward to display.`
-      : `${enabledPlacementCount} of ${OVERVIEW_WIDGET_PLACEMENTS.length} placements are enabled in Pikmora Perks. Theme app-block placement is not verified here.`;
+      : `${enabledPlacementCount} of ${OVERVIEW_WIDGET_PLACEMENTS.length} placements are enabled in Pikmora Perks. Shopify theme app-block installation has not been verified.`;
 
   return [
     {
