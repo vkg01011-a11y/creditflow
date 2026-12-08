@@ -18,11 +18,13 @@ import {
 } from "../domain/overview-dashboard.mjs";
 import { verifyOnboardingAccess } from "../services/onboarding.server.mjs";
 import { loadNativeStoreCreditAnalytics } from "../services/native-store-credit-analytics.server";
+import { getBillingStatus } from "../services/billing.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
 
+  let billing = null;
   const [access, merchant] = await Promise.all([
     verifyOnboardingAccess(admin, shop, db, { probeStoreCredit: false }),
     db.merchant.findUnique({
@@ -30,6 +32,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       select: { shopName: true, primaryCurrencyCode: true, timezone: true },
     }),
   ]);
+  try {
+    billing = await getBillingStatus(admin, shop);
+  } catch (error) {
+    console.warn("[Pikmora Perks] Overview could not verify customer email entitlements", {
+      shop,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+  }
 
   const timeZone = isValidTimeZone(access.timeZone)
     ? access.timeZone
@@ -118,7 +128,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }),
   ]);
 
-  const emailMode = emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE";
+  const storedEmailMode = emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE";
+  const emailEntitled = Boolean(billing?.emailEntitled);
+  const emailMode = !emailEntitled && storedEmailMode === "CREDITFLOW_CUSTOM"
+    ? "SHOPIFY_NATIVE"
+    : storedEmailMode;
+  const expiryReminderEnabled = emailEntitled && Boolean(emailSettings?.expiryReminderEnabled);
   const emailProviderConfigured = Boolean(
     process.env.RESEND_API_KEY && process.env.CREDITFLOW_EMAIL_FROM,
   );
@@ -133,7 +148,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     scopeStatuses,
     emailMode,
     emailProviderConfigured,
-    expiryReminderEnabled: emailSettings?.expiryReminderEnabled ?? false,
+    expiryReminderEnabled,
     widgets: widgetRows,
     activeRewardCount,
   });
