@@ -197,7 +197,13 @@ async function ensurePageWidgets(shop: string) {
       ?? matches[0];
 
     if (source && !used.has(source.id)) {
-      const alreadyPageSpecific = source.placements.length === 1 && source.placements[0] === page.placement;
+      const alreadyPageSpecific =
+        source.placements.length === 1 &&
+        source.placements[0] === page.placement &&
+        source.automationRuleId === null &&
+        source.startsAt === null &&
+        source.endsAt === null &&
+        source.priority === 0;
       const widget = alreadyPageSpecific
         ? source
         : await db.promotionalWidget.update({
