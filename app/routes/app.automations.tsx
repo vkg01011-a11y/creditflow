@@ -1344,7 +1344,7 @@ export default function AutomationsPage() {
   const detailsRule = data.rules.find((rule) => rule.id === detailsRuleId) ?? null;
 
   return (
-    <s-page heading="Rewards">
+    <s-page heading="Rewards" inlineSize="large">
       <div className="cfa-page">
         <style>{`
           .cfa-page {
@@ -2395,6 +2395,448 @@ export default function AutomationsPage() {
             .cfa-preview-input-grid, .cfa-review-grid { grid-template-columns:1fr; }
             .cfa-review-summary-head { flex-direction:column; }
             .cfa-confirm-body { padding:17px 15px 20px; }
+          }
+
+
+          /* Rewards refinement: compact Polaris surfaces and full-width data layout */
+          .cfa-page {
+            width: 100%;
+            max-width: none;
+            min-width: 0;
+            gap: 18px;
+            padding: 4px 0 32px;
+            color: #202124;
+            --ink: #202124;
+            --muted: #6d7278;
+            --border: #e3e6e8;
+            --green: #247a52;
+          }
+
+          /* Remove the shared gradient hero treatment from this page only. */
+          .cfa-page .cfa-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 0;
+            overflow: visible;
+            border: 0;
+            border-radius: 0;
+            background: #fff;
+            box-shadow: none;
+          }
+          .cfa-page .cfa-head::before,
+          .cfa-page .cfa-head::after { display: none; content: none; }
+          .cfa-page .cfa-title {
+            margin: 0 0 4px;
+            color: #202124;
+            font-size: 26px;
+            font-weight: 650;
+            letter-spacing: -.04em;
+            line-height: 1.2;
+          }
+          .cfa-page .cfa-subtitle {
+            max-width: 720px;
+            color: #6b7177;
+            font-size: 13px;
+            line-height: 1.55;
+          }
+          .cfa-page .cfa-head-actions { gap: 9px; }
+          .cfa-page .cfa-head > button {
+            min-height: 38px;
+            border-radius: 8px;
+            box-shadow: none;
+          }
+
+          /* Plain white KPI cards, with consistent edges and no pastel gradients. */
+          .cfa-page .cfa-stats {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            min-width: 0;
+          }
+          .cfa-page .cfa-stat,
+          .cfa-page .cfa-stat:nth-child(1),
+          .cfa-page .cfa-stat:nth-child(2),
+          .cfa-page .cfa-stat:nth-child(3) {
+            min-width: 0;
+            padding: 15px 17px;
+            border: 1px solid #e3e6e8;
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, .025);
+          }
+          .cfa-page .cfa-stat-label { margin-bottom: 7px; color: #6b7279; font-size: 11px; }
+          .cfa-page .cfa-stat-value { color: #202124; font-size: 24px; font-weight: 650; letter-spacing: -.035em; }
+          .cfa-page .cfa-stat-note { margin-top: 5px; color: #858b91; font-size: 10px; }
+
+          /* Align search/filter controls and let the table use the full page width. */
+          .cfa-page .cfa-tools {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            min-width: 0;
+          }
+          .cfa-page .cfa-search {
+            flex: 1 1 380px;
+            width: auto;
+            max-width: 460px;
+            min-width: 220px;
+            min-height: 39px;
+            border-color: #dfe3e6;
+            border-radius: 8px;
+            background: #fff;
+            box-shadow: none;
+            color: #272c31;
+            font-size: 12px;
+          }
+          .cfa-page .cfa-tabs {
+            flex: 0 0 auto;
+            gap: 3px;
+            padding: 3px;
+            border: 1px solid #e3e6e8;
+            border-radius: 8px;
+            background: #f7f8f9;
+          }
+          .cfa-page .cfa-tab {
+            min-height: 30px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            color: #5e656c;
+            font-size: 11px;
+          }
+          .cfa-page .cfa-tab[aria-pressed="true"] {
+            background: #fff;
+            color: #333940;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+          }
+          .cfa-page .cfa-list {
+            position: relative;
+            z-index: 1;
+            min-width: 0;
+            overflow: visible;
+            border: 1px solid #e2e5e8;
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(16, 24, 40, .035);
+          }
+          .cfa-page .cfa-list-head {
+            min-height: 49px;
+            padding: 12px 16px;
+            border-bottom: 1px solid #eceff1;
+            background: #fff;
+          }
+          .cfa-page .cfa-list-title { color: #252a30; font-size: 13px; font-weight: 650; }
+          .cfa-page .cfa-muted { color: #798087; }
+
+          .cfa-page .cfa-table-wrap {
+            width: 100%;
+            min-width: 0;
+            overflow: visible;
+          }
+          .cfa-page .cfa-table {
+            width: 100%;
+            min-width: 0;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 0;
+            color: #343a40;
+            font-size: 12px;
+          }
+          .cfa-page .cfa-table th {
+            padding: 11px 13px;
+            border-bottom: 1px solid #e9ecef;
+            background: #f8f9fa;
+            color: #70777e;
+            font-size: 10px;
+            font-weight: 650;
+            letter-spacing: .045em;
+            white-space: nowrap;
+          }
+          .cfa-page .cfa-table td {
+            min-width: 0;
+            padding: 13px;
+            border-bottom: 1px solid #edf0f2;
+            color: #3e454c;
+            font-size: 12px;
+            line-height: 1.45;
+            vertical-align: middle;
+            overflow-wrap: anywhere;
+          }
+          .cfa-page .cfa-table th:nth-child(1),
+          .cfa-page .cfa-table td:nth-child(1) { width: 33%; }
+          .cfa-page .cfa-table th:nth-child(2),
+          .cfa-page .cfa-table td:nth-child(2) { width: 17%; }
+          .cfa-page .cfa-table th:nth-child(3),
+          .cfa-page .cfa-table td:nth-child(3) { width: 19%; }
+          .cfa-page .cfa-table th:nth-child(4),
+          .cfa-page .cfa-table td:nth-child(4) { width: 13%; }
+          .cfa-page .cfa-table th:nth-child(5),
+          .cfa-page .cfa-table td:nth-child(5) { width: 18%; }
+          .cfa-page .cfa-table th:last-child,
+          .cfa-page .cfa-table td:last-child { white-space: nowrap; }
+          .cfa-page .cfa-rule-name { color: #252a30; font-size: 12px; font-weight: 650; }
+          .cfa-page .cfa-rule-desc { max-width: 100%; color: #737a81; font-size: 11px; }
+          .cfa-page .cfa-reward-value { color: #30363c; font-weight: 650; white-space: nowrap; }
+          .cfa-page .cfa-status { font-size: 10px; }
+          .cfa-page .cfa-actions {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: nowrap;
+            gap: 6px;
+            white-space: nowrap;
+          }
+          .cfa-page .cfa-actions .cfa-button { flex: 0 0 auto; }
+          .cfa-page .cfa-edit-button { min-height: 31px; padding: 6px 10px; font-size: 11px; }
+          .cfa-page .cfa-button--quiet { min-height: 31px; padding: 6px 9px; font-size: 11px; }
+          .cfa-page .cfa-more { position: relative; z-index: 2; flex: 0 0 31px; }
+          .cfa-page .cfa-more[open] { z-index: 30; }
+          .cfa-page .cfa-more > summary {
+            display: grid;
+            width: 31px;
+            height: 31px;
+            place-items: center;
+            border: 1px solid #e0e3e6;
+            border-radius: 7px;
+            background: #fff;
+            color: #4d555d;
+            cursor: pointer;
+            list-style: none;
+          }
+          .cfa-page .cfa-more > summary::-webkit-details-marker { display: none; }
+          .cfa-page .cfa-more[open] > summary { border-color: #cfc7e9; background: #f8f6fd; color: #5846a8; }
+          .cfa-page .cfa-more-menu {
+            position: absolute;
+            z-index: 80;
+            top: calc(100% + 5px);
+            right: 0;
+            display: grid;
+            min-width: 184px;
+            padding: 5px;
+            border: 1px solid #e0e3e6;
+            border-radius: 9px;
+            background: #fff;
+            box-shadow: 0 10px 28px rgba(16, 24, 40, .15);
+          }
+          .cfa-page .cfa-more-menu button {
+            width: 100%;
+            padding: 9px 10px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: #343a40;
+            text-align: left;
+            font-size: 11px;
+          }
+          .cfa-page .cfa-more-menu button:hover { background: #f5f6f7; }
+          .cfa-page .cfa-more-menu button.is-danger { color: #b42318; }
+          .cfa-page .cfa-table tbody tr:has(.cfa-more[open]) { position: relative; z-index: 25; }
+          .cfa-page .cfa-table tbody tr:nth-last-child(-n + 2) .cfa-more-menu {
+            top: auto;
+            bottom: calc(100% + 5px);
+          }
+
+          /* Wizard: widen it and give the body its own scroll region. The footer
+             stays in normal flex flow, so it cannot cover the final form fields. */
+          .cfa-page .cfa-overlay {
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 20px;
+            background: rgba(20, 24, 29, .42);
+            backdrop-filter: blur(2px);
+          }
+          .cfa-page .cfa-modal {
+            display: flex;
+            flex-direction: column;
+            width: min(840px, calc(100vw - 40px));
+            max-width: 840px;
+            max-height: calc(100dvh - 40px);
+            min-height: 0;
+            overflow: hidden;
+            border: 1px solid #e1e4e7;
+            border-radius: 13px;
+            background: #fff;
+            box-shadow: 0 20px 56px rgba(16, 24, 40, .18);
+          }
+          .cfa-page .cfa-modal-head {
+            flex: 0 0 auto;
+            padding: 18px 24px;
+            border-bottom: 1px solid #eceff1;
+            background: #fff;
+          }
+          .cfa-page .cfa-modal-title { color: #20252a; font-size: 17px; font-weight: 650; }
+          .cfa-page .cfa-modal-subtitle { color: #737a81; font-size: 12px; line-height: 1.5; }
+          .cfa-page .cfa-progress,
+          .cfa-page .cfa-progress-caption { flex: 0 0 auto; }
+          .cfa-page .cfa-progress { gap: 12px; padding: 15px 24px 0; }
+          .cfa-page .cfa-progress-item { gap: 8px; padding-bottom: 11px; font-size: 11px; }
+          .cfa-page .cfa-progress-item--active { border-color: #6547c7; color: #5437b3; }
+          .cfa-page .cfa-progress-item--complete { border-color: #bcb0e4; color: #6555a4; }
+          .cfa-page .cfa-step-dot { width: 24px; height: 24px; flex-basis: 24px; font-size: 10px; }
+          .cfa-page .cfa-progress-item--active .cfa-step-dot { background: #6043be; color: #fff; }
+          .cfa-page .cfa-progress-item--complete .cfa-step-dot { background: #f0edfa; color: #5a43ad; }
+          .cfa-page .cfa-progress-caption { padding: 8px 24px 0; color: #81878d; font-size: 10px; }
+          .cfa-page .cfa-modal-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding: 20px 24px 28px;
+            scroll-padding-block: 20px;
+            scrollbar-gutter: stable;
+          }
+          .cfa-page .cfa-step-heading {
+            margin: 0 0 7px;
+            color: #252a30;
+            font-size: 15px;
+            font-weight: 650;
+            line-height: 1.35;
+          }
+          .cfa-page .cfa-step-help { margin: 0 0 18px; color: #70777e; font-size: 12px; line-height: 1.55; }
+          .cfa-page .cfa-template-intro { margin: 0 0 10px; color: #687078; font-size: 12px; line-height: 1.55; }
+          .cfa-page .cfa-template-grid { gap: 11px; }
+          .cfa-page .cfa-template-button {
+            position: relative;
+            min-height: 86px;
+            gap: 8px;
+            padding: 13px 14px;
+            border: 1px solid #e0e3e7;
+            border-radius: 9px;
+            background: #fff;
+            color: #30363c;
+            transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease;
+          }
+          .cfa-page .cfa-template-button strong { color: #272d33; font-size: 12px; font-weight: 650; }
+          .cfa-page .cfa-template-button span { color: #697179; font-size: 11px; line-height: 1.45; }
+          .cfa-page .cfa-template-button:hover { border-color: #b8acd9; background: #fbfaff; }
+          .cfa-page .cfa-template-button.is-selected {
+            border: 2px solid #7257c8;
+            background: #faf8ff;
+            box-shadow: 0 0 0 2px rgba(114, 87, 200, .08);
+          }
+          .cfa-page .cfa-template-button.is-selected strong { color: #4d3995; }
+          .cfa-page .cfa-template-button .cfa-template-check {
+            display: inline-grid;
+            width: 20px;
+            height: 20px;
+            flex: 0 0 20px;
+            place-items: center;
+            border-radius: 50%;
+            background: #6043be;
+            color: #fff !important;
+            font-size: 11px !important;
+            font-weight: 750;
+          }
+          .cfa-page .cfa-form-grid { gap: 16px; }
+          .cfa-page .cfa-field { gap: 7px; }
+          .cfa-page .cfa-label { color: #434b52; font-size: 11px; font-weight: 620; }
+          .cfa-page .cfa-field input:not([type="checkbox"]),
+          .cfa-page .cfa-field select,
+          .cfa-page .cfa-field textarea {
+            min-height: 40px;
+            padding: 9px 11px;
+            border-color: #d9dee3;
+            border-radius: 8px;
+            color: #252b31;
+            font-size: 12px;
+          }
+          .cfa-page .cfa-help { color: #757d84; font-size: 10px; line-height: 1.5; }
+          .cfa-page .cfa-modal-foot {
+            position: static;
+            inset: auto;
+            z-index: 2;
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 13px 24px;
+            border-top: 1px solid #eceff1;
+            background: #fff;
+            box-shadow: 0 -3px 10px rgba(16, 24, 40, .025);
+          }
+          .cfa-page .cfa-foot-actions { gap: 8px; }
+          .cfa-page .cfa-modal-foot .cfa-button { min-height: 36px; padding: 8px 13px; font-size: 11px; }
+
+          @media (max-width: 980px) {
+            .cfa-page .cfa-table { display: block; min-width: 0; }
+            .cfa-page .cfa-table thead { display: none; }
+            .cfa-page .cfa-table tbody { display: grid; }
+            .cfa-page .cfa-table tr {
+              display: grid;
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+              gap: 9px 14px;
+              padding: 13px 15px;
+              border-bottom: 1px solid #eceff1;
+            }
+            .cfa-page .cfa-table tbody tr:last-child { border-bottom: 0; }
+            .cfa-page .cfa-table td {
+              display: block;
+              min-width: 0;
+              width: auto;
+              padding: 2px 0;
+              border: 0;
+              font-size: 11px;
+              white-space: normal;
+            }
+            .cfa-page .cfa-table td[data-label="Program"],
+            .cfa-page .cfa-table td[data-label="Actions"] { grid-column: 1 / -1; }
+            .cfa-page .cfa-table td[data-label="Trigger"]::before,
+            .cfa-page .cfa-table td[data-label="Reward"]::before,
+            .cfa-page .cfa-table td[data-label="Status"]::before {
+              display: block;
+              margin-bottom: 4px;
+              color: #858c92;
+              content: attr(data-label);
+              font-size: 9px;
+              font-weight: 650;
+              letter-spacing: .045em;
+              text-transform: uppercase;
+            }
+            .cfa-page .cfa-actions { flex-wrap: nowrap; }
+            .cfa-page .cfa-more-menu { top: auto; bottom: calc(100% + 5px); }
+          }
+          @media (max-width: 760px) {
+            .cfa-page .cfa-tools { align-items: stretch; flex-direction: column; }
+            .cfa-page .cfa-search { flex: 1 1 auto; width: 100%; max-width: none; min-width: 0; }
+            .cfa-page .cfa-tabs { width: 100%; justify-content: space-between; }
+            .cfa-page .cfa-tab { flex: 1 1 auto; padding-inline: 8px; }
+            .cfa-page .cfa-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .cfa-page .cfa-stat:last-child { grid-column: 1 / -1; }
+            .cfa-page .cfa-overlay { align-items: stretch; padding: 8px; }
+            .cfa-page .cfa-modal {
+              width: 100%;
+              max-width: none;
+              max-height: calc(100dvh - 16px);
+              border-radius: 11px;
+            }
+            .cfa-page .cfa-modal-head { padding: 15px 16px; }
+            .cfa-page .cfa-progress { padding: 13px 16px 0; gap: 7px; }
+            .cfa-page .cfa-progress-caption { padding: 7px 16px 0; }
+            .cfa-page .cfa-modal-body { padding: 17px 16px 24px; }
+            .cfa-page .cfa-modal-foot { padding: 11px 16px; }
+            .cfa-page .cfa-template-button { min-height: 78px; }
+          }
+          @media (max-width: 560px) {
+            .cfa-page .cfa-head { align-items: flex-start; }
+            .cfa-page .cfa-title { font-size: 23px; }
+            .cfa-page .cfa-stats { gap: 8px; }
+            .cfa-page .cfa-stat,
+            .cfa-page .cfa-stat:nth-child(1),
+            .cfa-page .cfa-stat:nth-child(2),
+            .cfa-page .cfa-stat:nth-child(3) { padding: 12px; }
+            .cfa-page .cfa-stat-value { font-size: 21px; }
+            .cfa-page .cfa-table tr { padding: 12px; }
+            .cfa-page .cfa-template-grid,
+            .cfa-page .cfa-reward-type-picker { grid-template-columns: 1fr; }
+            .cfa-page .cfa-template-button { min-height: 70px; }
+            .cfa-page .cfa-modal-subtitle { max-width: 36ch; }
+            .cfa-page .cfa-progress-item { gap: 6px; font-size: 10px; }
+            .cfa-page .cfa-step-dot { width: 22px; height: 22px; flex-basis: 22px; }
+            .cfa-page .cfa-detail-grid,
+            .cfa-page .cfa-review-grid { grid-template-columns: 1fr; }
           }
 
         `}</style>
