@@ -480,6 +480,7 @@ function WidgetForm({
                 <option value="INLINE">Slim strip</option>
                 <option value="COMPACT">Compact strip</option>
                 <option value="BANNER">Banner</option>
+                {!themePlacement ? <option value="CARD">Standard card</option> : null}
               </select>
             </label>
             <label className="cfpw-field">
