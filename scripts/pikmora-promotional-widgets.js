@@ -89,70 +89,70 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
       return;
     }
 
-    // Product/cart pages show one concise reward, even when several campaigns
-    // are active for the same placement.
     var isThemePlacement = root.dataset.placement === "PRODUCT" || root.dataset.placement === "CART";
-    var widgets = isThemePlacement ? payload.widgets.slice(0, 1) : payload.widgets;
+    var widget = payload.widgets[0];
+    if (!widget || !widget.estimatedCredit || !widget.currencyCode) {
+      root.hidden = true;
+      return;
+    }
 
-    widgets.forEach(function (widget) {
-      if (!widget.estimatedCredit || !widget.currencyCode) return;
-      var amount = formatMoney(widget.estimatedCredit, widget.currencyCode);
-      var style = String(widget.style || (isThemePlacement ? "INLINE" : "CARD")).toLowerCase();
-      var card = document.createElement("article");
-      card.className = "pkw-card pkw-card--" + style;
-      card.style.setProperty("--pkw-accent", widget.accentColor || "#287A5A");
-      card.style.setProperty("--pkw-background", widget.backgroundColor || "#F2FAF5");
-      card.style.setProperty("--pkw-text", widget.textColor || "#183B2D");
-      card.style.setProperty("--pkw-radius", String(widget.borderRadius ?? 8) + "px");
-      card.style.setProperty("--pkw-font-size", String(widget.fontSize || 12) + "px");
-      card.style.setProperty("--pkw-width", String(widget.widthPercent || 100) + "%");
-      card.style.setProperty("--pkw-pad-y", String(widget.verticalPadding ?? 6) + "px");
+    var amount = formatMoney(widget.estimatedCredit, widget.currencyCode);
+    var style = String(widget.style || "INLINE").toLowerCase();
+    var fontFamilies = {
+      SYSTEM: "system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
+      SERIF: "Georgia,'Times New Roman',serif",
+      MONO: "'SFMono-Regular',Consolas,monospace"
+    };
+    var card = document.createElement("article");
+    card.className = "pkw-card pkw-card--" + style;
+    card.style.setProperty("--pkw-accent", widget.accentColor || "#287A5A");
+    card.style.setProperty("--pkw-background", widget.backgroundColor || "#F2FAF5");
+    card.style.setProperty("--pkw-text", widget.textColor || "#183B2D");
+    card.style.setProperty("--pkw-radius", String(widget.borderRadius ?? 8) + "px");
+    card.style.setProperty("--pkw-font-size", String(widget.fontSize || 12) + "px");
+    card.style.setProperty("--pkw-width", String(widget.widthPercent || 100) + "%");
+    card.style.setProperty("--pkw-pad-y", String(widget.verticalPadding ?? 6) + "px");
+    card.style.setProperty("--pkw-pad-x", String(widget.horizontalPadding ?? 12) + "px");
+    card.style.setProperty("--pkw-border-width", String(widget.borderWidth ?? 1) + "px");
+    card.style.setProperty("--pkw-font-family", fontFamilies[widget.fontFamily] || fontFamilies.SYSTEM);
+    card.style.setProperty("--pkw-font-weight", String(widget.fontWeight || 600));
+    card.style.setProperty("--pkw-text-align", String(widget.textAlignment || "LEFT").toLowerCase());
+    card.style.setProperty("--pkw-box-align", String(widget.boxAlignment || "LEFT").toLowerCase());
+    card.style.setProperty("--pkw-shadow", widget.boxShadow === "SOFT" ? "0 3px 12px rgba(20,35,28,.12)" : "none");
 
-      if (widget.icon && widget.icon !== "NONE") {
-        var icon = textElement("span", "pkw-icon", ({ SPARKLES: "✦", GIFT: "🎁", STAR: "★", HEART: "♥" })[widget.icon] || "✦");
-        icon.setAttribute("aria-hidden", "true");
-        card.appendChild(icon);
+    if (widget.icon && widget.icon !== "NONE") {
+      var icon = textElement("span", "pkw-icon", ({ SPARKLES: "✦", GIFT: "🎁", STAR: "★", HEART: "♥" })[widget.icon] || "✦");
+      icon.setAttribute("aria-hidden", "true");
+      card.appendChild(icon);
+    }
+
+    if (isThemePlacement) {
+      var stripHeadline = String(widget.headline || "You can earn")
+        .replace(/\s*(?:Shopify\s+)?Store Credit\b/gi, "")
+        .replace(/\s{2,}/g, " ")
+        .replace(/[.!:]+$/g, "")
+        .trim();
+      if (stripHeadline) card.appendChild(textElement("h3", "pkw-heading", stripHeadline));
+      var stripAmount = textElement("strong", "pkw-amount", amount + " Store Credit");
+      stripAmount.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
+      card.appendChild(stripAmount);
+      if (widget.supportingText) {
+        card.appendChild(textElement("small", "pkw-supporting", widget.supportingText));
       }
+    } else {
+      if (widget.headline) card.appendChild(textElement("h3", "pkw-heading", widget.headline));
+      var messageText = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
+        .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
+        .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
+      card.appendChild(textElement("p", "pkw-message", messageText));
+      if (widget.supportingText) card.appendChild(textElement("small", "pkw-supporting", widget.supportingText));
+      var reward = textElement("strong", "pkw-amount", amount + " Store Credit");
+      reward.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
+      card.appendChild(reward);
+    }
 
-      if (isThemePlacement) {
-        var stripHeadline = String(widget.headline || "You can earn")
-          .replace(/\s*(?:Shopify\s+)?Store Credit\b/gi, "")
-          .replace(/\s{2,}/g, " ")
-          .replace(/[.!:]+$/g, "")
-          .trim();
-        if (stripHeadline) card.appendChild(textElement("h3", "pkw-heading", stripHeadline));
-        var stripAmount = textElement("strong", "pkw-amount", amount + " Store Credit");
-        stripAmount.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
-        card.appendChild(stripAmount);
-      } else {
-        if (widget.headline) card.appendChild(textElement("h3", "pkw-heading", widget.headline));
-        if (widget.description) card.appendChild(textElement("p", "pkw-description", widget.description));
-        var messageText = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
-          .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
-          .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
-        card.appendChild(textElement("p", "pkw-message", messageText));
-        if (widget.supportingText) card.appendChild(textElement("p", "pkw-supporting", widget.supportingText));
-        var reward = textElement("div", "pkw-amount", amount + " Store Credit");
-        reward.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
-        card.appendChild(reward);
-        if (widget.rewardRate) card.appendChild(textElement("small", "pkw-rate", widget.rewardRate + "% reward rate"));
-        if (widget.termsAndConditions) card.appendChild(textElement("small", "pkw-terms", widget.termsAndConditions));
-        if (widget.ctaLabel && widget.ctaUrl) {
-          var link = document.createElement("a");
-          link.className = "pkw-cta";
-          link.textContent = widget.ctaLabel;
-          link.href = widget.ctaUrl;
-          if (/^https:\/\//i.test(widget.ctaUrl)) {
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-          }
-          card.appendChild(link);
-        }
-        if (widget.note) card.appendChild(textElement("small", "pkw-footnote", widget.note));
-      }
-      root.appendChild(card);
-    });
-    root.hidden = root.childElementCount === 0;
+    root.appendChild(card);
+    root.hidden = false;
   }
   async function update(root) {
     var requestNumber = Number(root.dataset.requestNumber || 0) + 1;
