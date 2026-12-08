@@ -42,11 +42,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       },
     }),
     getShopMetadata(shop, () =>
-      admin.graphql(\`#graphql
+      admin.graphql(`#graphql
         query CreditFlowDashboardShop {
           shop { name currencyCode }
         }
-      \`),
+      `),
     ),
   ]);
 
@@ -75,7 +75,7 @@ function formatMoney(amount: string | number, currencyCode: string | null) {
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode }).format(value);
   } catch {
-    return \`\${currencyCode} \${value.toLocaleString()}\`;
+    return `${currencyCode} ${value.toLocaleString()}`;
   }
 }
 
@@ -98,7 +98,7 @@ export default function Dashboard() {
   return (
     <s-page heading="Overview">
       <main className="pp-overview">
-        <style>{\`
+        <style>{`
           .pp-overview {
             display: grid;
             width: 100%;
@@ -269,7 +269,7 @@ export default function Dashboard() {
           @media (prefers-reduced-motion: reduce) {
             .pp-overview * { scroll-behavior: auto !important; transition: none !important; }
           }
-        \`}</style>
+        `}</style>
 
         <header className="pp-overview-head">
           <div className="pp-overview-heading">
