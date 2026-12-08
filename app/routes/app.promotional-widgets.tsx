@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useFetcher, useLoaderData } from "react-router";
@@ -373,7 +374,7 @@ function PreviewWidget({ draft, nativeSurface }: { draft: DesignDraft; nativeSur
   const alignMargin = draft.boxAlignment === "CENTER"
     ? "auto"
     : draft.boxAlignment === "RIGHT" ? "0 0 0 auto" : "0 auto 0 0";
-  const style: React.CSSProperties = nativeSurface ? {} : {
+  const style: CSSProperties = nativeSurface ? {} : {
     width: draft.widthPercent + "%",
     maxWidth: "100%",
     margin: alignMargin,
