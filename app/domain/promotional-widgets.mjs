@@ -82,7 +82,7 @@ export function normalizePromotionalWidgetSettings(input) {
   if (!placements.length || placements.some((value) => !PLACEMENTS.has(value))) {
     throw new TypeError("Choose at least one valid placement.");
   }
-  const style = String(input.style || "CARD").trim().toUpperCase();
+  const style = String(input.style || "INLINE").trim().toUpperCase();
   if (!STYLES.has(style)) throw new TypeError("Choose a valid widget style.");
   const icon = String(input.icon || "SPARKLES").trim().toUpperCase();
   if (!ICONS.has(icon)) throw new TypeError("Choose a valid widget icon.");
@@ -95,8 +95,10 @@ export function normalizePromotionalWidgetSettings(input) {
     throw new TypeError("Choose a valid reward display.");
   }
   const priority = Number(input.priority ?? 100);
-  const borderRadius = Number(input.borderRadius ?? 14);
-  const fontSize = Number(input.fontSize ?? 14);
+  const borderRadius = Number(input.borderRadius ?? 8);
+  const fontSize = Number(input.fontSize ?? 12);
+  const widthPercent = Number(input.widthPercent ?? 100);
+  const verticalPadding = Number(input.verticalPadding ?? 6);
   if (!Number.isInteger(priority) || priority < 0 || priority > 100000) {
     throw new TypeError("Priority must be a whole number from 0 to 100000.");
   }
@@ -105,6 +107,12 @@ export function normalizePromotionalWidgetSettings(input) {
   }
   if (!Number.isInteger(fontSize) || fontSize < 11 || fontSize > 28) {
     throw new TypeError("Font size must be a whole number from 11 to 28 pixels.");
+  }
+  if (!Number.isInteger(widthPercent) || widthPercent < 50 || widthPercent > 100) {
+    throw new TypeError("Widget width must be a whole number from 50% to 100%.");
+  }
+  if (!Number.isInteger(verticalPadding) || verticalPadding < 4 || verticalPadding > 18) {
+    throw new TypeError("Widget padding must be a whole number from 4 to 18 pixels.");
   }
 
   const scheduleTimeZone = String(input.scheduleTimeZone || "UTC").trim();
@@ -138,6 +146,8 @@ export function normalizePromotionalWidgetSettings(input) {
     textColor: cleanColor(input.textColor, "Text color", "#28183B"),
     borderRadius,
     fontSize,
+    widthPercent,
+    verticalPadding,
     icon,
     mobilePresentation,
     priority,
