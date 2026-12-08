@@ -132,6 +132,12 @@ export async function verifyOnboardingAccess(admin, shop, database, { probeStore
   return report;
 }
 
+
+/** Reads only Shopify installation metadata for Overview without probing customer credit accounts. */
+export async function verifyOverviewOnboardingAccess(admin, shop, database) {
+  return verifyOnboardingAccess(admin, shop, database, { probeStoreCredit: false });
+}
+
 /** Persists only onboarding step IDs against the authenticated shop's Merchant row. */
 export async function saveOnboardingProgress(database, shop, merchant, readiness, { complete = false } = {}) {
   const onboardingCompletedSteps = mergeCompletedSteps(
