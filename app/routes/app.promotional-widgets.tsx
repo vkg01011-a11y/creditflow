@@ -197,10 +197,13 @@ async function ensurePageWidgets(shop: string) {
       ?? matches[0];
 
     if (source && !used.has(source.id)) {
-      const widget = await db.promotionalWidget.update({
-        where: { id: source.id },
-        data: pageData(shop, page, source),
-      }) as unknown as WidgetRecord;
+      const alreadyPageSpecific = source.placements.length === 1 && source.placements[0] === page.placement;
+      const widget = alreadyPageSpecific
+        ? source
+        : await db.promotionalWidget.update({
+          where: { id: source.id },
+          data: pageData(shop, page, source),
+        }) as unknown as WidgetRecord;
       used.add(widget.id);
       widgets.push(widget);
       continue;
