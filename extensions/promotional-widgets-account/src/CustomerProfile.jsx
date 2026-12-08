@@ -59,24 +59,12 @@ function CustomerAccountPromotionalWidget() {
   if (unavailable) {
     return <s-text color="subdued">Reward information is temporarily unavailable. Store Credit is confirmed after fulfilment.</s-text>;
   }
-  if (!widgets.length) return null;
+  const widget = widgets[0];
+  if (!widget) return null;
 
   return (
-    <s-stack direction="block" gap="base">
-      {widgets.map((widget) => (
-        <s-section key={widget.id} heading={widget.profileHeadline || widget.headline}>
-          <s-stack direction="block" gap="small">
-            {widget.description ? <s-text>{widget.description}</s-text> : null}
-            <s-text>{widget.profileMessage || widget.message}</s-text>
-            {widget.supportingText ? <s-text>{widget.supportingText}</s-text> : null}
-            {widget.termsAndConditions ? <s-text color="subdued">{widget.termsAndConditions}</s-text> : null}
-            {widget.ctaLabel && widget.ctaUrl ? <s-link href={widget.ctaUrl} target="_blank">{widget.ctaLabel}</s-link> : null}
-            <s-text color="subdued">
-              Rewards are subject to the active rules and are issued after an eligible order is fulfilled.
-            </s-text>
-          </s-stack>
-        </s-section>
-      ))}
-    </s-stack>
+    <s-banner heading={widget.profileHeadline || widget.headline} tone="info">
+      <s-text>{widget.profileMessage || widget.message}</s-text>
+    </s-banner>
   );
 }
