@@ -106,6 +106,13 @@ test("settings normalize content, placements, style, colors, and responsive cont
   assert.equal(settings.fontSize, 15);
   assert.equal(settings.widthPercent, 88);
   assert.equal(settings.verticalPadding, 10);
+  assert.equal(settings.horizontalPadding, 12);
+  assert.equal(settings.borderWidth, 1);
+  assert.equal(settings.fontFamily, "SYSTEM");
+  assert.equal(settings.fontWeight, 600);
+  assert.equal(settings.textAlignment, "LEFT");
+  assert.equal(settings.boxAlignment, "LEFT");
+  assert.equal(settings.boxShadow, "NONE");
   assert.equal(settings.mobilePresentation, "COMPACT");
   assert.equal(settings.enabled, true);
   assert.equal(settings.ctaUrl, "/collections/all");
@@ -124,6 +131,10 @@ test("settings reject unsafe links, invalid schedules, unsupported fields, and o
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, borderRadius: 50 }), /border radius/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, widthPercent: 49 }), /width/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, verticalPadding: 19 }), /padding/i);
+  assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, horizontalPadding: 25 }), /horizontal padding/i);
+  assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, fontFamily: "COMIC" }), /font family/i);
+  assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, fontWeight: 800 }), /font weight/i);
+  assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, boxShadow: "HUGE" }), /box shadow/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, icon: "UNKNOWN" }), /icon/i);
 });
 
