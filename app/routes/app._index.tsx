@@ -23,9 +23,26 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
 
+  const [access, merchant] = await Promise.all([
+    verifyOnboardingAccess(admin, shop, db, { probeStoreCredit: false }),
+    db.merchant.findUnique({
+      where: { shop },
+      select: { shopName: true, primaryCurrencyCode: true, timezone: true },
+    }),
+  ]);
+
+  const timeZone = isValidTimeZone(access.timeZone)
+    ? access.timeZone
+    : isValidTimeZone(merchant?.timezone)
+      ? merchant.timezone
+      : "UTC";
+  const today = dateOnlyInTimeZone(new Date(), timeZone);
+  const from = addDateOnlyDays(today, -29);
+  const bounds = dateRangeUtcBounds(from, today, timeZone);
+  const currencyCode = access.currencyCode || merchant?.primaryCurrencyCode || null;
+  const storeName = access.storeName || merchant?.shopName || shop;
+
   const [
-    access,
-    merchant,
     activeRewardCount,
     activeRewardPrograms,
     creditIssuedGroups,
@@ -36,11 +53,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     emailSettings,
     widgetRows,
   ] = await Promise.all([
-    verifyOnboardingAccess(admin, shop, db, { probeStoreCredit: false }),
-    db.merchant.findUnique({
-      where: { shop },
-      select: { shopName: true, primaryCurrencyCode: true, timezone: true },
-    }),
     db.automationRule.count({
       where: { shop, enabled: true, archivedAt: null },
     }),
@@ -62,7 +74,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       where: {
         shop,
         status: "ISSUED",
-        issuedAt: { not: null },
+        issuedAt: { gte: bounds.start, lt: bounds.endExclusive },
       },
       _sum: { amount: true },
       _count: { _all: true },
@@ -72,12 +84,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       FROM "AutomationExecution"
       WHERE "shop" = ${shop}
         AND "status" = 'ISSUED'
+        AND "evaluatedAt" >= ${bounds.start}
+        AND "evaluatedAt" < ${bounds.endExclusive}
     `,
     db.$queryRaw<Array<{ customerCount: bigint }>>`
       SELECT COUNT(DISTINCT "customerGid") AS "customerCount"
       FROM "CreditGrant"
       WHERE "shop" = ${shop}
         AND "status" = 'ISSUED'
+        AND "issuedAt" >= ${bounds.start}
+        AND "issuedAt" < ${bounds.endExclusive}
     `,
     db.creditReversal.count({
       where: { shop, status: { in: ["REVIEW_REQUIRED", "PROCESSING"] } },
@@ -101,17 +117,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       select: { enabled: true, placements: true },
     }),
   ]);
-
-  const timeZone = isValidTimeZone(access.timeZone)
-    ? access.timeZone
-    : isValidTimeZone(merchant?.timezone)
-      ? merchant.timezone
-      : "UTC";
-  const today = dateOnlyInTimeZone(new Date(), timeZone);
-  const from = addDateOnlyDays(today, -29);
-  const bounds = dateRangeUtcBounds(from, today, timeZone);
-  const currencyCode = access.currencyCode || merchant?.primaryCurrencyCode || null;
-  const storeName = access.storeName || merchant?.shopName || shop;
 
   const emailMode = emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE";
   const emailProviderConfigured = Boolean(
@@ -354,6 +359,7 @@ export default function Dashboard() {
           }
           .pp-overview-description { margin: 5px 0 0; color: #77837a; font-size: 11px; line-height: 1.5; }
           .pp-overview-store { color: #87928a; font-size: 10px; overflow-wrap: anywhere; }
+          .pp-overview-head-side { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
           .pp-overview-action {
             display: inline-flex;
             flex: 0 0 auto;
@@ -550,6 +556,7 @@ export default function Dashboard() {
           @media (max-width: 680px) {
             .pp-overview { gap: 10px; padding-top: 2px; }
             .pp-overview-head { align-items: flex-start; flex-wrap: wrap; }
+            .pp-overview-head-side { width: 100%; justify-content: space-between; }
             .pp-overview-title { font-size: 18px; }
             .pp-overview-description { max-width: 50ch; }
             .pp-overview-action { min-height: 32px; }
