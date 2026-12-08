@@ -658,8 +658,8 @@ export default function AutomationsPage() {
     if (!result) return;
 
     if (result.error) {
+      const message = result.error;
       if (builderOpen) {
-        const message = result.error;
         const normalized = message.toLowerCase();
         if (normalized.includes("name is required")) {
           setStep(1);
