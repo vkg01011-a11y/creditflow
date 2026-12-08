@@ -16,7 +16,7 @@ import {
   buildOverviewSetupStatuses,
   getOverviewActivityPresentation,
 } from "../domain/overview-dashboard.mjs";
-import { verifyOnboardingAccess } from "../services/onboarding.server.mjs";
+import { verifyOverviewOnboardingAccess } from "../services/onboarding.server.mjs";
 import { loadNativeStoreCreditAnalytics } from "../services/native-store-credit-analytics.server";
 import { getBillingStatus } from "../services/billing.server";
 
@@ -25,17 +25,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const shop = session.shop;
 
   const [access, merchant] = await Promise.all([
-    verifyOnboardingAccess(admin, shop, db, { probeStoreCredit: false }),
+    verifyOverviewOnboardingAccess(admin, shop, db),
     db.merchant.findUnique({
       where: { shop },
       select: { shopName: true, primaryCurrencyCode: true, timezone: true },
     }),
   ]);
 
-  const timeZone = isValidTimeZone(access.timeZone)
-    ? access.timeZone
-    : isValidTimeZone(merchant?.timezone)
-      ? merchant.timezone
+  const accessTimeZone = access.timeZone ?? "";
+  const merchantTimeZone = merchant?.timezone ?? "";
+  const timeZone = isValidTimeZone(accessTimeZone)
+    ? accessTimeZone
+    : isValidTimeZone(merchantTimeZone)
+      ? merchantTimeZone
       : "UTC";
   const today = dateOnlyInTimeZone(new Date(), timeZone);
   const from = addDateOnlyDays(today, -29);
