@@ -392,13 +392,14 @@ function PreviewWidget({ draft, nativeSurface }: { draft: DesignDraft; nativeSur
     boxShadow: draft.boxShadow === "SOFT" ? "0 3px 12px rgba(20,35,28,.12)" : "none",
   };
   return (
-    <div className={nativeSurface ? "cfpw-preview-native" : "cfpw-live-widget"} style={style}>
-      {draft.icon !== "NONE" && !nativeSurface ? <span className="cfpw-live-icon">{draft.icon === "GIFT" ? "♧" : draft.icon === "HEART" ? "♥" : draft.icon === "STAR" ? "★" : "✦"}</span> : null}
+    <div className={nativeSurface ? "cfpw-preview-native" : "cfpw-live-widget cfpw-live-widget--" + draft.style} style={style}>
+      {draft.icon !== "NONE" && !nativeSurface ? <span className="cfpw-live-icon" style={{color:draft.accentColor}}>{draft.icon === "GIFT" ? "♧" : draft.icon === "HEART" ? "♥" : draft.icon === "STAR" ? "★" : "✦"}</span> : null}
       <span className="cfpw-live-copy">
         <strong>{draft.headline || "You can earn"}</strong>
+        {nativeSurface && draft.message ? <small>{draft.message}</small> : null}
         {draft.supportingText ? <small>{draft.supportingText}</small> : null}
       </span>
-      <strong className="cfpw-live-amount">₹500.00 Store Credit</strong>
+      <strong className="cfpw-live-amount" style={{color:nativeSurface ? "inherit" : draft.accentColor}}>₹500.00 Store Credit</strong>
     </div>
   );
 }
