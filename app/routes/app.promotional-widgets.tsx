@@ -28,6 +28,8 @@ type WidgetRecord = {
   textColor: string;
   borderRadius: number;
   fontSize: number;
+  widthPercent: number;
+  verticalPadding: number;
   icon: string;
   mobilePresentation: string;
   startsAt: string | null;
@@ -76,15 +78,17 @@ const DEFAULTS = {
   ctaUrl: "",
   profileHeadline: "Your next order can earn Store Credit",
   profileMessage: "Shop with us to earn Store Credit on eligible orders.",
-  style: "CARD",
+  style: "INLINE",
   rewardDisplay: "AMOUNT",
   accentColor: "#287A5A",
   backgroundColor: "#F2FAF5",
   textColor: "#183B2D",
-  borderRadius: 12,
-  fontSize: 14,
-  icon: "GIFT",
-  mobilePresentation: "STACKED",
+  borderRadius: 8,
+  fontSize: 12,
+  widthPercent: 100,
+  verticalPadding: 6,
+  icon: "NONE",
+  mobilePresentation: "COMPACT",
   startsAt: "",
   endsAt: "",
   scheduleTimeZone: "UTC",
@@ -106,11 +110,16 @@ const TEMPLATES: TemplatePreset[] = [
       headline: "Earn Store Credit on this item",
       description: "A reward for choosing us.",
       message: "Buy this item and earn {{credit_amount}} in Shopify Store Credit.",
-      style: "CARD",
+      style: "INLINE",
       accentColor: "#287A5A",
       backgroundColor: "#F2FAF5",
       textColor: "#183B2D",
-      icon: "GIFT",
+      borderRadius: 8,
+      fontSize: 12,
+      widthPercent: 100,
+      verticalPadding: 6,
+      icon: "NONE",
+      mobilePresentation: "COMPACT",
     },
   },
   {
@@ -125,11 +134,16 @@ const TEMPLATES: TemplatePreset[] = [
       headline: "Your cart earns Store Credit",
       description: "A little more value in every eligible order.",
       message: "Complete your order and earn {{credit_amount}} in Shopify Store Credit.",
-      style: "BANNER",
-      accentColor: "#A16A13",
-      backgroundColor: "#FFF7E6",
-      textColor: "#513A16",
-      icon: "GIFT",
+      style: "INLINE",
+      accentColor: "#287A5A",
+      backgroundColor: "#F2FAF5",
+      textColor: "#183B2D",
+      borderRadius: 8,
+      fontSize: 12,
+      widthPercent: 100,
+      verticalPadding: 6,
+      icon: "NONE",
+      mobilePresentation: "COMPACT",
     },
   },
   {
@@ -279,6 +293,8 @@ export async function action({ request }: ActionFunctionArgs) {
       textColor: form.get("textColor"),
       borderRadius: form.get("borderRadius"),
       fontSize: form.get("fontSize"),
+      widthPercent: form.get("widthPercent"),
+      verticalPadding: form.get("verticalPadding"),
       icon: form.get("icon"),
       mobilePresentation: form.get("mobilePresentation"),
       startsAt: form.get("startsAt"),
@@ -394,6 +410,8 @@ function WidgetForm({
   const profileOnly = initialPlacements.length === 1 && initialPlacements[0] === "CUSTOMER_PROFILE";
   const initialHeadline = profileOnly ? source.profileHeadline : source.headline;
   const initialMessage = profileOnly ? source.profileMessage : source.message;
+  const themePlacement = initialPlacements.some((placement) => placement === "PRODUCT" || placement === "CART");
+  const initialStyle = themePlacement && source.style === "CARD" ? "INLINE" : String(source.style || "INLINE");
 
   const hiddenFields: Array<[string, unknown]> = [
     ["description", source.description],
@@ -403,15 +421,7 @@ function WidgetForm({
     ["ctaUrl", source.ctaUrl],
     ["profileHeadline", source.profileHeadline],
     ["profileMessage", source.profileMessage],
-    ["style", source.style],
     ["rewardDisplay", source.rewardDisplay],
-    ["accentColor", source.accentColor],
-    ["backgroundColor", source.backgroundColor],
-    ["textColor", source.textColor],
-    ["borderRadius", source.borderRadius],
-    ["fontSize", source.fontSize],
-    ["icon", source.icon],
-    ["mobilePresentation", source.mobilePresentation],
     ["startsAt", source.startsAt],
     ["endsAt", source.endsAt],
     ["scheduleTimeZone", source.scheduleTimeZone],
@@ -459,6 +469,66 @@ function WidgetForm({
             <textarea name="message" rows={2} maxLength={240} defaultValue={String(initialMessage || "")} required />
             <small>Use {"{{credit_amount}}"} to show the calculated reward.</small>
           </label>
+        </details>
+
+        <details className="cfpw-customize cfpw-appearance">
+          <summary>Customize appearance <span>Colors, size and spacing</span></summary>
+          <div className="cfpw-appearance-grid">
+            <label className="cfpw-field">
+              <span>Display style</span>
+              <select name="style" defaultValue={initialStyle}>
+                <option value="INLINE">Slim strip</option>
+                <option value="COMPACT">Compact strip</option>
+                <option value="BANNER">Banner</option>
+              </select>
+            </label>
+            <label className="cfpw-field">
+              <span>Strip width (%)</span>
+              <input name="widthPercent" type="number" min="50" max="100" step="5" defaultValue={Number(source.widthPercent ?? 100)} />
+            </label>
+            <label className="cfpw-field">
+              <span>Font size (px)</span>
+              <input name="fontSize" type="number" min="11" max="28" defaultValue={Number(source.fontSize ?? 12)} />
+            </label>
+            <label className="cfpw-field">
+              <span>Vertical padding (px)</span>
+              <input name="verticalPadding" type="number" min="4" max="18" defaultValue={Number(source.verticalPadding ?? 6)} />
+            </label>
+            <label className="cfpw-field">
+              <span>Corner radius (px)</span>
+              <input name="borderRadius" type="number" min="0" max="32" defaultValue={Number(source.borderRadius ?? 8)} />
+            </label>
+            <label className="cfpw-field">
+              <span>Icon</span>
+              <select name="icon" defaultValue={String(source.icon || "NONE")}>
+                <option value="NONE">No icon</option>
+                <option value="SPARKLES">Sparkles</option>
+                <option value="GIFT">Gift</option>
+                <option value="STAR">Star</option>
+                <option value="HEART">Heart</option>
+              </select>
+            </label>
+            <label className="cfpw-field">
+              <span>Accent colour</span>
+              <input name="accentColor" type="color" defaultValue={String(source.accentColor || "#287A5A")} />
+            </label>
+            <label className="cfpw-field">
+              <span>Background colour</span>
+              <input name="backgroundColor" type="color" defaultValue={String(source.backgroundColor || "#F2FAF5")} />
+            </label>
+            <label className="cfpw-field">
+              <span>Text colour</span>
+              <input name="textColor" type="color" defaultValue={String(source.textColor || "#183B2D")} />
+            </label>
+            <label className="cfpw-field">
+              <span>Mobile layout</span>
+              <select name="mobilePresentation" defaultValue={String(source.mobilePresentation || "COMPACT")}>
+                <option value="COMPACT">Compact</option>
+                <option value="STACKED">Stacked</option>
+              </select>
+            </label>
+          </div>
+          <p className="cfpw-appearance-hint">The theme editor controls where the strip sits on the page. Drag the block beneath Add to cart or Buy it now.</p>
         </details>
 
         <div className="cfpw-form-actions">
@@ -564,7 +634,7 @@ export default function PromotionalWidgetsPage() {
         </header>
 
         <div className="cfpw-simple-note">
-          One CreditFlow block per page. Add it once; all active promotions for that page appear automatically.
+          One CreditFlow block per page. It shows the highest-priority eligible reward as a single strip.
         </div>
 
         {actionData ? (
