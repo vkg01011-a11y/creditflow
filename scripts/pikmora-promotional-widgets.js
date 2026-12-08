@@ -89,6 +89,19 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
       return;
     }
 
+    var widget = payload.widgets[0];
+    if (!widget || widget.estimatedCredit == null || !widget.currencyCode) {
+      root.hidden = true;
+      return;
+    }
+
+    var amount = formatMoney(widget.estimatedCredit, widget.currencyCode);
+    var fontFamilies = {
+      SYSTEM: "system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
+      SERIF: "Georgia,'Times New Roman',serif",
+      MONO: "'SFMono-Regular',Consolas,monospace"
+    };
+
     var card = document.createElement("article");
     card.className = "pkw-strip";
     card.style.setProperty("--pkw-accent", widget.accentColor || "#287A5A");
@@ -165,7 +178,8 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
       if (!response.ok) throw new Error("Estimate is unavailable.");
       var payload = await response.json();
       if (root.dataset.requestNumber === String(requestNumber)) render(root, payload);
-    } catch (_) {
+    } catch (error) {
+      console.warn("[Pikmora Perks] Promotional widget could not render.", error);
       if (root.dataset.requestNumber === String(requestNumber)) {
         root.replaceChildren();
         root.hidden = true;
