@@ -139,6 +139,14 @@ type Notice = {
   message: string;
 };
 
+type ConfirmationDialog = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone: "default" | "danger";
+  payload: Record<string, unknown>;
+};
+
 type Filter = "ALL" | "ACTIVE" | "PAUSED" | "ARCHIVED";
 
 const MAX_SELECTED_PRODUCTS = 500;
@@ -483,6 +491,9 @@ export default function AutomationsPage() {
   const [detailsRuleId, setDetailsRuleId] = useState<string | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [showWidgetNextStep, setShowWidgetNextStep] = useState(false);
+  const [confirmation, setConfirmation] = useState<ConfirmationDialog | null>(null);
+  const [sampleOrderSubtotal, setSampleOrderSubtotal] = useState("25000");
+  const [sampleEligibleSubtotal, setSampleEligibleSubtotal] = useState("10000");
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<FormState>(() => initialForm(data.timeZone));
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -755,6 +766,9 @@ export default function AutomationsPage() {
     setDetailsRuleId(null);
     setSelectedTemplateId(null);
     setShowWidgetNextStep(false);
+    setConfirmation(null);
+    setSampleOrderSubtotal("25000");
+    setSampleEligibleSubtotal("10000");
     setSelectedProducts([]);
     setSelectedCollections([]);
     setForm(initialForm(data.timeZone));
@@ -768,6 +782,8 @@ export default function AutomationsPage() {
   function openEdit(rule: Rule) {
     setDetailsRuleId(null);
     setSelectedTemplateId(null);
+    setSampleOrderSubtotal("25000");
+    setSampleEligibleSubtotal("10000");
     if (rule.productMode !== "ALL") {
       setProductSearch("");
       loadProductCatalog("", rule.productIds);
@@ -1184,15 +1200,12 @@ export default function AutomationsPage() {
   }
 
   function archiveRule(rule: Rule) {
-    const confirmed = window.confirm(
-      `Archive "${rule.name}"? It will stop being evaluated. Its historical grants and transactions will remain.`,
-    );
-
-    if (!confirmed) return;
-
-    sendOperation({
-      operation: "archive",
-      ruleId: rule.id,
+    setConfirmation({
+      title: "Archive this reward?",
+      message: `"${rule.name}" will stop being evaluated for new orders. Existing Shopify Store Credit, historical grants, transaction references and refund records will remain unchanged.`,
+      confirmLabel: "Archive reward",
+      tone: "default",
+      payload: { operation: "archive", ruleId: rule.id },
     });
   }
 
@@ -1204,31 +1217,33 @@ export default function AutomationsPage() {
   }
 
   function deleteRule(rule: Rule) {
-    const confirmed = window.confirm(
-      `Permanently delete "${rule.name}"? It will be removed from this dashboard and the AutomationRule database table. Existing Shopify Store Credit balances, grant records, Shopify transaction references, refund reversals and ledger history will be retained. This action cannot be undone.`,
-    );
-
-    if (!confirmed) return;
-
-    sendOperation({
-      operation: "delete",
-      ruleId: rule.id,
+    setConfirmation({
+      title: "Delete this reward permanently?",
+      message: `"${rule.name}" will be removed from the rewards list and its rule definition will be deleted. Shopify Store Credit balances, issued grant records, transaction references, refund reversals and financial history will be retained. This cannot be undone.`,
+      confirmLabel: "Delete permanently",
+      tone: "danger",
+      payload: { operation: "delete", ruleId: rule.id },
     });
   }
 
   function toggleRule(rule: Rule) {
-    if (!rule.enabled) {
-      const confirmed = window.confirm(
-        "Activate \"" + rule.name + "\"? It will start evaluating eligible fulfilled orders and issuing Shopify Native Store Credit.",
-      );
-      if (!confirmed) return;
-    }
-
-    sendOperation({
-      operation: "toggle",
-      ruleId: rule.id,
-      enabled: !rule.enabled,
+    const willActivate = !rule.enabled;
+    setConfirmation({
+      title: willActivate ? "Activate this reward?" : "Pause this reward?",
+      message: willActivate
+        ? `"${rule.name}" will start evaluating eligible fulfilled orders. A matching order may receive Shopify Native Store Credit. Activate only after reviewing the reward settings.`
+        : `"${rule.name}" will stop evaluating new orders. Store Credit already issued to customers and its transaction history will not be removed.`,
+      confirmLabel: willActivate ? "Activate reward" : "Pause reward",
+      tone: "default",
+      payload: { operation: "toggle", ruleId: rule.id, enabled: willActivate },
     });
+  }
+
+  function confirmPendingAction() {
+    if (!confirmation || busy) return;
+    const payload = confirmation.payload;
+    setConfirmation(null);
+    sendOperation(payload);
   }
 
   const liveConditionGroups = form.conditions.groups
@@ -1256,34 +1271,46 @@ export default function AutomationsPage() {
   const liveCollectionText = form.collectionMode === "ALL"
     ? "any collection"
     : `${form.collectionMode === "INCLUDE" ? "selected collections only" : "all except selected collections"} (${form.collectionIds.length} selected)`;
-  const liveBaseText = form.productMode === "ALL" && form.rewardBase === "ORDER_SUBTOTAL"
+  const liveBaseText = form.rewardBase === "ORDER_SUBTOTAL"
     ? "the order subtotal"
     : "eligible product value";
   const liveRewardText = form.rewardType === "PERCENTAGE"
     ? `${form.percentage || "0"}% of ${liveBaseText}`
     : `${formatMoney(form.fixedAmount, data.currencyCode)} fixed credit`;
-  const liveSummary = [
-    `After an order is fulfilled${liveConditionText ? `, when ${liveConditionText}` : ""}, this rule applies to ${liveProductText} and ${liveCollectionText} and awards ${liveRewardText} as Shopify Native Store Credit.`,
-    form.startsOn || form.endsOn ? `Schedule: ${form.startsOn || "any start date"} through ${form.endsOn || "no end date"} (${form.scheduleTimeZone || data.timeZone}).` : "",
-    form.minimumOrderValue ? `Order minimum ${formatMoney(form.minimumOrderValue, data.currencyCode)}.` : "",
-    form.maximumReward ? `Maximum reward ${formatMoney(form.maximumReward, data.currencyCode)}.` : "",
-    form.expiryDays ? `Credit expires after ${form.expiryDays} days.` : "Credit does not expire.",
-    form.requirePrepaid ? "Only prepaid orders qualify." : "",
-    form.notifyCustomer ? "Customer notification is on." : "This rule will not notify the customer.",
-    editingRuleId
-      ? "Saving changes keeps this rule's current activation state."
-      : "New rules are saved paused.",
-    "Only the first matching rule by priority awards credit.",
-  ].filter(Boolean).join(" ");
-
-  // Use the same integer-minor-unit calculator as reward issuance so the
-  // example follows the backend cap, minimum, currency precision and rounding.
-  const previewBase = Math.max(25000, Number(form.minimumOrderValue) || 0);
+  const reviewEligibilityText = [
+    liveConditionText ? `Conditions: ${liveConditionText} (match ${form.conditions.logic === "AND" ? "all groups" : "any group"})` : "No additional order conditions",
+    `Products: ${liveProductText}`,
+    `Collections: ${liveCollectionText}`,
+    form.minimumOrderValue ? `Minimum order: ${formatMoney(form.minimumOrderValue, data.currencyCode)}` : "",
+    form.requirePrepaid ? "Prepaid orders only" : "",
+  ].filter(Boolean).join(" · ");
+  const reviewScheduleText = form.startsOn || form.endsOn
+    ? `${form.startsOn || "No start date"} – ${form.endsOn || "No end date"} · ${form.scheduleTimeZone || data.timeZone}`
+    : "No schedule restrictions";
+  const editingRule = data.rules.find((rule) => rule.id === editingRuleId) ?? null;
+  const reviewStatusText = editingRuleId
+    ? (editingRule?.enabled ? "Active — stays active after saving" : "Paused — stays paused after saving")
+    : "Paused — activate manually after reviewing";
+  
+  // The sample preview reuses the backend integer-minor-unit calculator.
+  // Targeted/eligible-item rewards ask the merchant for an estimated eligible
+  // subtotal; the UI never guesses which catalogue items are in a hypothetical order.
+  const previewUsesEligibleItems = form.rewardBase === "ELIGIBLE_ITEMS";
+  const previewOrderIsValid = /^\\d+(?:\\.\\d+)?$/.test(sampleOrderSubtotal.trim())
+    && Number(sampleOrderSubtotal) > 0;
+  const previewEligibleIsValid = !previewUsesEligibleItems || (
+    /^\\d+(?:\\.\\d+)?$/.test(sampleEligibleSubtotal.trim())
+    && Number(sampleEligibleSubtotal) > 0
+    && Number(sampleEligibleSubtotal) <= Number(sampleOrderSubtotal)
+  );
+  const previewInputIsValid = previewOrderIsValid && previewEligibleIsValid;
+  const previewEligibleValue = previewUsesEligibleItems ? sampleEligibleSubtotal : sampleOrderSubtotal;
   const previewCalculation = (() => {
+    if (!previewInputIsValid) return null;
     try {
       return calculateReward({
-        orderSubtotal: String(previewBase),
-        eligibleSubtotal: String(previewBase),
+        orderSubtotal: sampleOrderSubtotal.trim(),
+        eligibleSubtotal: previewEligibleValue.trim(),
         currencyCode: data.currencyCode || "INR",
         paymentStatus: "PREPAID",
         rule: {
@@ -1302,9 +1329,16 @@ export default function AutomationsPage() {
     }
   })();
   const previewReward = previewCalculation?.eligible ? Number(previewCalculation.amount) : 0;
-  const previewBasisLabel = form.rewardBase === "ELIGIBLE_ITEMS" || form.productMode !== "ALL" || form.collectionMode !== "ALL"
-    ? "eligible product value"
-    : "order subtotal";
+  const previewBasisLabel = previewUsesEligibleItems ? "estimated eligible product value" : "order subtotal";
+  const previewResultText = !previewInputIsValid
+    ? previewUsesEligibleItems && previewOrderIsValid
+      ? "Eligible product value must be greater than zero and no higher than the example order value."
+      : "Enter a valid example order value to calculate the reward."
+    : previewCalculation?.eligible
+      ? "This example order qualifies for the reward."
+      : previewCalculation?.reason === "MINIMUM_ORDER_VALUE_NOT_MET"
+        ? "This example order is below the minimum order value."
+        : "This example currently calculates to no reward.";
   const detailsRule = data.rules.find((rule) => rule.id === detailsRuleId) ?? null;
 
   return (
@@ -2335,6 +2369,32 @@ export default function AutomationsPage() {
             .cfa-tab { padding:6px 9px; }
           }
 
+          .cfa-preview-input-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+          .cfa-preview-input-grid .cfa-field { min-width:0; }
+          .cfa-preview-result-note { margin-top:5px; color:#6f687b; font-size:10px; line-height:1.45; }
+          .cfa-preview-amount { color:#5634bd; font-size:23px; }
+          .cfa-review-summary { padding:15px; border:1px solid #e1deeb; border-radius:10px; background:#fbfaff; color:#363240; }
+          .cfa-review-summary-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+          .cfa-review-summary-head > div { display:grid; gap:3px; }
+          .cfa-review-summary-head strong { color:#30234d; font-size:12px; }
+          .cfa-review-summary-head > div > span { color:#77717f; font-size:10px; }
+          .cfa-review-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; border-top:1px solid #e9e6ef; }
+          .cfa-review-grid > div { min-width:0; padding:10px 10px 10px 0; border-bottom:1px solid #e9e6ef; }
+          .cfa-review-grid dt { margin-bottom:4px; color:#77717f; font-size:10px; font-weight:600; }
+          .cfa-review-grid dd { margin:0; color:#383341; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+          .cfa-review-status-note { margin:11px 0 0; color:#5d536d; font-size:10px; line-height:1.5; }
+          .cfa-confirm-overlay { z-index:1100; }
+          .cfa-confirm-modal { width:min(480px,100%); max-height:min(90vh,520px); }
+          .cfa-confirm-body { padding:20px 23px 24px; }
+          .cfa-confirm-body p { margin:0; color:#535860; font-size:12px; line-height:1.65; }
+          .cfa-button--confirm-danger { background:#b42318; border-color:#b42318; color:#fff; }
+          .cfa-button--confirm-danger:hover { background:#912018; border-color:#912018; color:#fff; }
+          @media (max-width:560px) {
+            .cfa-preview-input-grid, .cfa-review-grid { grid-template-columns:1fr; }
+            .cfa-review-summary-head { flex-direction:column; }
+            .cfa-confirm-body { padding:17px 15px 20px; }
+          }
+
         `}</style>
 
         <header className="cfa-head">
@@ -2592,6 +2652,25 @@ export default function AutomationsPage() {
           </div>
         )}
 
+        {confirmation && (
+          <div className="cfa-overlay cfa-confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setConfirmation(null); }}>
+            <section className="cfa-modal cfa-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="cfa-confirm-title" aria-describedby="cfa-confirm-message">
+              <header className="cfa-modal-head">
+                <div>
+                  <div className="cfa-modal-title" id="cfa-confirm-title">{confirmation.title}</div>
+                  <div className="cfa-modal-subtitle">Please confirm this reward change.</div>
+                </div>
+                <button className="cfa-close" type="button" onClick={() => setConfirmation(null)} disabled={busy} aria-label="Close confirmation">×</button>
+              </header>
+              <div className="cfa-confirm-body"><p id="cfa-confirm-message">{confirmation.message}</p></div>
+              <footer className="cfa-modal-foot">
+                <button type="button" className="cfa-button" onClick={() => setConfirmation(null)} disabled={busy}>Cancel</button>
+                <button type="button" className={"cfa-button cfa-button--primary " + (confirmation.tone === "danger" ? "cfa-button--confirm-danger" : "")} onClick={confirmPendingAction} disabled={busy}>{busy ? "Processing..." : confirmation.confirmLabel}</button>
+              </footer>
+            </section>
+          </div>
+        )}
+
         {builderOpen && (
           <div
             className="cfa-overlay"
@@ -2723,8 +2802,7 @@ export default function AutomationsPage() {
                           <span className="cfa-status">Default</span>
                         </div>
                         <span className="cfa-help">
-                          Other triggers will be enabled when their event processors
-                          are implemented and tested.
+                          Order fulfilled is currently the only trigger supported by the active reward processor. Other triggers will appear only after their event handling is implemented and validated.
                         </span>
                       </div>
                     </div>
@@ -3272,33 +3350,53 @@ export default function AutomationsPage() {
                       </div>
 
                       <div className="cfa-field cfa-field--full">
+                        <div className="cfa-preview-input-grid">
+                          <div className="cfa-field">
+                            <label className="cfa-label" htmlFor="cf-sample-order">Example order value ({data.currencyCode ?? "store currency"})</label>
+                            <input id="cf-sample-order" type="number" min="0.01" step="0.01" value={sampleOrderSubtotal} onChange={(event) => setSampleOrderSubtotal(event.target.value)} />
+                          </div>
+                          {previewUsesEligibleItems && (
+                            <div className="cfa-field">
+                              <label className="cfa-label" htmlFor="cf-sample-eligible">Estimated eligible product value ({data.currencyCode ?? "store currency"})</label>
+                              <input id="cf-sample-eligible" type="number" min="0.01" step="0.01" max={sampleOrderSubtotal || undefined} value={sampleEligibleSubtotal} onChange={(event) => setSampleEligibleSubtotal(event.target.value)} />
+                            </div>
+                          )}
+                        </div>
+                        {previewUsesEligibleItems && (
+                          <span className="cfa-help">For product- or collection-targeted rewards, enter the part of this example order that contains eligible items. This is an estimate; the preview does not inspect live products in a hypothetical order.</span>
+                        )}
                         <div className="cfa-preview">
                           <div>
-                            <div className="cfa-preview-label">
-                              Example qualifying order · {formatMoney(previewBase, data.currencyCode)}
-                            </div>
-                            <div className="cfa-preview-description">
-                              {form.rewardType === "PERCENTAGE"
-                                ? `${form.percentage || "0"}% of ${previewBasisLabel}`
-                                : `Fixed credit on ${previewBasisLabel}`}
-                            </div>
+                            <div className="cfa-preview-label">Example calculation · {formatMoney(sampleOrderSubtotal, data.currencyCode)}</div>
+                            <div className="cfa-preview-description">{form.rewardType === "PERCENTAGE" ? `${form.percentage || "0"}% of ${previewBasisLabel}` : `Fixed credit · ${previewBasisLabel}`}</div>
+                            <div className="cfa-preview-result-note" aria-live="polite">{previewResultText}</div>
                           </div>
-
-                          <div className="cfa-preview-amount">
-                            {previewCalculation ? formatMoney(previewReward, data.currencyCode) : "—"}
-                          </div>
+                          <div className="cfa-preview-amount">{previewInputIsValid && previewCalculation ? formatMoney(previewReward, data.currencyCode) : "—"}</div>
                         </div>
-
-                        <span className="cfa-help">
-                          Calculated with the same minimum, reward cap, currency precision and rounding as reward issuance. Actual eligible order values may differ.
-                        </span>
+                        <span className="cfa-help">Example only. Calculation uses the same reward engine, minimum, cap, currency precision and rounding as reward issuance. Actual eligible order value is determined when Shopify processes a fulfilled order.</span>
                       </div>
 
                       <div className="cfa-field cfa-field--full">
-                        <div className="cfa-rule-summary" aria-live="polite">
-                          <strong>Review this reward</strong>
-                          {liveSummary}
-                        </div>
+                        <section className="cfa-review-summary" aria-live="polite" aria-label="Final reward review">
+                          <header className="cfa-review-summary-head">
+                            <div>
+                              <strong>Review your reward</strong>
+                              <span>Confirm these settings before saving.</span>
+                            </div>
+                            <span className="cfa-status cfa-status--paused">{reviewStatusText}</span>
+                          </header>
+                          <dl className="cfa-review-grid">
+                            <div><dt>Trigger</dt><dd>Order fulfilled</dd></div>
+                            <div><dt>Eligibility</dt><dd>{reviewEligibilityText}</dd></div>
+                            <div><dt>Calculation basis</dt><dd>{previewBasisLabel}</dd></div>
+                            <div><dt>Reward</dt><dd>{liveRewardText}{form.maximumReward ? ` · Maximum ${formatMoney(form.maximumReward, data.currencyCode)}` : " · No maximum cap"}</dd></div>
+                            <div><dt>Credit expiry</dt><dd>{form.expiryDays ? `${form.expiryDays} days after issue` : "Never expires"}</dd></div>
+                            <div><dt>Customer notification</dt><dd>{form.notifyCustomer ? "Enabled · Shopify native notification where supported" : "Disabled"}</dd></div>
+                            <div><dt>Schedule</dt><dd>{reviewScheduleText}</dd></div>
+                            <div><dt>Rule priority</dt><dd>{form.priority} · Lower numbers are evaluated first; only the first matching reward issues credit.</dd></div>
+                          </dl>
+                          <p className="cfa-review-status-note">{editingRuleId ? "Saving changes preserves the current activation status." : "New rewards are saved paused. You must activate the reward separately after reviewing it."}</p>
+                        </section>
                       </div>
                     </div>
                   </>
