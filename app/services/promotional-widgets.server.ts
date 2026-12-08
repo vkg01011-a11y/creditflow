@@ -61,6 +61,8 @@ type PromotionalWidget = {
   textColor: string;
   borderRadius: number;
   fontSize: number;
+  widthPercent?: number;
+  verticalPadding?: number;
   icon: string;
   mobilePresentation: string;
   startsAt: string | null;
@@ -103,13 +105,15 @@ function publicWidget(widget: PromotionalWidget, estimate: {
       : widget.ctaUrl,
     profileHeadline: widget.profileHeadline,
     profileMessage: widget.profileMessage,
-    style: widget.style,
+    style: (placement === "PRODUCT" || placement === "CART") && widget.style === "CARD" ? "INLINE" : widget.style,
     rewardDisplay: widget.rewardDisplay,
     accentColor: widget.accentColor,
     backgroundColor: widget.backgroundColor,
     textColor: widget.textColor,
     borderRadius: Math.max(0, Math.min(32, widget.borderRadius)),
     fontSize: Math.max(11, Math.min(28, widget.fontSize)),
+    widthPercent: Math.max(50, Math.min(100, widget.widthPercent ?? 100)),
+    verticalPadding: Math.max(4, Math.min(18, widget.verticalPadding ?? 6)),
     icon: widget.icon,
     mobilePresentation: widget.mobilePresentation,
     estimatedCredit: estimate.amount,
@@ -195,7 +199,7 @@ export async function getPromotionalWidgetPayload({
         ? "Store Credit is subject to the active reward rules and is issued after order fulfilment."
         : "No active fulfilment reward rule is currently available. Store Credit is issued only when an active rule qualifies the completed order.",
     }, placement, shop));
-    return { ...empty, widgets: profiles, note: profiles[0]?.note ?? null };
+    return { ...empty, widgets: profiles.slice(0, 1), note: profiles[0]?.note ?? null };
   }
 
   if (!normalized.currencyCode || !normalized.countryCode || !normalized.lines.length || !rules.length) return empty;
@@ -339,7 +343,7 @@ export async function getPromotionalWidgetPayload({
   const first = estimates[0];
   return {
     ...empty,
-    widgets: estimates,
+    widgets: first ? [first] : [],
     estimatedCredit: first?.estimatedCredit ?? null,
     currencyCode: first?.currencyCode ?? normalized.currencyCode,
     rewardRate: first?.rewardRate ?? null,
