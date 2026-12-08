@@ -713,7 +713,7 @@ model PromotionalWidget {
   ctaUrl             String?        @db.VarChar(2048)
   profileHeadline    String         @default("Your next order can earn Store Credit") @db.VarChar(120)
   profileMessage     String         @default("Add products to your cart to see your estimated Store Credit reward.") @db.VarChar(240)
-  style              String         @default("CARD") @db.VarChar(20)
+  style              String         @default("INLINE") @db.VarChar(20)
   rewardDisplay      String         @default("AMOUNT") @db.VarChar(24)
   accentColor        String         @default("#5B21B6") @db.VarChar(7)
   backgroundColor    String         @default("#F7F2FC") @db.VarChar(7)
