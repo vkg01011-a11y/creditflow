@@ -564,7 +564,7 @@ function DesignEditor({
           {nativeSurface ? (
             <div className="cfpw-platform-note">
               <strong>Shopify-managed styling</strong>
-              <p>Shopify controls fonts, custom colours and CSS on these pages. You can edit the message and choose a supported banner tone; the rest follows your store's Shopify branding.</p>
+              <p>Shopify controls fonts, custom colours and CSS on these pages. You can edit the message and choose a supported banner tone; the rest follows your store&apos;s Shopify branding.</p>
             </div>
           ) : (
             <>
@@ -741,8 +741,10 @@ export default function PromotionalWidgetsPage() {
                   <small>{widget.enabled ? "Enabled" : "Off"}</small>
                 </div>
                 <label className="cfpw-switch">
+                  <span className="cfpw-sr-only">Show widget on {page.title}</span>
                   <input
                     type="checkbox"
+                    aria-label={"Show widget on " + page.title}
                     checked={widget.enabled}
                     disabled={toggleFetcher.state !== "idle"}
                     onChange={(event) => toggleFetcher.submit({
@@ -766,7 +768,7 @@ export default function PromotionalWidgetsPage() {
         </section>
 
         {data.activeRuleCount === 0 ? (
-          <p className="cfpw-footnote">Widgets stay empty until an active fulfilment reward rule matches the customer's order.</p>
+          <p className="cfpw-footnote">Widgets stay empty until an active fulfilment reward rule matches the customer&apos;s order.</p>
         ) : (
           <p className="cfpw-footnote">Only the first matching active reward rule is used. Shopify remains the source of truth for Store Credit.</p>
         )}
