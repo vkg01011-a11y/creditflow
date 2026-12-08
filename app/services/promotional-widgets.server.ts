@@ -63,6 +63,13 @@ type PromotionalWidget = {
   fontSize: number;
   widthPercent?: number;
   verticalPadding?: number;
+  horizontalPadding: number;
+  borderWidth: number;
+  fontFamily: string;
+  fontWeight: number;
+  textAlignment: string;
+  boxAlignment: string;
+  boxShadow: string;
   icon: string;
   mobilePresentation: string;
   startsAt: string | null;
@@ -114,6 +121,13 @@ function publicWidget(widget: PromotionalWidget, estimate: {
     fontSize: Math.max(11, Math.min(28, widget.fontSize)),
     widthPercent: Math.max(50, Math.min(100, widget.widthPercent ?? 100)),
     verticalPadding: Math.max(4, Math.min(18, widget.verticalPadding ?? 6)),
+    horizontalPadding: Math.max(0, Math.min(24, widget.horizontalPadding ?? 12)),
+    borderWidth: Math.max(0, Math.min(3, widget.borderWidth ?? 1)),
+    fontFamily: widget.fontFamily || "SYSTEM",
+    fontWeight: [400, 500, 600, 700].includes(widget.fontWeight) ? widget.fontWeight : 600,
+    textAlignment: ["LEFT", "CENTER", "RIGHT"].includes(widget.textAlignment) ? widget.textAlignment : "LEFT",
+    boxAlignment: ["LEFT", "CENTER", "RIGHT"].includes(widget.boxAlignment) ? widget.boxAlignment : "LEFT",
+    boxShadow: widget.boxShadow === "SOFT" ? "SOFT" : "NONE",
     icon: widget.icon,
     mobilePresentation: widget.mobilePresentation,
     estimatedCredit: estimate.amount,
