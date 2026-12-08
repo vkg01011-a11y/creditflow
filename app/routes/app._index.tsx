@@ -24,7 +24,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
 
-  let billing = null;
   const [access, merchant] = await Promise.all([
     verifyOnboardingAccess(admin, shop, db, { probeStoreCredit: false }),
     db.merchant.findUnique({
@@ -32,14 +31,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       select: { shopName: true, primaryCurrencyCode: true, timezone: true },
     }),
   ]);
-  try {
-    billing = await getBillingStatus(admin, shop);
-  } catch (error) {
-    console.warn("[Pikmora Perks] Overview could not verify customer email entitlements", {
-      shop,
-      errorName: error instanceof Error ? error.name : "UnknownError",
-    });
-  }
 
   const timeZone = isValidTimeZone(access.timeZone)
     ? access.timeZone
@@ -129,7 +120,20 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   ]);
 
   const storedEmailMode = emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE";
-  const emailEntitled = Boolean(billing?.emailEntitled);
+  const needsPaidEmailEntitlement = storedEmailMode === "CREDITFLOW_CUSTOM" ||
+    Boolean(emailSettings?.expiryReminderEnabled);
+  let emailEntitled = false;
+  if (needsPaidEmailEntitlement) {
+    try {
+      const billing = await getBillingStatus(admin, shop);
+      emailEntitled = Boolean(billing.emailEntitled);
+    } catch (error) {
+      console.warn("[Pikmora Perks] Overview could not verify customer email entitlements", {
+        shop,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }
   const emailMode = !emailEntitled && storedEmailMode === "CREDITFLOW_CUSTOM"
     ? "SHOPIFY_NATIVE"
     : storedEmailMode;
