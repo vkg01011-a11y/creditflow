@@ -686,9 +686,46 @@ function DesignEditor({
           </div>
         </designFetcher.Form>
 
-        <DevicePreview draft={draft} page={page} />
       </div>
     </section>
+  );
+}
+
+function PlacementGlyph({ placement }: { placement: Placement }) {
+  if (placement === "PRODUCT") {
+    return (
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M12 14h16l2 19H10l2-19Z" />
+        <path d="M16 15v-3a4 4 0 0 1 8 0v3" />
+        <path d="M16 22h8" />
+      </svg>
+    );
+  }
+  if (placement === "CART") {
+    return (
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M8 11h4l3 17h15l4-12H14" />
+        <path d="M17 18h12M18 22h10" />
+        <circle cx="18" cy="33" r="2" />
+        <circle cx="29" cy="33" r="2" />
+      </svg>
+    );
+  }
+  if (placement === "CHECKOUT") {
+    return (
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="9" y="7" width="22" height="27" rx="4" />
+        <path d="M14 14h12M14 19h8M14 26h12" />
+        <path d="m24 23 2 2 4-5" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="13" r="6" />
+      <path d="M8 33c1.2-6 5.2-9 12-9s10.8 3 12 9" />
+      <path d="M28 12h5M30.5 9.5v5" />
+    </svg>
   );
 }
 
@@ -696,31 +733,53 @@ export default function PromotionalWidgetsPage() {
   const data = useLoaderData<typeof loader>();
   const toggleFetcher = useFetcher<ActionResult>();
   const [editingPlacement, setEditingPlacement] = useState<Placement | null>(null);
+  const [previewPlacement, setPreviewPlacement] = useState<Placement>("PRODUCT");
   const [draft, setDraft] = useState<DesignDraft | null>(null);
 
+  const enabledCount = data.widgets.filter((widget) => widget.enabled).length;
   const currentWidget = editingPlacement
     ? data.widgets.find((widget) => widget.placements.includes(editingPlacement))
     : undefined;
   const currentPage = editingPlacement
     ? PAGE_CONFIGS.find((page) => page.placement === editingPlacement)
     : undefined;
+  const previewPage = PAGE_CONFIGS.find((page) => page.placement === previewPlacement) ?? PAGE_CONFIGS[0];
+  const previewWidget = data.widgets.find((widget) => widget.placements.includes(previewPlacement));
+  const previewDraft = editingPlacement === previewPlacement && draft
+    ? draft
+    : previewWidget
+      ? makeDraft(previewWidget)
+      : null;
 
   function openDesign(page: typeof PAGE_CONFIGS[number], widget: WidgetRecord) {
+    setPreviewPlacement(page.placement);
     setEditingPlacement(page.placement);
     setDraft(makeDraft(widget));
   }
 
   return (
     <s-page heading="Promotional widgets">
-      <main className="cfpw-page cfpw-simple-page">
-        <header className="cfpw-simple-header">
-          <div>
-            <h2>Show Store Credit on your store</h2>
-            <p>Choose where customers see their Store Credit reward.</p>
+      <main className="cfpw-page cfpw-simple-page cfpw-workspace-page">
+        <header className="cfpw-simple-header cfpw-workspace-header">
+          <div className="cfpw-workspace-title">
+            <span className="cfpw-eyebrow">STORE CREDIT · DISPLAY</span>
+            <h2>Promotional widgets</h2>
+            <p>Choose where customers see the credit they can earn.</p>
           </div>
-          <span className="cfpw-rule-note">
-            {data.activeRuleCount > 0 ? "Uses your first matching reward rule" : "Activate a reward rule to show estimates"}
-          </span>
+          <div className="cfpw-workspace-summary">
+            <span className="cfpw-rule-note">
+              {data.activeRuleCount > 0 ? "Connected to your first matching reward rule" : "No active reward rule"}
+            </span>
+            <div className="cfpw-activation-summary" aria-label={enabledCount + " of 4 placements enabled"}>
+              <div className="cfpw-activation-summary-top">
+                <strong>{enabledCount} <span>/ 4</span></strong>
+                <small>placements active</small>
+              </div>
+              <div className="cfpw-activation-track">
+                <span style={{ width: (enabledCount / PAGE_CONFIGS.length) * 100 + "%" }} />
+              </div>
+            </div>
+          </div>
         </header>
 
         {toggleFetcher.data?.message ? (
@@ -729,59 +788,109 @@ export default function PromotionalWidgetsPage() {
           </div>
         ) : null}
 
-        <section className="cfpw-placement-list" aria-label="Promotional widget placements">
-          {PAGE_CONFIGS.map((page) => {
-            const widget = data.widgets.find((item) => item.placements.includes(page.placement));
-            if (!widget) return null;
-            return (
-              <article className="cfpw-placement-row" key={page.placement}>
-                <div className="cfpw-placement-copy">
-                  <strong>{page.prompt}</strong>
-                  <span>{page.detail}</span>
-                  <small>{widget.enabled ? "Enabled" : "Off"}</small>
-                </div>
-                <label className="cfpw-switch">
-                  <span className="cfpw-sr-only">Show widget on {page.title}</span>
-                  <input
-                    type="checkbox"
-                    aria-label={"Show widget on " + page.title}
-                    checked={widget.enabled}
-                    disabled={toggleFetcher.state !== "idle"}
-                    onChange={(event) => toggleFetcher.submit({
-                      operation: "toggle",
-                      id: widget.id,
-                      placement: page.placement,
-                      enabled: String(event.currentTarget.checked),
-                    }, { method: "post" })}
-                  />
-                  <span aria-hidden="true" />
-                </label>
-                <button className="cfpw-button cfpw-button--quiet" type="button" onClick={() => openDesign(page, widget)}>
-                  Edit design
-                </button>
-                <a className="cfpw-button cfpw-button--setup" href={data.setupLinks[page.placement]} target="_blank" rel="noreferrer">
-                  {page.setupLabel} ↗
-                </a>
-              </article>
-            );
-          })}
-        </section>
+        <div className="cfpw-workspace">
+          <section className="cfpw-workspace-main" aria-label="Promotional widget setup">
+            <div className="cfpw-workspace-section-heading">
+              <div>
+                <h3>Where should it appear?</h3>
+                <p>Switch on a placement, then tailor its message and look.</p>
+              </div>
+              <span>01 <i>/</i> 04</span>
+            </div>
 
-        {data.activeRuleCount === 0 ? (
-          <p className="cfpw-footnote">Widgets stay empty until an active fulfilment reward rule matches the customer&apos;s order.</p>
-        ) : (
-          <p className="cfpw-footnote">Only the first matching active reward rule is used. Shopify remains the source of truth for Store Credit.</p>
-        )}
+            <div className="cfpw-placement-grid">
+              {PAGE_CONFIGS.map((page) => {
+                const widget = data.widgets.find((item) => item.placements.includes(page.placement));
+                if (!widget) return null;
+                const selected = previewPlacement === page.placement;
+                return (
+                  <article
+                    className={"cfpw-placement-card" + (selected ? " is-selected" : "")}
+                    key={page.placement}
+                  >
+                    <div className="cfpw-placement-card-top">
+                      <div className={"cfpw-placement-glyph cfpw-placement-glyph--" + page.placement.toLowerCase()}>
+                        <PlacementGlyph placement={page.placement} />
+                      </div>
+                      <div className="cfpw-placement-copy">
+                        <strong>{page.title}</strong>
+                        <span>{page.detail}</span>
+                      </div>
+                      <span className={"cfpw-status" + (widget.enabled ? " cfpw-status--active" : "")}>
+                        {widget.enabled ? "Active" : "Off"}
+                      </span>
+                    </div>
 
-        {currentPage && currentWidget && draft ? (
-          <DesignEditor
-            page={currentPage}
-            widget={currentWidget}
-            draft={draft}
-            setDraft={setDraft}
-            onClose={() => { setEditingPlacement(null); setDraft(null); }}
-          />
-        ) : null}
+                    <div className="cfpw-placement-card-bottom">
+                      <label className="cfpw-switch">
+                        <input
+                          className="cfpw-switch-input"
+                          type="checkbox"
+                          aria-label={"Show widget on " + page.title}
+                          checked={widget.enabled}
+                          disabled={toggleFetcher.state !== "idle"}
+                          onChange={(event) => toggleFetcher.submit({
+                            operation: "toggle",
+                            id: widget.id,
+                            placement: page.placement,
+                            enabled: String(event.currentTarget.checked),
+                          }, { method: "post" })}
+                        />
+                        <span className="cfpw-switch-track" aria-hidden="true" />
+                        <span className="cfpw-switch-state">{widget.enabled ? "On" : "Off"}</span>
+                      </label>
+                      <div className="cfpw-placement-actions">
+                        <button
+                          className="cfpw-card-action cfpw-card-action--edit"
+                          type="button"
+                          onClick={() => openDesign(page, widget)}
+                        >
+                          Edit design
+                        </button>
+                        <button
+                          className="cfpw-card-action cfpw-card-action--preview"
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setPreviewPlacement(page.placement)}
+                        >
+                          Preview
+                        </button>
+                        <a
+                          className="cfpw-setup-link"
+                          href={data.setupLinks[page.placement]}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Set up <span aria-hidden="true">↗</span>
+                        </a>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {currentPage && currentWidget && draft ? (
+              <DesignEditor
+                page={currentPage}
+                widget={currentWidget}
+                draft={draft}
+                setDraft={setDraft}
+                onClose={() => { setEditingPlacement(null); setDraft(null); }}
+              />
+            ) : null}
+
+            <p className="cfpw-workspace-footnote">
+              {data.activeRuleCount === 0
+                ? "Activate an order-fulfilled reward rule before customers can see an estimated credit amount."
+                : "The first matching active reward rule sets the estimate. Shopify remains the source of truth for Store Credit."}
+            </p>
+          </section>
+
+          {previewDraft ? (
+            <DevicePreview draft={previewDraft} page={previewPage} />
+          ) : null}
+        </div>
       </main>
     </s-page>
   );
