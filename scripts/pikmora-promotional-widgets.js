@@ -117,7 +117,9 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     card.style.setProperty("--pkw-font-family", fontFamilies[widget.fontFamily] || fontFamilies.SYSTEM);
     card.style.setProperty("--pkw-font-weight", String(widget.fontWeight || 600));
     card.style.setProperty("--pkw-text-align", String(widget.textAlignment || "LEFT").toLowerCase());
-    card.style.setProperty("--pkw-box-align", String(widget.boxAlignment || "LEFT").toLowerCase());
+    var boxAlignment = String(widget.boxAlignment || "LEFT").toLowerCase();
+    card.style.setProperty("--pkw-margin-left", boxAlignment === "right" ? "auto" : "0");
+    card.style.setProperty("--pkw-margin-right", boxAlignment === "left" ? "auto" : "0");
     card.style.setProperty("--pkw-shadow", widget.boxShadow === "SOFT" ? "0 3px 12px rgba(20,35,28,.12)" : "none");
 
     if (widget.icon && widget.icon !== "NONE") {
