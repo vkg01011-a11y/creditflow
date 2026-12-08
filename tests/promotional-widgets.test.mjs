@@ -113,6 +113,7 @@ test("settings normalize content, placements, style, colors, and responsive cont
   assert.equal(settings.textAlignment, "LEFT");
   assert.equal(settings.boxAlignment, "LEFT");
   assert.equal(settings.boxShadow, "NONE");
+  assert.equal(settings.bannerTone, "INFO");
   assert.equal(settings.mobilePresentation, "COMPACT");
   assert.equal(settings.enabled, true);
   assert.equal(settings.ctaUrl, "/collections/all");
@@ -135,6 +136,7 @@ test("settings reject unsafe links, invalid schedules, unsupported fields, and o
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, fontFamily: "COMIC" }), /font family/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, fontWeight: 800 }), /font weight/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, boxShadow: "HUGE" }), /box shadow/i);
+  assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, bannerTone: "DANGER" }), /banner tone/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, icon: "UNKNOWN" }), /icon/i);
 });
 
