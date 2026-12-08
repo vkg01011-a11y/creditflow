@@ -139,6 +139,9 @@ type Notice = {
   message: string;
 };
 
+type BuilderField = "name" | "minimumOrderValue" | "productIds" | "collectionIds" | "conditions" | "rewardValue" | "maximumReward" | "startsOn" | "endsOn" | "priority";
+type BuilderFieldErrors = Partial<Record<BuilderField, string>>;
+
 type ConfirmationDialog = {
   title: string;
   message: string;
@@ -491,6 +494,9 @@ export default function AutomationsPage() {
   const [detailsRuleId, setDetailsRuleId] = useState<string | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [showWidgetNextStep, setShowWidgetNextStep] = useState(false);
+  const [builderError, setBuilderError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<BuilderFieldErrors>({});
+  const [focusFieldId, setFocusFieldId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<ConfirmationDialog | null>(null);
   const [sampleOrderSubtotal, setSampleOrderSubtotal] = useState("25000");
   const [sampleEligibleSubtotal, setSampleEligibleSubtotal] = useState("10000");
@@ -518,6 +524,18 @@ export default function AutomationsPage() {
   const busy = fetcher.state !== "idle";
   const productsBusy = productsFetcher.state !== "idle";
   const collectionsBusy = collectionsFetcher.state !== "idle";
+
+  useEffect(() => {
+    if (!builderOpen || !focusFieldId) return;
+    const target = document.getElementById(focusFieldId);
+    if (target instanceof HTMLElement) {
+      const parentDetails = target.closest("details");
+      if (parentDetails instanceof HTMLDetailsElement) parentDetails.open = true;
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      target.focus({ preventScroll: true });
+    }
+    setFocusFieldId(null);
+  }, [builderOpen, focusFieldId, step]);
 
   useEffect(() => {
     const result = productsFetcher.data;
@@ -640,10 +658,26 @@ export default function AutomationsPage() {
     if (!result) return;
 
     if (result.error) {
-      setNotice({
-        type: "error",
-        message: result.error,
-      });
+      if (builderOpen) {
+        const message = result.error;
+        const normalized = message.toLowerCase();
+        if (normalized.includes("name is required")) {
+          setStep(1);
+          setFieldErrors((current) => ({ ...current, name: "Please enter a reward program name." }));
+          setFocusFieldId("cf-name");
+        } else if (normalized.includes("percentage") || normalized.includes("fixedamount") || normalized.includes("fixed amount")) {
+          setStep(3);
+          setFieldErrors((current) => ({ ...current, rewardValue: message }));
+          setFocusFieldId("cf-value");
+        } else if (normalized.includes("maximumreward") || normalized.includes("maximum reward")) {
+          setStep(3);
+          setFieldErrors((current) => ({ ...current, maximumReward: message }));
+          setFocusFieldId("cf-cap");
+        }
+        setBuilderError(message);
+      } else {
+        setNotice({ type: "error", message });
+      }
       return;
     }
 
@@ -657,6 +691,9 @@ export default function AutomationsPage() {
         restore: "Reward restored as paused.",
       };
 
+      setBuilderError(null);
+      setFieldErrors({});
+      setFocusFieldId(null);
       setShowWidgetNextStep(result.operation === "create");
       setNotice({
         type: "success",
@@ -678,10 +715,12 @@ export default function AutomationsPage() {
 
       revalidate();
     }
-  }, [data.timeZone, fetcher.data, fetcher.state, revalidate]);
+  }, [builderOpen, data.timeZone, fetcher.data, fetcher.state, revalidate]);
 
   function sendOperation(payload: Record<string, unknown>) {
+    if (fetcher.state !== "idle") return;
     setNotice(null);
+    setBuilderError(null);
     setShowWidgetNextStep(false);
     pendingActionResponseRef.current = true;
 
@@ -762,7 +801,24 @@ export default function AutomationsPage() {
     collectionsFetcher.load(`/api/collections?${params.toString()}`);
   }
 
+  function clearFieldError(field: BuilderField) {
+    setFieldErrors((current) => {
+      if (!(field in current)) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+    setBuilderError(null);
+  }
+
+  function clearBuilderValidation() {
+    setBuilderError(null);
+    setFieldErrors({});
+  }
+
   function openCreate() {
+    clearBuilderValidation();
+    setFocusFieldId(null);
     setDetailsRuleId(null);
     setSelectedTemplateId(null);
     setShowWidgetNextStep(false);
@@ -780,6 +836,8 @@ export default function AutomationsPage() {
   }
 
   function openEdit(rule: Rule) {
+    clearBuilderValidation();
+    setFocusFieldId(null);
     setDetailsRuleId(null);
     setSelectedTemplateId(null);
     setSampleOrderSubtotal("25000");
@@ -831,6 +889,9 @@ export default function AutomationsPage() {
   function closeBuilder() {
     if (busy) return;
 
+    setBuilderError(null);
+    setFieldErrors({});
+    setFocusFieldId(null);
     setBuilderOpen(false);
     setSelectedTemplateId(null);
     setEditingRuleId(null);
@@ -880,10 +941,7 @@ export default function AutomationsPage() {
       0,
     );
     if (totalConditions >= 20) {
-      setNotice({
-        type: "error",
-        message: "A maximum of 20 conditions is supported per automation.",
-      });
+      setBuilderError("A maximum of 20 conditions is supported per reward.");
       return;
     }
 
@@ -986,10 +1044,7 @@ export default function AutomationsPage() {
       !form.productIds.includes(productId) &&
       form.productIds.length >= MAX_SELECTED_PRODUCTS
     ) {
-      setNotice({
-        type: "error",
-        message: `A maximum of ${MAX_SELECTED_PRODUCTS} products can be selected per rule.`,
-      });
+      setBuilderError(`A maximum of ${MAX_SELECTED_PRODUCTS} products can be selected per reward.`);
       return;
     }
 
@@ -1019,7 +1074,7 @@ export default function AutomationsPage() {
 
   function toggleCollection(collectionId: string, checked: boolean) {
     if (checked && !form.collectionIds.includes(collectionId) && form.collectionIds.length >= 50) {
-      setNotice({ type: "error", message: "A maximum of 50 collections can be selected per rule." });
+      setBuilderError("A maximum of 50 collections can be selected per reward.");
       return;
     }
     const collection = pickerCollections.find((item) => legacyCollectionId(item.id) === collectionId);
@@ -1038,127 +1093,126 @@ export default function AutomationsPage() {
 
   function validateStepOne() {
     if (!form.name.trim()) {
-      setNotice({
-        type: "error",
-        message: "Enter an automation name.",
-      });
+      setFieldErrors((current) => ({
+        ...current,
+        name: "Please enter a reward program name.",
+      }));
+      setBuilderError(null);
+      setFocusFieldId("cf-name");
       return false;
     }
-
+    clearFieldError("name");
     return true;
   }
 
   function validateStepTwo() {
-    if (
-      form.minimumOrderValue &&
-      (
-        !Number.isFinite(Number(form.minimumOrderValue)) ||
-        Number(form.minimumOrderValue) < 0
-      )
-    ) {
-      setNotice({
-        type: "error",
-        message: "Enter a valid minimum order value.",
-      });
-      return false;
+    const errors: BuilderFieldErrors = {};
+    if (form.minimumOrderValue && (!Number.isFinite(Number(form.minimumOrderValue)) || Number(form.minimumOrderValue) < 0)) {
+      errors.minimumOrderValue = "Enter a valid minimum order value.";
     }
-
-    if (
-      form.productMode === "INCLUDE" &&
-      form.productIds.length === 0
-    ) {
-      setNotice({
-        type: "error",
-        message: "Select at least one product.",
-      });
-      return false;
+    if (form.productMode === "INCLUDE" && form.productIds.length === 0) {
+      errors.productIds = "Select at least one product, or choose All products.";
     }
-
     if (form.collectionMode === "INCLUDE" && form.collectionIds.length === 0) {
-      setNotice({ type: "error", message: "Select at least one collection." });
+      errors.collectionIds = "Select at least one collection, or choose All collections.";
+    }
+    if (form.conditions.groups.length > 1 && form.conditions.groups.some((group) => group.rules.length === 0)) {
+      errors.conditions = "Add a condition to each group or remove the empty group.";
+    } else if (form.conditions.groups.some((group) => group.rules.some((condition) => !condition.value.trim()))) {
+      errors.conditions = "Complete every condition or remove the empty condition.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors((current) => ({ ...current, ...errors }));
+      setBuilderError(null);
+      const firstField = Object.keys(errors)[0] as BuilderField;
+      const fieldId: Record<BuilderField, string> = {
+        name: "cf-name", minimumOrderValue: "cf-minimum", productIds: "cf-product-mode",
+        collectionIds: "cf-collection-mode", conditions: "cf-condition-value-0-0",
+        rewardValue: "cf-value", maximumReward: "cf-cap", startsOn: "cf-starts-on",
+        endsOn: "cf-ends-on", priority: "cf-priority",
+      };
+      setFocusFieldId(fieldId[firstField]);
       return false;
     }
 
-    if (form.startsOn && form.endsOn && form.startsOn > form.endsOn) {
-      setNotice({ type: "error", message: "The end date must be on or after the start date." });
-      return false;
-    }
-
-    if (
-      !Number.isInteger(Number(form.priority)) ||
-      Number(form.priority) < 0 ||
-      Number(form.priority) > 100000
-    ) {
-      setNotice({
-        type: "error",
-        message: "Priority must be between 0 and 100000.",
-      });
-      return false;
-    }
-
-    if (
-      form.conditions.groups.length > 1 &&
-      form.conditions.groups.some((group) => group.rules.length === 0)
-    ) {
-      setNotice({
-        type: "error",
-        message: "Add a condition to each group or remove the empty group.",
-      });
-      return false;
-    }
-
-    for (const condition of form.conditions.groups.flatMap((group) => group.rules)) {
-      if (!condition.value.trim()) {
-        setNotice({
-          type: "error",
-          message: "Complete every condition or remove the empty condition.",
-        });
-        return false;
-      }
-    }
-
+    setFieldErrors((current) => {
+      const next = { ...current };
+      delete next.minimumOrderValue;
+      delete next.productIds;
+      delete next.collectionIds;
+      delete next.conditions;
+      return next;
+    });
+    setBuilderError(null);
     return true;
   }
 
-  function saveRule() {
+  function validateStepThree() {
+    const errors: BuilderFieldErrors = {};
     if (form.rewardType === "PERCENTAGE") {
       const value = Number(form.percentage);
-
       if (!Number.isFinite(value) || value <= 0 || value > 100) {
-        setNotice({
-          type: "error",
-          message: "Percentage must be greater than 0 and no more than 100.",
-        });
-        setStep(3);
-        return;
+        errors.rewardValue = "Enter a cashback percentage greater than 0 and no more than 100.";
       }
     } else {
       const value = Number(form.fixedAmount);
-
       if (!Number.isFinite(value) || value <= 0) {
-        setNotice({
-          type: "error",
-          message: "Fixed credit must be greater than zero.",
-        });
-        setStep(3);
-        return;
+        errors.rewardValue = "Enter a fixed credit amount greater than zero.";
       }
     }
+    if (form.maximumReward && (!Number.isFinite(Number(form.maximumReward)) || Number(form.maximumReward) <= 0)) {
+      errors.maximumReward = "Maximum reward must be greater than zero.";
+    }
+    if (form.startsOn && form.endsOn && form.startsOn > form.endsOn) {
+      errors.endsOn = "The end date must be on or after the start date.";
+    }
+    if (!Number.isInteger(Number(form.priority)) || Number(form.priority) < 0 || Number(form.priority) > 100000) {
+      errors.priority = "Priority must be between 0 and 100000.";
+    }
 
-    if (
-      form.maximumReward &&
-      (
-        !Number.isFinite(Number(form.maximumReward)) ||
-        Number(form.maximumReward) <= 0
-      )
-    ) {
-      setNotice({
-        type: "error",
-        message: "Maximum reward must be greater than zero.",
-      });
-      setStep(3);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors((current) => ({ ...current, ...errors }));
+      setBuilderError(null);
+      const firstField = Object.keys(errors)[0] as BuilderField;
+      const fieldId: Record<BuilderField, string> = {
+        name: "cf-name", minimumOrderValue: "cf-minimum", productIds: "cf-product-mode",
+        collectionIds: "cf-collection-mode", conditions: "cf-condition-value-0-0",
+        rewardValue: "cf-value", maximumReward: "cf-cap", startsOn: "cf-starts-on",
+        endsOn: "cf-ends-on", priority: "cf-priority",
+      };
+      setFocusFieldId(fieldId[firstField]);
+      return false;
+    }
+
+    setFieldErrors((current) => {
+      const next = { ...current };
+      delete next.rewardValue;
+      delete next.maximumReward;
+      delete next.startsOn;
+      delete next.endsOn;
+      delete next.priority;
+      return next;
+    });
+    setBuilderError(null);
+    return true;
+  }
+
+  function navigateToStep(targetStep: number) {
+    if (busy || targetStep < 1 || targetStep > 3) return;
+    if (targetStep <= step) {
+      clearBuilderValidation();
+      setStep(targetStep);
       return;
     }
+    if (!validateStepOne()) return;
+    if (targetStep >= 3 && !validateStepTwo()) return;
+    clearBuilderValidation();
+    setStep(targetStep);
+  }
+
+  function saveRule() {
+    if (busy || !validateStepThree()) return;
 
     sendOperation({
       operation: editingRuleId ? "update" : "create",
