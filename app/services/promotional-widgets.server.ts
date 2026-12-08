@@ -70,6 +70,7 @@ type PromotionalWidget = {
   textAlignment: string;
   boxAlignment: string;
   boxShadow: string;
+  bannerTone: string;
   icon: string;
   mobilePresentation: string;
   startsAt: string | null;
@@ -128,6 +129,7 @@ function publicWidget(widget: PromotionalWidget, estimate: {
     textAlignment: ["LEFT", "CENTER", "RIGHT"].includes(widget.textAlignment) ? widget.textAlignment : "LEFT",
     boxAlignment: ["LEFT", "CENTER", "RIGHT"].includes(widget.boxAlignment) ? widget.boxAlignment : "LEFT",
     boxShadow: widget.boxShadow === "SOFT" ? "SOFT" : "NONE",
+    bannerTone: ["INFO", "SUCCESS", "WARNING"].includes(widget.bannerTone) ? widget.bannerTone.toLowerCase() : "info",
     icon: widget.icon,
     mobilePresentation: widget.mobilePresentation,
     estimatedCredit: estimate.amount,
