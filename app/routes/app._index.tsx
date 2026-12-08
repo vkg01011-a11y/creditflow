@@ -47,8 +47,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     activeRewardCount,
     activeRewardPrograms,
     creditIssuedGroups,
-    ordersRewardedRows,
-    customersRewardedRows,
+    issuedGrantMetricsRows,
     pendingRefundReviews,
     pendingPrivacyRequests,
     emailSettings,
@@ -80,16 +79,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       _sum: { amount: true },
       _count: { _all: true },
     }),
-    db.$queryRaw<Array<{ orderCount: bigint }>>`
-      SELECT COUNT(DISTINCT "orderGid") AS "orderCount"
-      FROM "AutomationExecution"
-      WHERE "shop" = ${shop}
-        AND "status" = 'ISSUED'
-        AND "evaluatedAt" >= ${bounds.start}
-        AND "evaluatedAt" < ${bounds.endExclusive}
-    `,
-    db.$queryRaw<Array<{ customerCount: bigint }>>`
-      SELECT COUNT(DISTINCT "customerGid") AS "customerCount"
+    db.$queryRaw<Array<{ orderCount: bigint; customerCount: bigint }>>`
+      SELECT COUNT(DISTINCT "orderGid") AS "orderCount",
+             COUNT(DISTINCT "customerGid") AS "customerCount"
       FROM "CreditGrant"
       WHERE "shop" = ${shop}
         AND "status" = 'ISSUED'
@@ -213,8 +205,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     creditIssued: issuedCredit?._sum.amount?.toString() ?? "0",
     creditIssuedCount: issuedCredit?._count._all ?? 0,
     activeRewardCount,
-    ordersRewarded: Number(ordersRewardedRows[0]?.orderCount ?? 0n),
-    customersRewarded: Number(customersRewardedRows[0]?.customerCount ?? 0n),
+    ordersRewarded: Number(issuedGrantMetricsRows[0]?.orderCount ?? 0n),
+    customersRewarded: Number(issuedGrantMetricsRows[0]?.customerCount ?? 0n),
     pendingRefundReviews,
     pendingPrivacyRequests,
     setupItems,
