@@ -600,7 +600,7 @@ export default function StoreCreditAnalyticsPage() {
             <a className="ppa-preset" href={last7Href} aria-current={isLast7 ? "page" : undefined}>Last 7 days</a>
             <a className="ppa-preset" href={last30Href} aria-current={isLast30 ? "page" : undefined}>Last 30 days</a>
           </nav>
-          <div className="ppa-date-fields">
+          <div className="ppa-date-fields" role="group" aria-label="Custom date range">
             <div className="ppa-field">
               <label htmlFor="ppa-from">From · {data.timezone}</label>
               <input id="ppa-from" type="date" name="from" value={data.from} max={data.to} required />
@@ -781,16 +781,7 @@ export default function StoreCreditAnalyticsPage() {
         </section>
 
         {selectedTransaction ? (
-          <div
-            className="ppa-dialog-backdrop"
-            role="presentation"
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setSelectedTransaction(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setSelectedTransaction(null);
-            }}
-          >
+          <div className="ppa-dialog-backdrop" role="presentation">
             <section className="ppa-dialog" role="dialog" aria-modal="true" aria-labelledby="ppa-dialog-title">
               <header className="ppa-dialog-head">
                 <h2 id="ppa-dialog-title">Transaction details</h2>
