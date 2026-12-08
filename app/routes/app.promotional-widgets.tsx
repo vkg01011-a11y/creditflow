@@ -69,7 +69,7 @@ const LABELS: Record<string, string> = {
 const DEFAULTS = {
   name: "Store Credit promotion",
   placements: ["PRODUCT"],
-  headline: "Earn Store Credit with this purchase",
+  headline: "You can earn",
   description: "A little extra thank-you for shopping with us.",
   message: "Complete this purchase and earn {{credit_amount}} in Shopify Store Credit.",
   supportingText: "Credit is confirmed and issued after your order is fulfilled.",
@@ -107,7 +107,7 @@ const TEMPLATES: TemplatePreset[] = [
     defaults: {
       name: "Product promotion",
       placements: ["PRODUCT"],
-      headline: "Earn Store Credit on this item",
+      headline: "You can earn",
       description: "A reward for choosing us.",
       message: "Buy this item and earn {{credit_amount}} in Shopify Store Credit.",
       style: "INLINE",
@@ -131,7 +131,7 @@ const TEMPLATES: TemplatePreset[] = [
     defaults: {
       name: "Cart promotion",
       placements: ["CART"],
-      headline: "Your cart earns Store Credit",
+      headline: "Your cart can earn",
       description: "A little more value in every eligible order.",
       message: "Complete your order and earn {{credit_amount}} in Shopify Store Credit.",
       style: "INLINE",
@@ -459,16 +459,29 @@ function WidgetForm({
         </div>
 
         <details className="cfpw-customize">
-          <summary>Customize message <span>Optional</span></summary>
-          <label className="cfpw-field">
-            <span>Headline</span>
-            <input name="headline" defaultValue={String(initialHeadline || "")} maxLength={120} required />
-          </label>
-          <label className="cfpw-field">
-            <span>Message</span>
-            <textarea name="message" rows={2} maxLength={240} defaultValue={String(initialMessage || "")} required />
-            <small>Use {"{{credit_amount}}"} to show the calculated reward.</small>
-          </label>
+          <summary>{themePlacement ? "Customize strip text" : "Customize message"} <span>Optional</span></summary>
+          {themePlacement ? (
+            <>
+              <input type="hidden" name="message" value={String(source.message || "")} />
+              <label className="cfpw-field">
+                <span>Strip text</span>
+                <input name="headline" defaultValue={String(initialHeadline || "You can earn")} maxLength={120} required />
+              </label>
+              <small className="cfpw-appearance-hint">The estimated Store Credit amount is added automatically.</small>
+            </>
+          ) : (
+            <>
+              <label className="cfpw-field">
+                <span>Headline</span>
+                <input name="headline" defaultValue={String(initialHeadline || "")} maxLength={120} required />
+              </label>
+              <label className="cfpw-field">
+                <span>Message</span>
+                <textarea name="message" rows={2} maxLength={240} defaultValue={String(initialMessage || "")} required />
+                <small>Use {"{{credit_amount}}"} to show the calculated reward.</small>
+              </label>
+            </>
+          )}
         </details>
 
         <details className="cfpw-customize cfpw-appearance">
