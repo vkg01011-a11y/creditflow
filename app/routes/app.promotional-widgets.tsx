@@ -403,7 +403,7 @@ function PreviewWidget({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
       {draft.icon !== "NONE" && !nativeSurface ? <span className="cfpw-live-icon" style={{color:draft.accentColor}}>{draft.icon === "GIFT" ? "♧" : draft.icon === "HEART" ? "♥" : draft.icon === "STAR" ? "★" : "✦"}</span> : null}
       <span className="cfpw-live-copy">
         <strong>{draft.headline || "You can earn"}</strong>
-        {nativeSurface && draft.message ? <small>{draft.message}</small> : null}
+        {nativeSurface && page.placement === "CHECKOUT" && draft.message ? <small>{draft.message}</small> : null}
         {draft.supportingText ? <small>{draft.supportingText}</small> : null}
       </span>
       {page.placement === "CUSTOMER_PROFILE" ? (
@@ -535,18 +535,20 @@ function DesignEditor({
               <input value={draft.supportingText} maxLength={240} onChange={(event) => update("supportingText", event.currentTarget.value)} />
             </label>
             {nativeSurface ? (
-              <label className="cfpw-control">
-                <span>Message</span>
-                <textarea rows={2} value={draft.message} maxLength={240} onChange={(event) => update("message", event.currentTarget.value)} />
-              </label>
-              <label className="cfpw-control">
-                <span>Banner tone</span>
-                <select value={draft.bannerTone} onChange={(event) => update("bannerTone", event.currentTarget.value as DesignDraft["bannerTone"])}>
-                  <option value="INFO">Informational</option>
-                  <option value="SUCCESS">Success</option>
-                  <option value="WARNING">Warning</option>
-                </select>
-              </label>
+              <>
+                <label className="cfpw-control">
+                  <span>Message</span>
+                  <textarea rows={2} value={draft.message} maxLength={240} onChange={(event) => update("message", event.currentTarget.value)} />
+                </label>
+                <label className="cfpw-control">
+                  <span>Banner tone</span>
+                  <select value={draft.bannerTone} onChange={(event) => update("bannerTone", event.currentTarget.value as DesignDraft["bannerTone"])}>
+                    <option value="INFO">Informational</option>
+                    <option value="SUCCESS">Success</option>
+                    <option value="WARNING">Warning</option>
+                  </select>
+                </label>
+              </>
             ) : null}
           </div>
 
