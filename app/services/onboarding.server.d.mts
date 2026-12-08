@@ -42,3 +42,20 @@ export function saveOnboardingProgress(
   readiness: { permissionsReady: boolean; notificationsReady: boolean; automationReady: boolean; canComplete: boolean },
   options?: { complete?: boolean },
 ): Promise<{ onboardingCompletedSteps: string[]; onboardingCompletedAt: Date | null }>;
+
+/** Read-only Shopify installation, store metadata, and permission snapshot without Store Credit account probes. */
+export function verifyOverviewOnboardingAccess(
+  admin: {
+    graphql(query: string, options?: { variables?: Record<string, unknown> }): Promise<Response>;
+  },
+  shop: string,
+  database: {
+    creditGrant: {
+      findFirst(args: {
+        where: { shop: string; status: "ISSUED"; shopifyAccountGid: { not: null } };
+        orderBy: { issuedAt: "desc" };
+        select: { shopifyAccountGid: true };
+      }): Promise<{ shopifyAccountGid: string | null } | null>;
+    };
+  },
+): Promise<OnboardingAccessReport>;
