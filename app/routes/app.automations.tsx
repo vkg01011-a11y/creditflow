@@ -3334,432 +3334,218 @@ export default function AutomationsPage() {
 
                 {step === 2 && (
                   <>
-                    <div className="cfa-step-heading">
-                      Define qualifying conditions
-                    </div>
+                    <div className="cfa-step-heading">Define qualifying conditions</div>
                     <div className="cfa-step-help">
-                      All conditions in this group must match when AND is selected.
-                      At least one must match when OR is selected.
+                      Build the customer and order rules that decide who qualifies. Add one or more conditions and choose how they are combined.
                     </div>
 
-                    <div className="cfa-form-grid">
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-minimum">
-                          Minimum order value ({data.currencyCode ?? "store currency"})
-                        </label>
-                        <input
-                          id="cf-minimum"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={form.minimumOrderValue}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              minimumOrderValue: event.target.value,
-                            })
-                          }
-                          placeholder="No minimum"
-                        />
-                        <span className="cfa-help">
-                          The order must meet this subtotal before the reward can qualify. Leave blank for no minimum.
-                        </span>
+                    <section className="cfa-condition-builder" aria-labelledby="cf-conditions-heading">
+                      <div className="cfa-condition-builder-head">
+                        <div>
+                          <h3 id="cf-conditions-heading" tabIndex={-1}>Qualifying conditions</h3>
+                          <p>Use AND to require every rule in a group, or OR to allow any rule in that group.</p>
+                        </div>
+                        <span className="cfa-muted">{form.conditions.groups.reduce((sum, group) => sum + group.rules.length, 0)} conditions</span>
                       </div>
 
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-product-mode">
-                          Product eligibility
-                        </label>
-                        <select
-                          id="cf-product-mode"
-                          value={form.productMode}
-                          onChange={(event) => {
-                            const productMode =
-                              event.target.value as FormState["productMode"];
-
-                            if (productMode !== "ALL" && form.productMode === "ALL") {
-                              loadProductCatalog("");
-                            }
-
-                            if (productMode === "ALL") {
-                              setSelectedProducts([]);
-                            }
-
-                            setForm({
-                              ...form,
-                              productMode,
-                              productIds:
-                                productMode === "ALL" ? [] : form.productIds,
-                              rewardBase:
-                                productMode === "ALL"
-                                  ? form.rewardBase
-                                  : "ELIGIBLE_ITEMS",
-                            });
-                          }}
-                        >
-                          <option value="ALL">All products</option>
-                          <option value="INCLUDE">Selected products only</option>
-                          <option value="EXCLUDE">Exclude selected products</option>
-                        </select>
+                      <div className="cfa-group-logic cfa-group-logic--overall">
+                        <span className="cfa-label">Across groups</span>
+                        <button type="button" className="cfa-logic-btn" aria-pressed={form.conditions.logic === "AND"} onClick={() => { clearFieldError("conditions"); setForm((current) => ({ ...current, conditions: { ...current.conditions, logic: "AND" } })); }}>Match all groups</button>
+                        <button type="button" className="cfa-logic-btn" aria-pressed={form.conditions.logic === "OR"} onClick={() => { clearFieldError("conditions"); setForm((current) => ({ ...current, conditions: { ...current.conditions, logic: "OR" } })); }}>Match any group</button>
                       </div>
 
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-starts-on">Starts on</label>
-                        <input id="cf-starts-on" type="date" value={form.startsOn} onChange={(event) => setForm({ ...form, startsOn: event.target.value })} />
-                        <span className="cfa-help">Optional. Evaluated in {form.scheduleTimeZone || data.timeZone}.</span>
-                      </div>
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-ends-on">Ends on</label>
-                        <input id="cf-ends-on" type="date" value={form.endsOn} onChange={(event) => setForm({ ...form, endsOn: event.target.value })} />
-                        <span className="cfa-help">The end date is included in {form.scheduleTimeZone || data.timeZone}.</span>
+                      <div className="cfa-condition-groups">
+                        {form.conditions.groups.map((group, groupIndex) => (
+                          <section className="cfa-condition-group" key={groupIndex}>
+                            <div className="cfa-group-logic">
+                              <strong className="cfa-group-title">Group {groupIndex + 1}</strong>
+                              <button type="button" className="cfa-logic-btn" aria-pressed={group.logic === "AND"} onClick={() => { clearFieldError("conditions"); setConditionGroupLogic(groupIndex, "AND"); }}>Match all</button>
+                              <button type="button" className="cfa-logic-btn" aria-pressed={group.logic === "OR"} onClick={() => { clearFieldError("conditions"); setConditionGroupLogic(groupIndex, "OR"); }}>Match any</button>
+                              <button type="button" className="cfa-remove" aria-label={`Remove condition group ${groupIndex + 1}`} disabled={form.conditions.groups.length === 1} onClick={() => removeConditionGroup(groupIndex)}>×</button>
+                            </div>
+
+                            {group.rules.length > 0 ? (
+                              <div className="cfa-condition-list">
+                                {group.rules.map((condition, index) => (
+                                  <div className="cfa-condition-row" key={index}>
+                                    <select aria-label={`Group ${groupIndex + 1} condition ${index + 1} field`} value={condition.field} onChange={(event) => changeConditionField(groupIndex, index, event.target.value as ConditionField)}>
+                                      {CONDITION_FIELDS.map((field) => <option key={field.value} value={field.value}>{field.label}</option>)}
+                                    </select>
+                                    <select aria-label={`Group ${groupIndex + 1} condition ${index + 1} operator`} value={condition.operator} onChange={(event) => updateCondition(groupIndex, index, { operator: event.target.value as ConditionOperator })}>
+                                      {operatorsForField(condition.field).map((operator) => <option key={operator} value={operator}>{humanize(operator)}</option>)}
+                                    </select>
+                                    {condition.field === "PAYMENT_STATUS" ? (
+                                      <select id={`cf-condition-value-${groupIndex}-${index}`} aria-label={`Group ${groupIndex + 1} condition ${index + 1} value`} value={condition.value} onChange={(event) => updateCondition(groupIndex, index, { value: event.target.value })}>
+                                        <option value="PREPAID">Prepaid</option><option value="COD">COD</option><option value="UNKNOWN">Unknown</option>
+                                      </select>
+                                    ) : (
+                                      <input id={`cf-condition-value-${groupIndex}-${index}`} aria-label={`Group ${groupIndex + 1} condition ${index + 1} value`} type={NUMERIC_FIELDS.has(condition.field) ? "number" : "text"} min={NUMERIC_FIELDS.has(condition.field) ? "0" : undefined} step={condition.field === "ORDER_SUBTOTAL" ? "0.01" : "1"} placeholder={condition.field === "SHIPPING_COUNTRY" ? "e.g. IN" : "Value"} value={condition.value} onChange={(event) => updateCondition(groupIndex, index, { value: event.target.value })} />
+                                    )}
+                                    <button className="cfa-remove" type="button" aria-label={`Remove group ${groupIndex + 1} condition ${index + 1}`} onClick={() => removeCondition(groupIndex, index)}>×</button>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="cfa-condition-empty">No condition added yet. Add a rule to make this group specific.</div>
+                            )}
+
+                            <button type="button" className="cfa-button cfa-add-condition" onClick={() => addCondition(groupIndex)} disabled={form.conditions.groups.reduce((sum, item) => sum + item.rules.length, 0) >= 20}>+ Add condition</button>
+                          </section>
+                        ))}
                       </div>
 
-                      {form.productMode !== "ALL" && (
-                        <div className="cfa-field cfa-field--full">
-                          <span className="cfa-label">
-                            Select products ({form.productIds.length})
-                          </span>
-                          {form.productIds.length > 0 && (
-                            <button
-                              type="button"
-                              className="cfa-button"
-                              style={{ marginBottom: 8 }}
-                              onClick={() => {
-                                setSelectedProducts([]);
-                                setForm((current) => ({
-                                  ...current,
-                                  productIds: [],
-                                }));
-                              }}
-                            >
-                              Clear selected products
-                            </button>
+                      <div className="cfa-condition-builder-foot">
+                        <button type="button" className="cfa-button" onClick={addConditionGroup} disabled={form.conditions.groups.length >= 10}>+ Add condition group</button>
+                        <span className="cfa-help">Up to 20 conditions across 10 groups are supported.</span>
+                      </div>
+                      {fieldErrors.conditions && <span className="cfa-field-error" role="alert">{fieldErrors.conditions}</span>}
+                    </section>
+
+                    <details className="cfa-advanced">
+                      <summary>
+                        <span><strong>Advanced eligibility settings</strong><small>Minimum spend, product targeting and payment rules</small></span>
+                        <span className="cfa-advanced-toggle">+</span>
+                      </summary>
+                      <div className="cfa-advanced-content">
+                        <div className="cfa-advanced-grid">
+                          <div className="cfa-field">
+                            <label className="cfa-label" htmlFor="cf-minimum">Minimum order value ({data.currencyCode ?? "store currency"})</label>
+                            <input id="cf-minimum" type="number" min="0" step="0.01" value={form.minimumOrderValue} aria-invalid={Boolean(fieldErrors.minimumOrderValue)} onChange={(event) => { clearFieldError("minimumOrderValue"); setForm((current) => ({ ...current, minimumOrderValue: event.target.value })); }} placeholder="No minimum" />
+                            {fieldErrors.minimumOrderValue && <span className="cfa-field-error">{fieldErrors.minimumOrderValue}</span>}
+                            <span className="cfa-help">The full order must meet this subtotal before the reward can qualify.</span>
+                          </div>
+
+                          <div className="cfa-field">
+                            <label className="cfa-label" htmlFor="cf-product-mode">Product eligibility</label>
+                            <select id="cf-product-mode" value={form.productMode} aria-invalid={Boolean(fieldErrors.productIds)} onChange={(event) => {
+                              clearFieldError("productIds");
+                              const productMode = event.target.value as FormState["productMode"];
+                              if (productMode !== "ALL" && form.productMode === "ALL") loadProductCatalog("");
+                              if (productMode === "ALL") setSelectedProducts([]);
+                              setForm((current) => ({
+                                ...current,
+                                productMode,
+                                productIds: productMode === "ALL" ? [] : current.productIds,
+                                rewardBase: productMode === "ALL" ? current.rewardBase : "ELIGIBLE_ITEMS",
+                              }));
+                            }}>
+                              <option value="ALL">All products</option>
+                              <option value="INCLUDE">Selected products only</option>
+                              <option value="EXCLUDE">Exclude selected products</option>
+                            </select>
+                          </div>
+
+                          {form.productMode !== "ALL" && (
+                            <div className="cfa-field cfa-field--full">
+                              <span className="cfa-label">Select products ({form.productIds.length})</span>
+                              {form.productIds.length > 0 && <button type="button" className="cfa-button cfa-picker-clear" onClick={() => { setSelectedProducts([]); setForm((current) => ({ ...current, productIds: [] })); clearFieldError("productIds"); }}>Clear selected products</button>}
+                              <div className="cfa-product-box">
+                                <form className="cfa-product-search" role="search" onSubmit={(event) => { event.preventDefault(); loadProductCatalog(productSearch); }}>
+                                  <input type="search" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search the Shopify catalogue..." aria-label="Search Shopify products..." />
+                                  <button type="submit" className="cfa-button" disabled={productsBusy}>Search</button>
+                                </form>
+                                <div className="cfa-product-list" aria-live="polite">
+                                  {productsBusy && <div className="cfa-empty">Loading products from Shopify...</div>}
+                                  {!productsBusy && productError && <div className="cfa-empty">{productError}<button type="button" className="cfa-button" onClick={() => loadProductCatalog(activeProductQuery)}>Retry</button></div>}
+                                  {!productsBusy && !productError && products.length === 0 && <div className="cfa-empty">No matching products. Try another search term.</div>}
+                                  {pickerProducts.map((product) => {
+                                    const id = legacyProductId(product.id);
+                                    return <label className="cfa-product-item" key={product.id} htmlFor={`cf-product-${id}`}>
+                                      <input id={`cf-product-${id}`} type="checkbox" checked={form.productIds.includes(id)} disabled={!form.productIds.includes(id) && form.productIds.length >= MAX_SELECTED_PRODUCTS} onChange={(event) => toggleProduct(id, event.target.checked)} />
+                                      <span><strong className="cfa-product-name">{product.title}</strong><small className="cfa-product-handle">/{product.handle}</small></span>
+                                    </label>;
+                                  })}
+                                </div>
+                                {hasMoreProducts && !productError && <div className="cfa-picker-more"><button type="button" className="cfa-button" onClick={loadMoreProducts} disabled={productsBusy}>{productsBusy ? "Loading..." : "Load more products"}</button></div>}
+                              </div>
+                              {fieldErrors.productIds && <span className="cfa-field-error" role="alert">{fieldErrors.productIds}</span>}
+                              <span className="cfa-help">Selected product IDs stay saved when you change searches. Up to 500 products can be selected.</span>
+                            </div>
                           )}
 
-                          <div className="cfa-product-box">
-                            <form
-                              className="cfa-product-search"
-                              role="search"
-                              onSubmit={(event) => {
-                                event.preventDefault();
-                                loadProductCatalog(productSearch);
-                              }}
-                            >
-                              <input
-                                type="search"
-                                value={productSearch}
-                                onChange={(event) =>
-                                  setProductSearch(event.target.value)
-                                }
-                                placeholder="Search the Shopify catalogue..."
-                                aria-label="Search Shopify products"
-                              />
-                              <button
-                                type="submit"
-                                className="cfa-button"
-                                disabled={productsBusy}
-                              >
-                                Search
-                              </button>
-                            </form>
-
-                            <div className="cfa-product-list" aria-live="polite">
-                              {productsBusy && (
-                                <div className="cfa-empty">
-                                  Loading products from Shopify...
-                                </div>
-                              )}
-
-                              {!productsBusy && productError && (
-                                <div className="cfa-empty">
-                                  {productError}
-                                  <div style={{ marginTop: 10 }}>
-                                    <button
-                                      type="button"
-                                      className="cfa-button"
-                                      onClick={() => loadProductCatalog(activeProductQuery)}
-                                    >
-                                      Retry
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-
-                              {!productsBusy && !productError && products.length === 0 && (
-                                <div className="cfa-empty">
-                                  No matching products. Try another search term.
-                                </div>
-                              )}
-
-                              {pickerProducts.map((product) => {
-                                const id = legacyProductId(product.id);
-
-                                return (
-                                  <div
-                                    className="cfa-product-item"
-                                    key={product.id}
-                                  >
-                                    <input
-                                      id={`cf-product-${id}`}
-                                      type="checkbox"
-                                      checked={form.productIds.includes(id)}
-                                      disabled={
-                                        !form.productIds.includes(id) &&
-                                        form.productIds.length >= MAX_SELECTED_PRODUCTS
-                                      }
-                                      onChange={(event) =>
-                                        toggleProduct(id, event.target.checked)
-                                      }
-                                    />
-                                    <label htmlFor={`cf-product-${id}`}>
-                                      <span className="cfa-product-name">
-                                        {product.title}
-                                      </span>
-                                      <span className="cfa-product-handle">
-                                        /{product.handle}
-                                      </span>
-                                    </label>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            {hasMoreProducts && !productError && (
-                              <div style={{ padding: 8, textAlign: "center" }}>
-                                <button
-                                  type="button"
-                                  className="cfa-button"
-                                  onClick={loadMoreProducts}
-                                  disabled={productsBusy}
-                                >
-                                  {productsBusy ? "Loading..." : "Load more products"}
-                                </button>
-                              </div>
-                            )}
+                          <div className="cfa-field">
+                            <label className="cfa-label" htmlFor="cf-collection-mode">Collection eligibility</label>
+                            <select id="cf-collection-mode" value={form.collectionMode} aria-invalid={Boolean(fieldErrors.collectionIds)} onChange={(event) => {
+                              clearFieldError("collectionIds");
+                              const collectionMode = event.target.value as FormState["collectionMode"];
+                              if (collectionMode !== "ALL" && form.collectionMode === "ALL") loadCollectionCatalog("");
+                              if (collectionMode === "ALL") setSelectedCollections([]);
+                              setForm((current) => ({
+                                ...current,
+                                collectionMode,
+                                collectionIds: collectionMode === "ALL" ? [] : current.collectionIds,
+                                rewardBase: collectionMode === "ALL" && current.productMode === "ALL" ? current.rewardBase : "ELIGIBLE_ITEMS",
+                              }));
+                            }}>
+                              <option value="ALL">All collections</option>
+                              <option value="INCLUDE">Selected collections only</option>
+                              <option value="EXCLUDE">Exclude selected collections</option>
+                            </select>
                           </div>
 
-                          <span className="cfa-help">
-                            Search is performed in Shopify. Results are loaded 50 at a time;
-                            load more to browse additional products. Selected product IDs
-                            remain saved when you change searches. A maximum of 500 products
-                            can be selected per rule.
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-collection-mode">Collection eligibility</label>
-                        <select id="cf-collection-mode" value={form.collectionMode} onChange={(event) => {
-                          const collectionMode = event.target.value as FormState["collectionMode"];
-                          if (collectionMode !== "ALL" && form.collectionMode === "ALL") loadCollectionCatalog("");
-                          if (collectionMode === "ALL") setSelectedCollections([]);
-                          setForm((current) => ({
-                            ...current,
-                            collectionMode,
-                            collectionIds: collectionMode === "ALL" ? [] : current.collectionIds,
-                            rewardBase: collectionMode === "ALL" && current.productMode === "ALL" ? current.rewardBase : "ELIGIBLE_ITEMS",
-                          }));
-                        }}>
-                          <option value="ALL">All collections</option>
-                          <option value="INCLUDE">Selected collections only</option>
-                          <option value="EXCLUDE">Exclude selected collections</option>
-                        </select>
-                      </div>
-
-                      {form.collectionMode !== "ALL" && (
-                        <div className="cfa-field cfa-field--full">
-                          <span className="cfa-label">Select collections ({form.collectionIds.length})</span>
-                          {form.collectionIds.length > 0 && <button type="button" className="cfa-button" style={{ marginBottom: 8 }} onClick={() => {
-                            setSelectedCollections([]);
-                            setForm((current) => ({ ...current, collectionIds: [] }));
-                          }}>Clear selected collections</button>}
-                          <div className="cfa-product-box">
-                            <form className="cfa-product-search" role="search" onSubmit={(event) => { event.preventDefault(); loadCollectionCatalog(collectionSearch); }}>
-                              <input type="search" value={collectionSearch} onChange={(event) => setCollectionSearch(event.target.value)} placeholder="Search Shopify collections..." aria-label="Search Shopify collections" />
-                              <button type="submit" className="cfa-button" disabled={collectionsBusy}>Search</button>
-                            </form>
-                            <div className="cfa-product-list" aria-live="polite">
-                              {collectionsBusy && <div className="cfa-empty">Loading collections from Shopify...</div>}
-                              {!collectionsBusy && collectionError && <div className="cfa-empty">{collectionError}<div style={{ marginTop: 10 }}><button type="button" className="cfa-button" onClick={() => loadCollectionCatalog(activeCollectionQuery)}>Retry</button></div></div>}
-                              {!collectionsBusy && !collectionError && collections.length === 0 && <div className="cfa-empty">No matching collections. Try another search.</div>}
-                              {pickerCollections.map((collection) => {
-                                const id = legacyCollectionId(collection.id);
-                                return <div className="cfa-product-item" key={collection.id}>
-                                  <input id={`cf-collection-${id}`} type="checkbox" checked={form.collectionIds.includes(id)} disabled={!form.collectionIds.includes(id) && form.collectionIds.length >= 50} onChange={(event) => toggleCollection(id, event.target.checked)} />
-                                  <label htmlFor={`cf-collection-${id}`}><span className="cfa-product-name">{collection.title}</span><span className="cfa-product-handle">/{collection.handle}</span></label>
-                                </div>;
-                              })}
-                            </div>
-                            {hasMoreCollections && !collectionError && <div style={{ padding: 8, textAlign: "center" }}><button type="button" className="cfa-button" onClick={loadMoreCollections} disabled={collectionsBusy}>{collectionsBusy ? "Loading..." : "Load more collections"}</button></div>}
-                          </div>
-                          <span className="cfa-help">Product and collection filters are combined. The reward uses the eligible item subtotal whenever either filter is active. Shopify catalogue results are paginated; up to 50 collections can be selected.</span>
-                        </div>
-                      )}
-
-                      <div className="cfa-field cfa-field--full">
-                        <label className="cfa-label" htmlFor="cf-base">
-                          Calculate reward on
-                        </label>
-                        <select
-                          id="cf-base"
-                          value={form.rewardBase}
-                          disabled={form.productMode !== "ALL" || form.collectionMode !== "ALL"}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              rewardBase: event.target.value as FormState["rewardBase"],
-                            })
-                          }
-                        >
-                          <option value="ORDER_SUBTOTAL">
-                            Entire order subtotal
-                          </option>
-                          <option value="ELIGIBLE_ITEMS">
-                            Eligible product subtotal
-                          </option>
-                        </select>
-                      </div>
-
-                      <div className="cfa-field cfa-field--full">
-                        <div className="cfa-check-row">
-                          <input
-                            id="cf-require-prepaid"
-                            type="checkbox"
-                            checked={form.requirePrepaid}
-                            onChange={(event) =>
-                              setForm({
-                                ...form,
-                                requirePrepaid: event.target.checked,
-                              })
-                            }
-                          />
-                          <label
-                            className="cfa-check-content"
-                            htmlFor="cf-require-prepaid"
-                          >
-                            <span className="cfa-check-title">
-                              Prepaid orders only
-                            </span>
-                            <span className="cfa-check-help">
-                              Restrict the reward to orders identified as paid and
-                              not using a COD gateway.
-                            </span>
-                          </label>
-                        </div>
-                      </div>
-
-                      <div className="cfa-field cfa-field--full">
-                        <div className="cfa-step-heading">Condition groups</div>
-                        <div className="cfa-step-help">
-                          Each group has its own AND/OR logic. Then choose whether all groups or any group must match.
-                        </div>
-                        <div className="cfa-group-logic">
-                          <span className="cfa-label">Across groups</span>
-                          <button type="button" className="cfa-logic-btn" aria-pressed={form.conditions.logic === "AND"} onClick={() => setForm({ ...form, conditions: { ...form.conditions, logic: "AND" } })}>All groups (AND)</button>
-                          <button type="button" className="cfa-logic-btn" aria-pressed={form.conditions.logic === "OR"} onClick={() => setForm({ ...form, conditions: { ...form.conditions, logic: "OR" } })}>Any group (OR)</button>
-                        </div>
-
-                        <div className="cfa-condition-groups">
-                          {form.conditions.groups.map((group, groupIndex) => (
-                            <section className="cfa-condition-group" key={groupIndex}>
-                              <div className="cfa-group-logic">
-                                <strong className="cfa-group-title">Group {groupIndex + 1}</strong>
-                                <button type="button" className="cfa-logic-btn" aria-pressed={group.logic === "AND"} onClick={() => setConditionGroupLogic(groupIndex, "AND")}>Match all</button>
-                                <button type="button" className="cfa-logic-btn" aria-pressed={group.logic === "OR"} onClick={() => setConditionGroupLogic(groupIndex, "OR")}>Match any</button>
-                                <button type="button" className="cfa-remove" aria-label={`Remove condition group ${groupIndex + 1}`} disabled={form.conditions.groups.length === 1} onClick={() => removeConditionGroup(groupIndex)}>×</button>
-                              </div>
-                              {group.rules.length > 0 ? (
-                                <div className="cfa-condition-list">
-                                  {group.rules.map((condition, index) => (
-                                    <div className="cfa-condition-row" key={index}>
-                                      <select aria-label={`Group ${groupIndex + 1} condition ${index + 1} field`} value={condition.field} onChange={(event) => changeConditionField(groupIndex, index, event.target.value as ConditionField)}>
-                                        {CONDITION_FIELDS.map((field) => <option key={field.value} value={field.value}>{field.label}</option>)}
-                                      </select>
-                                      <select aria-label={`Group ${groupIndex + 1} condition ${index + 1} operator`} value={condition.operator} onChange={(event) => updateCondition(groupIndex, index, { operator: event.target.value as ConditionOperator })}>
-                                        {operatorsForField(condition.field).map((operator) => <option key={operator} value={operator}>{humanize(operator)}</option>)}
-                                      </select>
-                                      {condition.field === "PAYMENT_STATUS" ? (
-                                        <select aria-label={`Group ${groupIndex + 1} condition ${index + 1} value`} value={condition.value} onChange={(event) => updateCondition(groupIndex, index, { value: event.target.value })}>
-                                          <option value="PREPAID">Prepaid</option><option value="COD">COD</option><option value="UNKNOWN">Unknown</option>
-                                        </select>
-                                      ) : (
-                                        <input aria-label={`Group ${groupIndex + 1} condition ${index + 1} value`} type={NUMERIC_FIELDS.has(condition.field) ? "number" : "text"} min={NUMERIC_FIELDS.has(condition.field) ? "0" : undefined} step={condition.field === "ORDER_SUBTOTAL" ? "0.01" : "1"} placeholder={condition.field === "SHIPPING_COUNTRY" ? "e.g. IN" : "Value"} value={condition.value} onChange={(event) => updateCondition(groupIndex, index, { value: event.target.value })} />
-                                      )}
-                                      <button className="cfa-remove" type="button" aria-label={`Remove group ${groupIndex + 1} condition ${index + 1}`} onClick={() => removeCondition(groupIndex, index)}>×</button>
-                                    </div>
-                                  ))}
+                          {form.collectionMode !== "ALL" && (
+                            <div className="cfa-field cfa-field--full">
+                              <span className="cfa-label">Select collections ({form.collectionIds.length})</span>
+                              {form.collectionIds.length > 0 && <button type="button" className="cfa-button cfa-picker-clear" onClick={() => { setSelectedCollections([]); setForm((current) => ({ ...current, collectionIds: [] })); clearFieldError("collectionIds"); }}>Clear selected collections</button>}
+                              <div className="cfa-product-box">
+                                <form className="cfa-product-search" role="search" onSubmit={(event) => { event.preventDefault(); loadCollectionCatalog(collectionSearch); }}>
+                                  <input type="search" value={collectionSearch} onChange={(event) => setCollectionSearch(event.target.value)} placeholder="Search Shopify collections..." aria-label="Search Shopify collections" />
+                                  <button type="submit" className="cfa-button" disabled={collectionsBusy}>Search</button>
+                                </form>
+                                <div className="cfa-product-list" aria-live="polite">
+                                  {collectionsBusy && <div className="cfa-empty">Loading collections from Shopify...</div>}
+                                  {!collectionsBusy && collectionError && <div className="cfa-empty">{collectionError}<button type="button" className="cfa-button" onClick={() => loadCollectionCatalog(activeCollectionQuery)}>Retry</button></div>}
+                                  {!collectionsBusy && !collectionError && collections.length === 0 && <div className="cfa-empty">No matching collections. Try another search.</div>}
+                                  {pickerCollections.map((collection) => {
+                                    const id = legacyCollectionId(collection.id);
+                                    return <label className="cfa-product-item" key={collection.id} htmlFor={`cf-collection-${id}`}>
+                                      <input id={`cf-collection-${id}`} type="checkbox" checked={form.collectionIds.includes(id)} disabled={!form.collectionIds.includes(id) && form.collectionIds.length >= 50} onChange={(event) => toggleCollection(id, event.target.checked)} />
+                                      <span><strong className="cfa-product-name">{collection.title}</strong><small className="cfa-product-handle">/{collection.handle}</small></span>
+                                    </label>;
+                                  })}
                                 </div>
-                              ) : <div className="cfa-help">No conditions in this group yet.</div>}
-                              <button type="button" className="cfa-button" onClick={() => addCondition(groupIndex)} disabled={form.conditions.groups.reduce((sum, item) => sum + item.rules.length, 0) >= 20}>+ Add condition to group</button>
-                            </section>
-                          ))}
-                        </div>
-                        <button type="button" className="cfa-button" style={{ marginTop: 9 }} onClick={addConditionGroup} disabled={form.conditions.groups.length >= 10}>+ Add condition group</button>
-                      </div>
+                                {hasMoreCollections && !collectionError && <div className="cfa-picker-more"><button type="button" className="cfa-button" onClick={loadMoreCollections} disabled={collectionsBusy}>{collectionsBusy ? "Loading..." : "Load more collections"}</button></div>}
+                              </div>
+                              {fieldErrors.collectionIds && <span className="cfa-field-error" role="alert">{fieldErrors.collectionIds}</span>}
+                              <span className="cfa-help">Up to 50 collections can be selected. Product and collection targeting both use eligible item value.</span>
+                            </div>
+                          )}
 
-                      <div className="cfa-field cfa-field--full">
-                        <details style={{
-                          border: "1px solid #e5e9e6",
-                          borderRadius: 8,
-                          padding: 10,
-                        }}>
-                          <summary style={{
-                            color: "#4e5b52",
-                            fontSize: 10,
-                            fontWeight: 680,
-                            cursor: "pointer",
-                          }}>
-                            Advanced rule settings
-                          </summary>
+                          <div className="cfa-field">
+                            <label className="cfa-label" htmlFor="cf-base">Calculate reward on</label>
+                            <select id="cf-base" value={form.rewardBase} disabled={form.productMode !== "ALL" || form.collectionMode !== "ALL"} onChange={(event) => setForm((current) => ({ ...current, rewardBase: event.target.value as FormState["rewardBase"] }))}>
+                              <option value="ORDER_SUBTOTAL">Entire order subtotal</option>
+                              <option value="ELIGIBLE_ITEMS">Eligible product subtotal</option>
+                            </select>
+                            <span className="cfa-help">Targeted rewards automatically use the eligible product subtotal.</span>
+                          </div>
 
-                          <div className="cfa-field" style={{ marginTop: 12 }}>
-                            <label className="cfa-label" htmlFor="cf-priority">
-                              Rule priority
+                          <div className="cfa-field cfa-field--full">
+                            <label className="cfa-check-row" htmlFor="cf-require-prepaid">
+                              <input id="cf-require-prepaid" type="checkbox" checked={form.requirePrepaid} onChange={(event) => setForm((current) => ({ ...current, requirePrepaid: event.target.checked }))} />
+                              <span className="cfa-check-content"><strong className="cfa-check-title">Prepaid orders only</strong><small className="cfa-check-help">Restrict the reward to orders identified as paid and not using a COD gateway.</small></span>
                             </label>
-                            <input
-                              id="cf-priority"
-                              type="number"
-                              min="0"
-                              max="100000"
-                              step="1"
-                              value={form.priority}
-                              onChange={(event) =>
-                                setForm({
-                                  ...form,
-                                  priority: event.target.value,
-                                })
-                              }
-                            />
-                            <span className="cfa-help">
-                              Lower numbers run first. Only the first matching
-                              rule awards a reward.
-                            </span>
                           </div>
-                        </details>
+                        </div>
                       </div>
-                    </div>
+                    </details>
                   </>
                 )}
-
                 {step === 3 && (
                   <>
-                    <div className="cfa-step-heading">
-                      Configure the reward
-                    </div>
-                    <div className="cfa-step-help">
-                      Decide how much Shopify store credit qualifying customers receive.
-                    </div>
+                    <div className="cfa-step-heading">Configure the reward</div>
+                    <div className="cfa-step-help">Choose how much store credit a qualifying customer earns. Your example updates using the existing reward calculator.</div>
 
-                    <div className="cfa-form-grid">
+                    <div className="cfa-form-grid cfa-reward-basics">
                       <div className="cfa-field cfa-field--full">
                         <span className="cfa-label">How should customers earn credit?</span>
                         <div className="cfa-reward-type-picker" role="group" aria-label="Reward type">
-                          <button type="button" className={"cfa-reward-type-card " + (form.rewardType === "PERCENTAGE" ? "is-selected" : "")} aria-pressed={form.rewardType === "PERCENTAGE"} onClick={() => setForm({ ...form, rewardType: "PERCENTAGE" })}>
+                          <button type="button" className={"cfa-reward-type-card " + (form.rewardType === "PERCENTAGE" ? "is-selected" : "")} aria-pressed={form.rewardType === "PERCENTAGE"} onClick={() => { clearFieldError("rewardValue"); setForm((current) => ({ ...current, rewardType: "PERCENTAGE" })); }}>
                             <span className="cfa-reward-type-icon">%</span>
                             <span><strong>Percentage cashback</strong><small>Give customers a percentage of eligible order value.</small></span>
                             {form.rewardType === "PERCENTAGE" && <span className="cfa-template-check" aria-hidden="true">✓</span>}
                           </button>
-                          <button type="button" className={"cfa-reward-type-card " + (form.rewardType === "FIXED" ? "is-selected" : "")} aria-pressed={form.rewardType === "FIXED"} onClick={() => setForm({ ...form, rewardType: "FIXED" })}>
+                          <button type="button" className={"cfa-reward-type-card " + (form.rewardType === "FIXED" ? "is-selected" : "")} aria-pressed={form.rewardType === "FIXED"} onClick={() => { clearFieldError("rewardValue"); setForm((current) => ({ ...current, rewardType: "FIXED" })); }}>
                             <span className="cfa-reward-type-icon">₹</span>
                             <span><strong>Fixed store credit</strong><small>Give the same credit amount on every qualifying order.</small></span>
                             {form.rewardType === "FIXED" && <span className="cfa-template-check" aria-hidden="true">✓</span>}
@@ -3767,109 +3553,10 @@ export default function AutomationsPage() {
                         </div>
                       </div>
 
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-value">
-                          {form.rewardType === "PERCENTAGE"
-                            ? "Cashback percentage (%)"
-                            : `Credit amount (${data.currencyCode ?? "store currency"})`}
-                        </label>
-                        <input
-                          id="cf-value"
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          max={
-                            form.rewardType === "PERCENTAGE"
-                              ? "100"
-                              : undefined
-                          }
-                          value={
-                            form.rewardType === "PERCENTAGE"
-                              ? form.percentage
-                              : form.fixedAmount
-                          }
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              ...(form.rewardType === "PERCENTAGE"
-                                ? { percentage: event.target.value }
-                                : { fixedAmount: event.target.value }),
-                            })
-                          }
-                        />
-                      </div>
-
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-cap">
-                          Maximum reward ({data.currencyCode ?? "store currency"})
-                        </label>
-                        <input
-                          id="cf-cap"
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          value={form.maximumReward}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              maximumReward: event.target.value,
-                            })
-                          }
-                          placeholder="No cap"
-                        />
-                        <span className="cfa-help">Caps the credit amount for each qualifying order, including percentage rewards. Leave blank for no cap.</span>
-                      </div>
-
-                      <div className="cfa-field">
-                        <label className="cfa-label" htmlFor="cf-expiry">
-                          Credit expiry
-                        </label>
-                        <select
-                          id="cf-expiry"
-                          value={form.expiryDays}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              expiryDays: event.target.value,
-                            })
-                          }
-                        >
-                          <option value="">Never expires</option>
-                          <option value="30">30 days</option>
-                          <option value="60">60 days</option>
-                          <option value="90">90 days</option>
-                          <option value="180">180 days</option>
-                          <option value="365">365 days</option>
-                          <option value="730">2 years</option>
-                        </select>
-                      </div>
-
                       <div className="cfa-field cfa-field--full">
-                        <div className="cfa-check-row">
-                          <input
-                            id="cf-notify-customer"
-                            type="checkbox"
-                            checked={form.notifyCustomer}
-                            onChange={(event) =>
-                              setForm({
-                                ...form,
-                                notifyCustomer: event.target.checked,
-                              })
-                            }
-                          />
-                          <label
-                            className="cfa-check-content"
-                            htmlFor="cf-notify-customer"
-                          >
-                            <span className="cfa-check-title">
-                              Notify customer when credit is issued
-                            </span>
-                            <span className="cfa-check-help">
-                              Use Shopify&apos;s native store-credit notification
-                              where supported.
-                            </span>
-                          </label>
-                        </div>
+                        <label className="cfa-label" htmlFor="cf-value">{form.rewardType === "PERCENTAGE" ? "Cashback percentage (%)" : `Credit amount (${data.currencyCode ?? "store currency"})`}</label>
+                        <input id="cf-value" type="number" min="0.01" step="0.01" max={form.rewardType === "PERCENTAGE" ? "100" : undefined} value={form.rewardType === "PERCENTAGE" ? form.percentage : form.fixedAmount} aria-invalid={Boolean(fieldErrors.rewardValue)} aria-describedby={fieldErrors.rewardValue ? "cf-value-error" : undefined} onChange={(event) => { clearFieldError("rewardValue"); setForm((current) => ({ ...current, ...(current.rewardType === "PERCENTAGE" ? { percentage: event.target.value } : { fixedAmount: event.target.value }) })); }} />
+                        {fieldErrors.rewardValue && <span className="cfa-field-error" id="cf-value-error">{fieldErrors.rewardValue}</span>}
                       </div>
 
                       <div className="cfa-field cfa-field--full">
@@ -3885,9 +3572,7 @@ export default function AutomationsPage() {
                             </div>
                           )}
                         </div>
-                        {previewUsesEligibleItems && (
-                          <span className="cfa-help">For product- or collection-targeted rewards, enter the part of this example order that contains eligible items. This is an estimate; the preview does not inspect live products in a hypothetical order.</span>
-                        )}
+                        {previewUsesEligibleItems && <span className="cfa-help">For targeted rewards, enter the estimated part of this example order that contains eligible products or collections.</span>}
                         <div className="cfa-preview">
                           <div>
                             <div className="cfa-preview-label">Example calculation · {formatMoney(sampleOrderSubtotal, data.currencyCode)}</div>
@@ -3896,16 +3581,82 @@ export default function AutomationsPage() {
                           </div>
                           <div className="cfa-preview-amount">{previewInputIsValid && previewCalculation ? formatMoney(previewReward, data.currencyCode) : "—"}</div>
                         </div>
-                        <span className="cfa-help">Estimated amount only. This uses the same reward engine, minimum, cap, currency precision and rounding as issuance. It assumes the trigger and customer/order conditions pass; for targeted rewards, the eligible subtotal above is your estimate. It does not evaluate actual Shopify product membership, customer conditions or the schedule.</span>
+                        <span className="cfa-help">Example only. Uses the same reward calculator, minimum, cap, currency precision and rounding as issuance. It does not test customer conditions, actual Shopify catalogue membership or the schedule.</span>
                       </div>
 
                       <div className="cfa-field cfa-field--full">
+                        <label className="cfa-check-row" htmlFor="cf-notify-customer">
+                          <input id="cf-notify-customer" type="checkbox" checked={form.notifyCustomer} onChange={(event) => setForm((current) => ({ ...current, notifyCustomer: event.target.checked }))} />
+                          <span className="cfa-check-content"><strong className="cfa-check-title">Notify customer when credit is issued</strong><small className="cfa-check-help">Use Shopify's native store-credit notification where supported.</small></span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <details className="cfa-advanced">
+                      <summary>
+                        <span><strong>Reward limits</strong><small>Set an optional maximum credit amount per qualifying order</small></span>
+                        <span className="cfa-advanced-toggle">+</span>
+                      </summary>
+                      <div className="cfa-advanced-content cfa-advanced-grid">
+                        <div className="cfa-field">
+                          <label className="cfa-label" htmlFor="cf-cap">Maximum reward ({data.currencyCode ?? "store currency"})</label>
+                          <input id="cf-cap" type="number" min="0.01" step="0.01" value={form.maximumReward} aria-invalid={Boolean(fieldErrors.maximumReward)} onChange={(event) => { clearFieldError("maximumReward"); setForm((current) => ({ ...current, maximumReward: event.target.value })); }} placeholder="No cap" />
+                          {fieldErrors.maximumReward && <span className="cfa-field-error">{fieldErrors.maximumReward}</span>}
+                          <span className="cfa-help">Caps the credit amount for each qualifying order. Leave blank for no maximum.</span>
+                        </div>
+                      </div>
+                    </details>
+
+                    <details className="cfa-advanced">
+                      <summary>
+                        <span><strong>Reward validity and scheduling</strong><small>Set availability dates and credit expiry</small></span>
+                        <span className="cfa-advanced-toggle">+</span>
+                      </summary>
+                      <div className="cfa-advanced-content cfa-advanced-grid">
+                        <div className="cfa-field">
+                          <label className="cfa-label" htmlFor="cf-starts-on">Starts on</label>
+                          <input id="cf-starts-on" type="date" value={form.startsOn} onChange={(event) => { clearFieldError("startsOn"); setForm((current) => ({ ...current, startsOn: event.target.value })); }} />
+                          <span className="cfa-help">Optional. Evaluated in {form.scheduleTimeZone || data.timeZone}.</span>
+                        </div>
+                        <div className="cfa-field">
+                          <label className="cfa-label" htmlFor="cf-ends-on">Ends on</label>
+                          <input id="cf-ends-on" type="date" value={form.endsOn} aria-invalid={Boolean(fieldErrors.endsOn)} onChange={(event) => { clearFieldError("endsOn"); setForm((current) => ({ ...current, endsOn: event.target.value })); }} />
+                          {fieldErrors.endsOn && <span className="cfa-field-error">{fieldErrors.endsOn}</span>}
+                          <span className="cfa-help">The end date is included in {form.scheduleTimeZone || data.timeZone}.</span>
+                        </div>
+                        <div className="cfa-field">
+                          <label className="cfa-label" htmlFor="cf-expiry">Credit expiry</label>
+                          <select id="cf-expiry" value={form.expiryDays} onChange={(event) => setForm((current) => ({ ...current, expiryDays: event.target.value }))}>
+                            <option value="">Never expires</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days</option><option value="730">2 years</option>
+                          </select>
+                        </div>
+                      </div>
+                    </details>
+
+                    <details className="cfa-advanced">
+                      <summary>
+                        <span><strong>Priority and combinations</strong><small>Control which matching reward is evaluated first</small></span>
+                        <span className="cfa-advanced-toggle">+</span>
+                      </summary>
+                      <div className="cfa-advanced-content cfa-advanced-grid">
+                        <div className="cfa-field">
+                          <label className="cfa-label" htmlFor="cf-priority">Rule priority</label>
+                          <input id="cf-priority" type="number" min="0" max="100000" step="1" value={form.priority} aria-invalid={Boolean(fieldErrors.priority)} onChange={(event) => { clearFieldError("priority"); setForm((current) => ({ ...current, priority: event.target.value })); }} />
+                          {fieldErrors.priority && <span className="cfa-field-error">{fieldErrors.priority}</span>}
+                          <span className="cfa-help">Lower numbers are evaluated first. Only the first matching reward issues credit; reward stacking is not currently supported.</span>
+                        </div>
+                      </div>
+                    </details>
+
+                    <details className="cfa-advanced">
+                      <summary>
+                        <span><strong>Review reward summary</strong><small>Check the full configuration before saving</small></span>
+                        <span className="cfa-advanced-toggle">+</span>
+                      </summary>
+                      <div className="cfa-advanced-content">
                         <section className="cfa-review-summary" aria-live="polite" aria-label="Final reward review">
                           <header className="cfa-review-summary-head">
-                            <div>
-                              <strong>Review your reward</strong>
-                              <span>Confirm these settings before saving.</span>
-                            </div>
+                            <div><strong>Review your reward</strong><span>Confirm these settings before saving.</span></div>
                             <span className={"cfa-status " + (editingRuleId && editingRule?.enabled ? "" : "cfa-status--paused")}>{reviewStatusBadge}</span>
                           </header>
                           <dl className="cfa-review-grid">
@@ -3922,7 +3673,7 @@ export default function AutomationsPage() {
                           <p className="cfa-review-status-note">{editingRuleId ? (editingRule?.enabled ? "Saving changes keeps this reward active." : "Saving changes keeps this reward paused.") : "New rewards are saved paused. You must activate the reward separately after reviewing it."}</p>
                         </section>
                       </div>
-                    </div>
+                    </details>
                   </>
                 )}
               </div>
