@@ -12,6 +12,8 @@ export function buildOverviewSetupStatuses({
 }) {
   const verifiedScopes = scopeStatuses.filter((scope) => scope.status === "VERIFIED").length;
   const allPermissionsVerified = scopeStatuses.length > 0 && verifiedScopes === scopeStatuses.length;
+  const permissionStatusUnverified = scopeStatuses.length === 0 ||
+    scopeStatuses.every((scope) => scope.status === "UNVERIFIED");
 
   const enabledPlacements = new Set(
     widgets
@@ -68,9 +70,9 @@ export function buildOverviewSetupStatuses({
       key: "permissions",
       label: "Required permissions",
       status: allPermissionsVerified ? "CONFIGURED" : "NEEDS_ATTENTION",
-      description: scopeStatuses.length
-        ? `${verifiedScopes} of ${scopeStatuses.length} required permissions verified.`
-        : "Required permission status could not be verified.",
+      description: permissionStatusUnverified
+        ? "Shopify did not return verifiable required permission details."
+        : `${verifiedScopes} of ${scopeStatuses.length} required permissions verified.`,
       href: "/app/setup",
       action: "Review",
     },
