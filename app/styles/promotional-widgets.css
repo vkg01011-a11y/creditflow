@@ -263,3 +263,5 @@
 .cfpw-preview-native--success{border-left-color:#2d8a5b;background:#f1f8f3}
 .cfpw-preview-native--warning{border-left-color:#b77d25;background:#fff8ec}
 .cfpw-preview-native--info{border-left-color:#287a5a;background:#f3f7f4}
+
+.cfpw-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
