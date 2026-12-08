@@ -90,34 +90,23 @@ function CheckoutPromotionalWidgets() {
     return <s-text color="subdued">Store Credit estimates are temporarily unavailable. Eligibility is confirmed after fulfilment.</s-text>;
   }
 
-  if (!payload || !Array.isArray(payload.widgets) || !payload.widgets.length) return null;
+  const widget = payload?.widgets?.[0];
+  if (!widget || !widget.estimatedCredit || !widget.currencyCode) return null;
+
+  const amount = new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: widget.currencyCode,
+  }).format(Number(widget.estimatedCredit));
+  const message = String(widget.message || "Complete this purchase to earn Store Credit.")
+    .replace(/\{\{\s*credit_amount\s*\}\}/g, amount);
 
   return (
-    <s-stack direction="block" gap="base">
-      {payload.widgets.filter((widget) => widget.estimatedCredit && widget.currencyCode).map((widget) => {
-        const amount = new Intl.NumberFormat(undefined, {
-          style: "currency",
-          currency: widget.currencyCode,
-        }).format(Number(widget.estimatedCredit));
-        const message = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
-          .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
-          .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
-
-        return (
-          <s-banner key={widget.id} heading={widget.headline} tone="info">
-            <s-stack direction="block" gap="small">
-              {widget.description ? <s-text>{widget.description}</s-text> : null}
-              <s-text>{message}</s-text>
-              {widget.rewardRate ? <s-text>{widget.rewardRate}% reward rate</s-text> : null}
-              {widget.supportingText ? <s-text>{widget.supportingText}</s-text> : null}
-              <s-heading>{amount} Store Credit</s-heading>
-              {widget.termsAndConditions ? <s-text color="subdued">{widget.termsAndConditions}</s-text> : null}
-              {widget.ctaLabel && widget.ctaUrl ? <s-link href={widget.ctaUrl} target="_blank">{widget.ctaLabel}</s-link> : null}
-              <s-text color="subdued">{widget.note || "Estimate only. Credit is confirmed after fulfilment."}</s-text>
-            </s-stack>
-          </s-banner>
-        );
-      })}
-    </s-stack>
+    <s-banner heading={widget.headline || "You can earn Store Credit"} tone="info">
+      <s-stack direction="block" gap="small">
+        <s-heading>{amount} Store Credit</s-heading>
+        {message ? <s-text>{message}</s-text> : null}
+        {widget.supportingText ? <s-text>{widget.supportingText}</s-text> : null}
+      </s-stack>
+    </s-banner>
   );
 }
