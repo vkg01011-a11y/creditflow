@@ -88,52 +88,67 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
       root.hidden = true;
       return;
     }
-    payload.widgets.forEach(function (widget) {
+
+    // Product/cart pages show one concise reward, even when several campaigns
+    // are active for the same placement.
+    var isThemePlacement = root.dataset.placement === "PRODUCT" || root.dataset.placement === "CART";
+    var widgets = isThemePlacement ? payload.widgets.slice(0, 1) : payload.widgets;
+
+    widgets.forEach(function (widget) {
       if (!widget.estimatedCredit || !widget.currencyCode) return;
       var amount = formatMoney(widget.estimatedCredit, widget.currencyCode);
+      var style = String(widget.style || (isThemePlacement ? "INLINE" : "CARD")).toLowerCase();
       var card = document.createElement("article");
-      card.className = "pkw-card pkw-card--" + String(widget.style || "CARD").toLowerCase() +
-        (widget.mobilePresentation === "COMPACT" ? " pkw-card--mobile-compact" : "");
-      card.style.setProperty("--pkw-accent", widget.accentColor || "#5B21B6");
-      card.style.setProperty("--pkw-background", widget.backgroundColor || "#F7F2FC");
-      card.style.setProperty("--pkw-text", widget.textColor || "#28183B");
-      card.style.setProperty("--pkw-radius", String(widget.borderRadius || 0) + "px");
-      card.style.setProperty("--pkw-font-size", String(widget.fontSize || 14) + "px");
+      card.className = "pkw-card pkw-card--" + style;
+      card.style.setProperty("--pkw-accent", widget.accentColor || "#287A5A");
+      card.style.setProperty("--pkw-background", widget.backgroundColor || "#F2FAF5");
+      card.style.setProperty("--pkw-text", widget.textColor || "#183B2D");
+      card.style.setProperty("--pkw-radius", String(widget.borderRadius ?? 8) + "px");
+      card.style.setProperty("--pkw-font-size", String(widget.fontSize || 12) + "px");
+      card.style.setProperty("--pkw-width", String(widget.widthPercent || 100) + "%");
+      card.style.setProperty("--pkw-pad-y", String(widget.verticalPadding ?? 6) + "px");
 
       if (widget.icon && widget.icon !== "NONE") {
         var icon = textElement("span", "pkw-icon", ({ SPARKLES: "✦", GIFT: "🎁", STAR: "★", HEART: "♥" })[widget.icon] || "✦");
         icon.setAttribute("aria-hidden", "true");
         card.appendChild(icon);
       }
-      if (widget.headline) card.appendChild(textElement("h3", "pkw-heading", widget.headline));
-      if (widget.description) card.appendChild(textElement("p", "pkw-description", widget.description));
-      var messageText = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
-        .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
-        .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
-      card.appendChild(textElement("p", "pkw-message", messageText));
-      if (widget.supportingText) card.appendChild(textElement("p", "pkw-supporting", widget.supportingText));
-      var reward = textElement("div", "pkw-amount", amount + " Store Credit");
-      reward.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
-      card.appendChild(reward);
-      if (widget.rewardRate) card.appendChild(textElement("small", "pkw-rate", widget.rewardRate + "% reward rate"));
-      if (widget.termsAndConditions) card.appendChild(textElement("small", "pkw-terms", widget.termsAndConditions));
-      if (widget.ctaLabel && widget.ctaUrl) {
-        var link = document.createElement("a");
-        link.className = "pkw-cta";
-        link.textContent = widget.ctaLabel;
-        link.href = widget.ctaUrl;
-        if (/^https:\/\//i.test(widget.ctaUrl)) {
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
+
+      if (isThemePlacement) {
+        if (widget.headline) card.appendChild(textElement("h3", "pkw-heading", widget.headline));
+        var stripAmount = textElement("strong", "pkw-amount", amount + " Store Credit");
+        stripAmount.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
+        card.appendChild(stripAmount);
+      } else {
+        if (widget.headline) card.appendChild(textElement("h3", "pkw-heading", widget.headline));
+        if (widget.description) card.appendChild(textElement("p", "pkw-description", widget.description));
+        var messageText = String(widget.message || "Complete this purchase to earn {{credit_amount}} in Shopify Store Credit.")
+          .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
+          .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
+        card.appendChild(textElement("p", "pkw-message", messageText));
+        if (widget.supportingText) card.appendChild(textElement("p", "pkw-supporting", widget.supportingText));
+        var reward = textElement("div", "pkw-amount", amount + " Store Credit");
+        reward.setAttribute("aria-label", "Estimated reward " + amount + " in Store Credit");
+        card.appendChild(reward);
+        if (widget.rewardRate) card.appendChild(textElement("small", "pkw-rate", widget.rewardRate + "% reward rate"));
+        if (widget.termsAndConditions) card.appendChild(textElement("small", "pkw-terms", widget.termsAndConditions));
+        if (widget.ctaLabel && widget.ctaUrl) {
+          var link = document.createElement("a");
+          link.className = "pkw-cta";
+          link.textContent = widget.ctaLabel;
+          link.href = widget.ctaUrl;
+          if (/^https:\/\//i.test(widget.ctaUrl)) {
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+          }
+          card.appendChild(link);
         }
-        card.appendChild(link);
+        if (widget.note) card.appendChild(textElement("small", "pkw-footnote", widget.note));
       }
-      if (widget.note) card.appendChild(textElement("small", "pkw-footnote", widget.note));
       root.appendChild(card);
     });
     root.hidden = root.childElementCount === 0;
   }
-
   async function update(root) {
     var requestNumber = Number(root.dataset.requestNumber || 0) + 1;
     root.dataset.requestNumber = String(requestNumber);
