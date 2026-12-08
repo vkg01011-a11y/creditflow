@@ -94,128 +94,84 @@ async function readAccount(
   accountGid: string,
   start: Date,
   endExclusive: Date,
+  {
+    includeBalance = true,
+    maxTransactionPagesPerAccount = MAX_TRANSACTION_PAGES_PER_ACCOUNT,
+  }: { includeBalance?: boolean; maxTransactionPagesPerAccount?: number } = {},
 ) {
-  // Read the authoritative balance independently from transaction history. A
-  // transaction-field/schema error must not discard a valid Shopify balance.
-  const accountResponse = await admin.graphql(`#graphql
-    query PikmoraAnalyticsAccount($id: ID!) {
-      storeCreditAccount(id: $id) {
-        id
-        balance { amount currencyCode }
-      }
-    }
-  `, { variables: { id: accountGid } });
-  const accountBody = await accountResponse.json() as AccountBalanceQueryResponse;
-  const account = accountBody.data?.storeCreditAccount;
+  let balance: { amount: string; currencyCode: string } | null = null;
 
-  if (
-    !accountResponse.ok ||
-    accountBody.errors?.length ||
-    !account?.id ||
-    account.id !== accountGid ||
-    !account.balance
-  ) {
-    const diagnostics = buildAccountReadDiagnostics(accountResponse, accountBody);
-    const message = accountBody.errors?.map((item) => item.message).filter(Boolean).join("; ") ||
-      `Shopify returned HTTP ${accountResponse.status} or incomplete account balance data.`;
-    const error = new Error(message) as AccountReadError;
-    error.analyticsDiagnostics = diagnostics;
-    throw error;
+  if (includeBalance) {
+    // Read authoritative balance independently from transaction history.
+    const accountResponse = await admin.graphql(`#graphql
+      query PikmoraAnalyticsAccount($id: ID!) {
+        storeCreditAccount(id: $id) { id balance { amount currencyCode } }
+      }
+    `, { variables: { id: accountGid } });
+    const accountBody = await accountResponse.json() as AccountBalanceQueryResponse;
+    const account = accountBody.data?.storeCreditAccount;
+    if (!accountResponse.ok || accountBody.errors?.length || !account?.id || account.id !== accountGid || !account.balance) {
+      const diagnostics = buildAccountReadDiagnostics(accountResponse, accountBody);
+      const message = accountBody.errors?.map((item) => item.message).filter(Boolean).join('; ') ||
+        `Shopify returned HTTP ${accountResponse.status} or incomplete account balance data.`;
+      const error = new Error(message) as AccountReadError;
+      error.analyticsDiagnostics = diagnostics;
+      throw error;
+    }
+    balance = { amount: String(account.balance.amount ?? '0'), currencyCode: String(account.balance.currencyCode ?? '') };
   }
 
-  const balance = {
-    amount: String(account.balance.amount ?? "0"),
-    currencyCode: String(account.balance.currencyCode ?? ""),
-  };
   const transactions: NativeTransaction[] = [];
   let after: string | null = null;
   let complete = false;
   let pages = 0;
   let historyDiagnostics: AccountReadDiagnostics | null = null;
+  const pageLimit = Math.max(1, Math.min(MAX_TRANSACTION_PAGES_PER_ACCOUNT, maxTransactionPagesPerAccount));
 
-  while (pages < MAX_TRANSACTION_PAGES_PER_ACCOUNT) {
+  while (pages < pageLimit) {
     try {
       const historyResponse = await admin.graphql(`#graphql
         query PikmoraAnalyticsTransactions($id: ID!, $first: Int!, $after: String) {
           storeCreditAccount(id: $id) {
             id
             transactions(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
-              edges {
-                node {
-                  __typename
-                  amount { amount currencyCode }
-                  createdAt
-                  event
-                  origin { __typename }
-                  ... on StoreCreditAccountCreditTransaction { id }
-                  ... on StoreCreditAccountDebitTransaction { id }
-                  ... on StoreCreditAccountDebitRevertTransaction { id }
-                }
-              }
+              edges { node { __typename amount { amount currencyCode } createdAt event origin { __typename } ... on StoreCreditAccountCreditTransaction { id } ... on StoreCreditAccountDebitTransaction { id } ... on StoreCreditAccountDebitRevertTransaction { id } } }
               pageInfo { hasNextPage endCursor }
             }
           }
         }
       `, { variables: { id: accountGid, first: TRANSACTION_PAGE_SIZE, after } });
-
       const historyBody = await historyResponse.json() as TransactionHistoryQueryResponse;
       const historyAccount = historyBody.data?.storeCreditAccount;
       const connection = historyAccount?.transactions;
-
-      if (
-        !historyResponse.ok ||
-        historyBody.errors?.length ||
-        !historyAccount?.id ||
-        historyAccount.id !== accountGid ||
-        !connection?.pageInfo ||
-        !Array.isArray(connection.edges)
-      ) {
+      if (!historyResponse.ok || historyBody.errors?.length || !historyAccount?.id || historyAccount.id !== accountGid || !connection?.pageInfo || !Array.isArray(connection.edges)) {
         const diagnostics = buildAccountReadDiagnostics(historyResponse, historyBody);
-        const message = historyBody.errors?.map((item) => item.message).filter(Boolean).join("; ") ||
+        const message = historyBody.errors?.map((item) => item.message).filter(Boolean).join('; ') ||
           `Shopify returned HTTP ${historyResponse.status} or incomplete transaction history data.`;
         const error = new Error(message) as AccountReadError;
         error.analyticsDiagnostics = diagnostics;
         throw error;
       }
-
       const pageNodes = connection.edges.map((edge) => edge.node);
-      const inRange = pageNodes.filter((transaction) => {
-        const at = new Date(transaction.createdAt ?? "").getTime();
+      transactions.push(...pageNodes.filter((transaction) => {
+        const at = new Date(transaction.createdAt ?? '').getTime();
         return Number.isFinite(at) && at >= start.getTime() && at < endExclusive.getTime();
-      });
-      transactions.push(...inRange);
+      }));
       pages += 1;
-
-      const oldestAt = pageNodes.length > 0
-        ? new Date(pageNodes[pageNodes.length - 1].createdAt ?? "").getTime()
-        : Number.POSITIVE_INFINITY;
-      if (!connection.pageInfo.hasNextPage ||
-          (Number.isFinite(oldestAt) && oldestAt < start.getTime())) {
-        complete = true;
-        break;
-      }
+      const oldestAt = pageNodes.length > 0 ? new Date(pageNodes[pageNodes.length - 1].createdAt ?? '').getTime() : Number.POSITIVE_INFINITY;
+      if (!connection.pageInfo.hasNextPage || (Number.isFinite(oldestAt) && oldestAt < start.getTime())) { complete = true; break; }
       const cursor = connection.pageInfo.endCursor;
-      if (!cursor) {
-        throw new Error("Shopify did not return a transaction pagination cursor.");
-      }
+      if (!cursor) throw new Error('Shopify did not return a transaction pagination cursor.');
       after = cursor;
     } catch (error) {
-      historyDiagnostics = error instanceof Error && "analyticsDiagnostics" in error
+      historyDiagnostics = error instanceof Error && 'analyticsDiagnostics' in error
         ? (error as AccountReadError).analyticsDiagnostics ?? diagnosticsForUnknownAccountError()
         : diagnosticsForUnknownAccountError();
       break;
     }
   }
-
-  return {
-    account: { id: accountGid, balance },
-    transactions,
-    complete,
-    pages,
-    historyDiagnostics,
-  };
+  return { account: balance ? { id: accountGid, balance } : null, transactions, complete, pages, historyDiagnostics };
 }
-
 async function mapWithConcurrency<T, R>(items: T[], concurrency: number, callback: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
@@ -250,13 +206,25 @@ async function loadLocalTransactionReferences(db: PrismaClient, shop: string, tr
   return { creditFlowIds, refundReversalIds };
 }
 
-export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, endExclusive }: {
+export async function loadNativeStoreCreditAnalytics({
+  db, admin, shop, start, endExclusive,
+  includeBalances = true,
+  includeRepeatPurchaseMetrics = true,
+  maxAccounts = MAX_ACCOUNTS_PER_LOAD,
+  maxTransactionPagesPerAccount = MAX_TRANSACTION_PAGES_PER_ACCOUNT,
+}: {
   db: import("@prisma/client").PrismaClient;
   admin: ShopifyAdmin;
   shop: string;
   start: Date;
   endExclusive: Date;
+  includeBalances?: boolean;
+  includeRepeatPurchaseMetrics?: boolean;
+  maxAccounts?: number;
+  maxTransactionPagesPerAccount?: number;
 }) {
+  const accountLimit = Math.max(1, Math.min(MAX_ACCOUNTS_PER_LOAD, Math.floor(maxAccounts)));
+  const transactionPageLimit = Math.max(1, Math.min(MAX_TRANSACTION_PAGES_PER_ACCOUNT, Math.floor(maxTransactionPagesPerAccount)));
   const [accountRows, accountCountRows] = await Promise.all([
     db.$queryRaw<Array<{ accountGid: string; latestIssuedAt: Date }>>`
       SELECT "shopifyAccountGid" AS "accountGid", MAX("issuedAt") AS "latestIssuedAt"
@@ -266,7 +234,7 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
         AND "shopifyAccountGid" IS NOT NULL
       GROUP BY "shopifyAccountGid"
       ORDER BY MAX("issuedAt") DESC NULLS LAST, "shopifyAccountGid" ASC
-      LIMIT ${MAX_ACCOUNTS_PER_LOAD + 1}
+      LIMIT ${accountLimit + 1}
     `,
     db.$queryRaw<Array<{ accountCount: bigint }>>`
       SELECT COUNT(DISTINCT "shopifyAccountGid") AS "accountCount"
@@ -277,10 +245,10 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
     `,
   ]);
   const knownAccountCount = Number(accountCountRows[0]?.accountCount ?? 0);
-  const selectedAccountIds = accountRows.slice(0, MAX_ACCOUNTS_PER_LOAD).map((row) => row.accountGid);
+  const selectedAccountIds = accountRows.slice(0, accountLimit).map((row) => row.accountGid);
   const accountResults = await mapWithConcurrency(selectedAccountIds, ACCOUNT_CONCURRENCY, async (accountGid) => {
     try {
-      return { ...await readAccount(admin, accountGid, start, endExclusive), error: false };
+      return { ...await readAccount(admin, accountGid, start, endExclusive, { includeBalance: includeBalances, maxTransactionPagesPerAccount: transactionPageLimit }), error: false };
     } catch (error) {
       const diagnostics = error instanceof Error && "analyticsDiagnostics" in error
         ? (error as AccountReadError).analyticsDiagnostics ?? diagnosticsForUnknownAccountError()
@@ -336,30 +304,24 @@ export async function loadNativeStoreCreditAnalytics({ db, admin, shop, start, e
   const transactionIds = [...new Set(transactions.map((transaction) => transaction.id).filter((id): id is string => Boolean(id)))];
   const [localReferences, repeatPurchaseRows] = await Promise.all([
     loadLocalTransactionReferences(db, shop, transactionIds),
-    db.$queryRaw<Array<{ repeatOrderCount: bigint; repeatCustomerCount: bigint }>>`
-      WITH rewarded_customers AS (
-        SELECT DISTINCT ON ("customerGid") "customerGid", "issuedAt"
-        FROM "CreditGrant"
-        WHERE "shop" = ${shop}
-          AND "status" = 'ISSUED'
-          AND "issuedAt" >= ${start}
-          AND "issuedAt" < ${endExclusive}
-        ORDER BY "customerGid", "issuedAt" ASC
-      ), observed_repeats AS (
-        SELECT DISTINCT r."customerGid", e."payload"->>'admin_graphql_api_id' AS "orderGid"
-        FROM rewarded_customers r
-        JOIN "WebhookEvent" e
-          ON e."shop" = ${shop}
-         AND e."topic" = 'ORDERS_FULFILLED'
-         AND e."status" = 'PROCESSED'
-         AND e."triggeredAt" > r."issuedAt"
-         AND e."payload"->>'customerGid' = r."customerGid"
-         AND e."payload"->>'admin_graphql_api_id' <> ''
-      )
-      SELECT COUNT(DISTINCT "orderGid") AS "repeatOrderCount",
-             COUNT(DISTINCT "customerGid") AS "repeatCustomerCount"
-      FROM observed_repeats
-    `,
+    includeRepeatPurchaseMetrics
+      ? db.$queryRaw<Array<{ repeatOrderCount: bigint; repeatCustomerCount: bigint }>>`
+          WITH rewarded_customers AS (
+            SELECT DISTINCT ON ("customerGid") "customerGid", "issuedAt"
+            FROM "CreditGrant"
+            WHERE "shop" = ${shop} AND "status" = 'ISSUED' AND "issuedAt" >= ${start} AND "issuedAt" < ${endExclusive}
+            ORDER BY "customerGid", "issuedAt" ASC
+          ), observed_repeats AS (
+            SELECT DISTINCT r."customerGid", e."payload"->>'admin_graphql_api_id' AS "orderGid"
+            FROM rewarded_customers r
+            JOIN "WebhookEvent" e ON e."shop" = ${shop} AND e."topic" = 'ORDERS_FULFILLED'
+              AND e."status" = 'PROCESSED' AND e."triggeredAt" > r."issuedAt"
+              AND e."payload"->>'customerGid' = r."customerGid" AND e."payload"->>'admin_graphql_api_id' <> ''
+          )
+          SELECT COUNT(DISTINCT "orderGid") AS "repeatOrderCount", COUNT(DISTINCT "customerGid") AS "repeatCustomerCount"
+          FROM observed_repeats
+        `
+      : Promise.resolve([{ repeatOrderCount: 0n, repeatCustomerCount: 0n }]),
   ]);
 
   return {
