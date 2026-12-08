@@ -376,7 +376,8 @@ const FONT_STACKS: Record<DesignDraft["fontFamily"], string> = {
   MONO: "'SFMono-Regular', Consolas, monospace",
 };
 
-function PreviewWidget({ draft, nativeSurface }: { draft: DesignDraft; nativeSurface: boolean }) {
+function PreviewWidget({ draft, page }: { draft: DesignDraft; page: typeof PAGE_CONFIGS[number] }) {
+  const nativeSurface = page.placement === "CHECKOUT" || page.placement === "CUSTOMER_PROFILE";
   const alignMargin = draft.boxAlignment === "CENTER"
     ? "auto"
     : draft.boxAlignment === "RIGHT" ? "0 0 0 auto" : "0 auto 0 0";
@@ -405,7 +406,11 @@ function PreviewWidget({ draft, nativeSurface }: { draft: DesignDraft; nativeSur
         {nativeSurface && draft.message ? <small>{draft.message}</small> : null}
         {draft.supportingText ? <small>{draft.supportingText}</small> : null}
       </span>
-      <strong className="cfpw-live-amount" style={{color:nativeSurface ? "inherit" : draft.accentColor}}>₹500.00 Store Credit</strong>
+      {page.placement === "CUSTOMER_PROFILE" ? (
+        <small className="cfpw-live-account-message">{draft.message}</small>
+      ) : (
+        <strong className="cfpw-live-amount" style={{color:nativeSurface ? "inherit" : draft.accentColor}}>₹500.00 Store Credit</strong>
+      )}
     </div>
   );
 }
@@ -451,7 +456,7 @@ function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
               <span className="cfpw-preview-lines">Orders · Profile · Addresses</span>
             </>
           )}
-          <PreviewWidget draft={draft} nativeSurface={nativeSurface} />
+          <PreviewWidget draft={draft} page={page} />
         </div>
       </div>
       {nativeSurface ? (
@@ -480,7 +485,7 @@ function DesignEditor({
   const nativeSurface = page.placement === "CHECKOUT" || page.placement === "CUSTOMER_PROFILE";
   useEffect(() => {
     if (designFetcher.data?.success && designFetcher.data.kind === "save") onClose();
-  }, [designFetcher.data]);
+  }, [designFetcher.data, onClose]);
   const update = <K extends keyof DesignDraft>(key: K, value: DesignDraft[K]) => setDraft({ ...draft, [key]: value });
   return (
     <section className="cfpw-editor">
