@@ -35,7 +35,8 @@ Create a **Cart reward**, click **Add to cart page**, review the block in the Ap
 
 ## Notes
 
-- One product app block per product template and one cart app block per cart template is enough. Each block automatically displays the enabled widgets assigned to that page; merchants do not paste widget IDs.
+- One product app block per product template and one cart app block per cart template is enough. Each block displays the highest-priority eligible reward as a single compact strip; merchants do not paste widget IDs.
+- To position the strip, drag the app block below the Add to cart / Buy it now controls in the Shopify theme editor. Merchants can adjust strip width, font size, padding, corner radius and colours in the Pikmora Perks widget editor.
 - Do not look under **Theme settings → App embeds** for these inline widgets. App embeds are for site-wide or floating/overlay UI; product and cart promotions need repositionable app blocks.
 - The theme must support Online Store 2.0 app blocks (JSON templates). The connected development store's active `test-data` theme has a JSON product template and its `main-product` section renders `@app` blocks.
 - Checkout and customer-account placements are separate UI extensions. They also appear only after their extensions are included in a released Shopify app version, and their availability is subject to Shopify's placement and plan requirements.
