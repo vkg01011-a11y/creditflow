@@ -332,7 +332,7 @@ export default function Dashboard() {
         </section>
 
         <p className="pp-overview-footnote">
-          Balances are held by Shopify Native Store Credit. This is an activity total, not a customer's available balance.
+          Balances are held by Shopify Native Store Credit. This is an activity total, not the available balance held by each customer.
         </p>
       </main>
     </s-page>
