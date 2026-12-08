@@ -376,6 +376,7 @@ export default function Dashboard() {
             text-decoration: none;
           }
           .pp-overview-action:hover { border-color: #aa9bd5; background: #f2eefb; }
+          .pp-overview-period { margin: -5px 1px -4px; color: #8a958d; font-size: 9px; line-height: 1.4; }
           .pp-overview-stats {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -603,6 +604,8 @@ export default function Dashboard() {
             <Link className="pp-overview-action" to="/app/automations">Manage rewards</Link>
           </div>
         </header>
+
+        <p className="pp-overview-period">Reporting period · Last 30 days · {reportRange} · {data.timeZone}</p>
 
         <section className="pp-overview-stats" aria-label={"Reward performance for the last 30 days, " + reportRange}>
           <article className="pp-overview-stat">
