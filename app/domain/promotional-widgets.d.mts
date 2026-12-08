@@ -28,6 +28,7 @@ export type PromotionalWidgetSettings = {
   textAlignment: "LEFT" | "CENTER" | "RIGHT";
   boxAlignment: "LEFT" | "CENTER" | "RIGHT";
   boxShadow: "NONE" | "SOFT";
+  bannerTone: "INFO" | "SUCCESS" | "WARNING";
   icon: "SPARKLES" | "GIFT" | "STAR" | "HEART" | "NONE";
   mobilePresentation: "STACKED" | "COMPACT";
   priority: number;
