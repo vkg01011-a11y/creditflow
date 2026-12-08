@@ -277,3 +277,86 @@ test("service-boundary fixture: transaction-history failure preserves the Shopif
   assert.equal(diagnostics.includes("private-history-request"), false);
   assert.equal(diagnostics.includes("gid://shopify/StoreCreditAccount"), false);
 });
+
+
+test("overview transaction-only mode avoids balance and repeat-purchase queries", async () => {
+  const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/overview", latestIssuedAt: new Date() }];
+  const { db, calls: dbCalls } = makeDb({ accountRows });
+  const { admin, calls: adminCalls } = adminForAccountResponse((variables, _call, query) => ({
+    data: {
+      storeCreditAccount: {
+        id: variables.id,
+        transactions: {
+          edges: [{
+            node: {
+              id: "overview-transaction",
+              __typename: "StoreCreditAccountCreditTransaction",
+              createdAt: "2026-11-15T12:00:00.000Z",
+              event: "ADJUSTMENT",
+              amount: { amount: "12.00", currencyCode: "USD" },
+            },
+          }],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    },
+  }));
+
+  const result = await loadNativeStoreCreditAnalytics({
+    db,
+    admin,
+    shop,
+    ...range,
+    includeBalances: false,
+    includeRepeatPurchaseMetrics: false,
+    maxTransactionPagesPerAccount: 1,
+  });
+
+  assert.equal(adminCalls.length, 1);
+  assert.ok(adminCalls[0].query.includes("PikmoraAnalyticsTransactions"));
+  assert.equal(adminCalls.some((call) => call.query.includes("PikmoraAnalyticsAccount")), false);
+  assert.equal(result.accounts.length, 0);
+  assert.equal(result.transactions.length, 1);
+  assert.equal(result.transactions[0].id, "overview-transaction");
+  assert.equal(result.coverage.transactionHistoryCompleteCount, 1);
+  assert.equal(result.coverage.repeatOrderCount, 0);
+  assert.equal(dbCalls.rawQueries.some((query) => query.includes("WITH rewarded_customers")), false);
+});
+
+test("overview transaction-only mode reports partial history when its one-page sample is exhausted", async () => {
+  const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/overview-partial", latestIssuedAt: new Date() }];
+  const { db } = makeDb({ accountRows });
+  const { admin, calls } = adminForAccountResponse((variables, _call, query) => ({
+    data: {
+      storeCreditAccount: {
+        id: variables.id,
+        transactions: {
+          edges: Array.from({ length: 100 }, (_, index) => ({
+            node: {
+              id: `overview-transaction-${index}`,
+              __typename: "StoreCreditAccountCreditTransaction",
+              createdAt: "2026-11-15T12:00:00.000Z",
+              event: "ADJUSTMENT",
+              amount: { amount: "1.00", currencyCode: "USD" },
+            },
+          })),
+          pageInfo: { hasNextPage: true, endCursor: "overview-next-page" },
+        },
+      },
+    },
+  }));
+
+  const result = await loadNativeStoreCreditAnalytics({
+    db,
+    admin,
+    shop,
+    ...range,
+    includeBalances: false,
+    includeRepeatPurchaseMetrics: false,
+    maxTransactionPagesPerAccount: 1,
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(result.transactions.length, 100);
+  assert.equal(result.coverage.transactionHistoryIncompleteCount, 1);
+});
