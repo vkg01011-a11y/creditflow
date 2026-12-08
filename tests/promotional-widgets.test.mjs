@@ -27,6 +27,8 @@ const baseSettings = {
   textColor: "#28183b",
   borderRadius: "14",
   fontSize: "15",
+  widthPercent: "88",
+  verticalPadding: "10",
   icon: "sparkles",
   mobilePresentation: "compact",
   startsAt: "2026-12-01T09:00",
@@ -102,6 +104,8 @@ test("settings normalize content, placements, style, colors, and responsive cont
   assert.equal(settings.accentColor, "#5B21B6");
   assert.equal(settings.borderRadius, 14);
   assert.equal(settings.fontSize, 15);
+  assert.equal(settings.widthPercent, 88);
+  assert.equal(settings.verticalPadding, 10);
   assert.equal(settings.mobilePresentation, "COMPACT");
   assert.equal(settings.enabled, true);
   assert.equal(settings.ctaUrl, "/collections/all");
@@ -118,6 +122,8 @@ test("settings reject unsafe links, invalid schedules, unsupported fields, and o
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, startsAt: "2026-12-10T18:00", endsAt: "2026-12-01T09:00" }), /later than start/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, scheduleTimeZone: "Mars/Olympus" }), /IANA timezone/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, borderRadius: 50 }), /border radius/i);
+  assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, widthPercent: 49 }), /width/i);
+  assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, verticalPadding: 19 }), /padding/i);
   assert.throws(() => normalizePromotionalWidgetSettings({ ...baseSettings, icon: "UNKNOWN" }), /icon/i);
 });
 
