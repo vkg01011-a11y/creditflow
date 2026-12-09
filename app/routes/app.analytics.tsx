@@ -760,7 +760,7 @@ export default function StoreCreditAnalyticsPage() {
               : balanceUnavailable
                 ? <p className="ppa-metric-empty">Unavailable</p>
                 : <p className="ppa-metric-empty">{formatMoney("0", data.currencyCode)}</p>}
-            <p className="ppa-summary-foot">{balanceUnavailable ? "Shopify balance could not be confirmed" : "Outstanding balance across accounts linked to issued Pikmora rewards; not a store-wide total."}</p>
+            <p className="ppa-summary-foot">{balanceUnavailable ? "Shopify could not confirm balances. Scope is reward-linked accounts only (up to 100 checked per load), not a store-wide total." : "Reward-linked accounts only (up to 100 checked per load); not a store-wide customer credit total."}</p>
             <span className="ppa-note">As of {formatTimestamp(data.balanceAsOf, data.timezone)}</span>
           </article>
 
@@ -800,7 +800,7 @@ export default function StoreCreditAnalyticsPage() {
                 type="search"
                 name="q"
                 value={data.referenceQuery}
-                placeholder="Description or Shopify transaction ID"
+                placeholder="Transaction ID or activity description (not customer name)"
                 maxLength={120}
               />
               <button className="ppa-button" type="submit" disabled={isPending}>Search</button>
