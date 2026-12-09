@@ -2066,10 +2066,6 @@ body {
 .cfpw-page .cfpw-placement-pill { background: #f3effa !important; border-color: #e5e5e5 !important; color: #4d3287 !important; }
 .cfpw-page .cfpw-preview-panel, .cfpw-page .cfpw-editor { border-color: #e5e5e5 !important; border-radius: 10px !important; box-shadow: none !important; }
 
-/* The storefront widget preview keeps its merchant-selected typography. */
-:where(.cfpw-live-widget, .cfpw-live-widget *, .cfpw-preview-native, .cfpw-preview-native *) {
-  font-family: revert !important;
-}
 
 @media (prefers-reduced-motion: reduce) {
   :where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfpw-page) *,
