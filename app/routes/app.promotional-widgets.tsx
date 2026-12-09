@@ -761,12 +761,12 @@ export default function PromotionalWidgetsPage() {
   }
 
   return (
-    <s-page heading="Promotional widgets">
+    <s-page heading="Widgets">
       <main className="cfpw-page cfpw-simple-page cfpw-workspace-page">
         <header className="cfpw-simple-header cfpw-workspace-header">
           <div className="cfpw-workspace-title">
-            <span className="cfpw-eyebrow">STORE CREDIT · DISPLAY</span>
-            <h2>Promotional widgets</h2>
+            <span className="cfpw-eyebrow">REWARD DISPLAY</span>
+            <h2>Widgets</h2>
             <p>Choose where customers see the credit they can earn.</p>
           </div>
           <div className="cfpw-workspace-summary">
