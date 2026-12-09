@@ -2,8 +2,8 @@ import { Link } from "react-router";
 
 const SETTINGS_LINKS = [
   {
-    title: "Customer emails",
-    description: "Choose how reward and expiry emails look and work.",
+    title: "Reward emails",
+    description: "Choose how reward emails and expiry reminders are sent.",
     href: "/app/notifications",
     label: "Email settings",
   },
@@ -15,7 +15,7 @@ const SETTINGS_LINKS = [
   },
   {
     title: "Store setup",
-    description: "Review Shopify connection and permissions.",
+    description: "Check your Shopify connection and access.",
     href: "/app/setup",
     label: "Setup guide",
   },
@@ -30,8 +30,8 @@ const SETTINGS_LINKS = [
 const ADVANCED_LINKS = [
   ["Reward activity", "/app/automation-history"],
   ["Reward preview", "/app/automation-simulator"],
-  ["Refund reviews", "/app/reversals"],
-  ["Operations & diagnostics", "/app/operations"],
+  ["Refunds to review", "/app/reversals"],
+  ["Store health", "/app/operations"],
   ["Privacy requests", "/app/privacy-requests"],
 ] as const;
 
