@@ -14,6 +14,17 @@ const CATEGORIES = [
 const CREDIT_FILTER_CATEGORIES = new Set(["OTHER_CREDIT", "DEBIT_REVERT"]);
 const DEBIT_FILTER_CATEGORIES = new Set(["REDEMPTION", "REFUND_REVERSAL", "EXPIRATION", "OTHER_DEBIT"]);
 
+const TRANSACTION_SEARCH_TERMS = {
+  CREDITFLOW_ISSUED: "pikmora perks reward issued rewards issued reward credit cashback",
+  OTHER_CREDIT: "customer store credit added store credit added other credits other credit shopify credit",
+  DEBIT_REVERT: "previous store credit debit reversed debit reversal previous debit reversed",
+  REDEMPTION: "store credit used at checkout checkout redemption redeemed store credit",
+  REFUND_REVERSAL: "reward credit adjusted after refund refund reversal refund adjustment",
+  EXPIRATION: "store credit expired expiry expiration",
+  OTHER_DEBIT: "customer store credit deducted store credit deducted other debits other debit adjustment",
+  UNCLASSIFIED: "store credit transaction unclassified",
+};
+
 function transactionCategory(transaction, creditFlowTransactionIds, refundReversalTransactionIds) {
   const type = String(transaction?.__typename ?? "");
   const id = String(transaction?.id ?? "");
@@ -55,6 +66,16 @@ function matchesTransactionFilter(category, filter) {
   if (filter === "credits") return CREDIT_FILTER_CATEGORIES.has(category);
   if (filter === "debits") return DEBIT_FILTER_CATEGORIES.has(category);
   return true;
+}
+
+function matchesTransactionSearch(row, query) {
+  if (!query) return true;
+
+  const searchable = `${row.id} ${TRANSACTION_SEARCH_TERMS[row.category] ?? ""}`.toLowerCase();
+  if (searchable.includes(query)) return true;
+
+  const queryTerms = query.split(/\s+/).filter(Boolean);
+  return queryTerms.length > 1 && queryTerms.every((term) => searchable.includes(term));
 }
 
 /** Classifies Native Store Credit transactions using Shopify transaction data and local references. */
@@ -112,7 +133,7 @@ export function aggregateStoreCreditTransactions(transactions, options = {}) {
   const referenceQuery = String(options.referenceQuery ?? "").trim().toLowerCase();
   const filteredRecent = recent
     .filter((row) => matchesTransactionFilter(row.category, filter))
-    .filter((row) => !referenceQuery || row.id.toLowerCase().includes(referenceQuery))
+    .filter((row) => matchesTransactionSearch(row, referenceQuery))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const pageSize = Number.isInteger(options.pageSize)

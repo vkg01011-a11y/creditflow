@@ -75,6 +75,8 @@ test("native Store Credit categories distinguish credit and debit activity", () 
   assert.deepEqual(getOverviewActivityPresentation("CREDITFLOW_ISSUED"), {
     description: "Pikmora Perks reward issued", kind: "CREDIT", label: "Credit",
   });
+  assert.equal(getOverviewActivityPresentation("OTHER_CREDIT").description, "Customer Store Credit added");
+  assert.equal(getOverviewActivityPresentation("OTHER_DEBIT").description, "Customer Store Credit deducted");
   assert.equal(getOverviewActivityPresentation("REDEMPTION").kind, "DEBIT");
   assert.equal(getOverviewActivityPresentation("REFUND_REVERSAL").label, "Debit");
   assert.equal(getOverviewActivityPresentation("UNCLASSIFIED").kind, "UNKNOWN");

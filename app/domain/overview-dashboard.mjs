@@ -110,12 +110,12 @@ export function buildOverviewSetupStatuses({
 export function getOverviewActivityPresentation(category) {
   const presentations = {
     CREDITFLOW_ISSUED: { description: "Pikmora Perks reward issued", kind: "CREDIT", label: "Credit" },
-    OTHER_CREDIT: { description: "Store Credit added", kind: "CREDIT", label: "Credit" },
+    OTHER_CREDIT: { description: "Customer Store Credit added", kind: "CREDIT", label: "Credit" },
     DEBIT_REVERT: { description: "Previous Store Credit debit reversed", kind: "CREDIT", label: "Credit" },
     REDEMPTION: { description: "Store Credit used at checkout", kind: "DEBIT", label: "Debit" },
     REFUND_REVERSAL: { description: "Reward credit adjusted after refund", kind: "DEBIT", label: "Debit" },
     EXPIRATION: { description: "Store Credit expired", kind: "DEBIT", label: "Debit" },
-    OTHER_DEBIT: { description: "Store Credit deducted", kind: "DEBIT", label: "Debit" },
+    OTHER_DEBIT: { description: "Customer Store Credit deducted", kind: "DEBIT", label: "Debit" },
     UNCLASSIFIED: { description: "Store Credit transaction", kind: "UNKNOWN", label: "Unclassified" },
   };
   return presentations[category] ?? presentations.UNCLASSIFIED;

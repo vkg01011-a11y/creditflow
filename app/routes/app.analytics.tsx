@@ -47,6 +47,16 @@ function formatTimestamp(value: string, timeZone: string) {
   }
 }
 
+function formatDateOnly(value: string) {
+  const date = new Date(value + "T12:00:00.000Z");
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
 function transactionDescription(category: string) {
   return ({
     CREDITFLOW_ISSUED: "Pikmora Perks reward issued",
@@ -182,7 +192,9 @@ export default function StoreCreditAnalyticsPage() {
   const otherDebits = totalsForCategories(data.transactionsByCurrency, ["REDEMPTION", "REFUND_REVERSAL", "EXPIRATION", "OTHER_DEBIT"]);
   const hasBalances = Object.keys(data.balances).length > 0;
   const balanceUnavailable = !hasBalances && data.coverage.knownAccountCount > 0 && data.coverage.failedAccountCount > 0;
-  const rangeLabel = data.from === data.to ? data.from : data.from + " – " + data.to;
+  const rangeLabel = data.from === data.to
+    ? formatDateOnly(data.from)
+    : formatDateOnly(data.from) + " – " + formatDateOnly(data.to);
 
   const dateFilters = { from: data.from, to: data.to, type: data.transactionFilter, query: data.referenceQuery };
   const todayHref = analyticsHref({ ...dateFilters, from: data.today, to: data.today, page: 1 });
@@ -255,39 +267,7 @@ export default function StoreCreditAnalyticsPage() {
             min-width: 0;
             padding: 1px 0 2px;
           }
-          .ppa-page-heading-copy { display: grid; gap: 4px; min-width: 0; }
-          .ppa-kicker {
-            margin: 0;
-            color: #7250b4;
-            font-size: 10px;
-            font-weight: 760;
-            letter-spacing: .095em;
-            line-height: 1.3;
-            text-transform: uppercase;
-          }
           .ppa-intro { margin: 0; color: var(--ppa-muted); font-size: 13px; line-height: 1.55; }
-          .ppa-source-pill {
-            display: inline-flex;
-            flex: 0 0 auto;
-            align-items: center;
-            gap: 8px;
-            min-height: 32px;
-            padding: 0 11px;
-            border: 1px solid #e6e0ef;
-            border-radius: 999px;
-            background: #fcfaff;
-            color: #66517e;
-            font-size: 11px;
-            font-weight: 620;
-            white-space: nowrap;
-          }
-          .ppa-source-pill > span {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #21965b;
-            box-shadow: 0 0 0 3px #e6f5ec;
-          }
 
           .ppa-toolbar {
             display: grid;
@@ -672,7 +652,6 @@ export default function StoreCreditAnalyticsPage() {
           @media (max-width: 680px) {
             .pp-analytics { gap: 12px; padding: 4px 0 24px; }
             .ppa-page-head { align-items: flex-start; flex-direction: column; gap: 9px; }
-            .ppa-source-pill { min-height: 29px; font-size: 10px; }
             .ppa-toolbar { gap: 11px; padding: 11px; }
             .ppa-date-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
             .ppa-preset { min-height: 33px; padding: 0 5px; font-size: 11px; }
@@ -722,11 +701,7 @@ export default function StoreCreditAnalyticsPage() {
         `}</style>
 
         <header className="ppa-page-head">
-          <div className="ppa-page-heading-copy">
-            <p className="ppa-kicker">STORE CREDIT ACTIVITY</p>
-            <p className="ppa-intro">Track customer balances, rewards issued and every Store Credit movement in one place.</p>
-          </div>
-          <span className="ppa-source-pill"><span aria-hidden="true" /> Shopify Native Store Credit</span>
+          <p className="ppa-intro">Track customer store credit, rewards and transaction history.</p>
         </header>
 
         <form className="ppa-toolbar" method="get" aria-label="Transaction date range">
@@ -781,7 +756,7 @@ export default function StoreCreditAnalyticsPage() {
               : balanceUnavailable
                 ? <p className="ppa-metric-empty">Unavailable</p>
                 : <p className="ppa-metric-empty">{formatMoney("0", data.currencyCode)}</p>}
-            <p className="ppa-summary-foot">{balanceUnavailable ? "Shopify balance could not be confirmed" : "Current snapshot · not limited by date range"}</p>
+            <p className="ppa-summary-foot">{balanceUnavailable ? "Shopify balance could not be confirmed" : "Outstanding customer credit"}</p>
             <span className="ppa-note">As of {formatTimestamp(data.balanceAsOf, data.timezone)}</span>
           </article>
 
@@ -814,14 +789,14 @@ export default function StoreCreditAnalyticsPage() {
               <input type="hidden" name="from" value={data.from} />
               <input type="hidden" name="to" value={data.to} />
               <input type="hidden" name="type" value={data.transactionFilter} />
-              <label className="ppa-note" htmlFor="ppa-reference-search">Search transaction reference</label>
+              <label className="ppa-note" htmlFor="ppa-reference-search">Search activity or transaction reference</label>
               <input
                 id="ppa-reference-search"
                 className="ppa-search-input"
                 type="search"
                 name="q"
                 value={data.referenceQuery}
-                placeholder="Paste Shopify transaction ID"
+                placeholder="Description or Shopify transaction ID"
                 maxLength={120}
               />
               <button className="ppa-button" type="submit" disabled={isPending}>Search</button>

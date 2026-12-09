@@ -54,6 +54,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     pendingPrivacyRequests,
     emailSettings,
     widgetRows,
+    pendingWebhookIssues,
+    pendingNotificationIssues,
+    pendingBillingUsageReviews,
   ] = await Promise.all([
     db.automationRule.count({
       where: { shop, enabled: true, archivedAt: null },
@@ -110,6 +113,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     db.promotionalWidget.findMany({
       where: { shop },
       select: { enabled: true, placements: true },
+    }),
+    db.webhookEvent.count({
+      where: { shop, status: { in: ["FAILED", "REVIEW_REQUIRED"] } },
+    }),
+    db.notification.count({
+      where: { shop, status: { in: ["FAILED", "BOUNCED"] } },
+    }),
+    db.billingUsageEvent.count({
+      where: { shop, status: "REVIEW_REQUIRED" },
     }),
   ]);
 
@@ -211,6 +223,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     customersRewarded: Number(issuedGrantMetricsRows[0]?.customerCount ?? 0n),
     pendingRefundReviews,
     pendingPrivacyRequests,
+    pendingWebhookIssues,
+    pendingNotificationIssues,
+    pendingBillingUsageReviews,
     setupItems,
     activeRewardPrograms: activeRewardPrograms.map((program) => ({
       id: program.id,
@@ -326,7 +341,11 @@ function rewardDescription(program: {
 
 export default function Dashboard() {
   const data = useLoaderData<typeof loader>();
-  const hasPendingActions = data.pendingRefundReviews > 0 || data.pendingPrivacyRequests > 0;
+  const hasPendingActions = data.pendingRefundReviews > 0 ||
+    data.pendingPrivacyRequests > 0 ||
+    data.pendingWebhookIssues > 0 ||
+    data.pendingNotificationIssues > 0 ||
+    data.pendingBillingUsageReviews > 0;
   const reportRange = formatDateOnly(data.from) + " – " + formatDateOnly(data.to);
   const creditFormat = data.currencyCode ? formatMoney(data.creditIssued, data.currencyCode) : "—";
 
@@ -669,6 +688,36 @@ export default function Dashboard() {
                   </div>
                   <span className="pp-overview-count" aria-label={data.pendingPrivacyRequests + " pending privacy requests"}>{data.pendingPrivacyRequests}</span>
                   <Link className="pp-overview-link" to="/app/privacy-requests">Review requests</Link>
+                </div>
+              ) : null}
+              {data.pendingWebhookIssues > 0 ? (
+                <div className="pp-overview-attention-row">
+                  <div className="pp-overview-attention-copy">
+                    <span className="pp-overview-attention-title">Webhook issues</span>
+                    <span className="pp-overview-attention-note">Failed or review-required Shopify events need investigation.</span>
+                  </div>
+                  <span className="pp-overview-count" aria-label={data.pendingWebhookIssues + " webhook issues"}>{data.pendingWebhookIssues}</span>
+                  <Link className="pp-overview-link" to="/app/operations">Open operations</Link>
+                </div>
+              ) : null}
+              {data.pendingNotificationIssues > 0 ? (
+                <div className="pp-overview-attention-row">
+                  <div className="pp-overview-attention-copy">
+                    <span className="pp-overview-attention-title">Customer email delivery</span>
+                    <span className="pp-overview-attention-note">Failed or bounced customer notifications need review.</span>
+                  </div>
+                  <span className="pp-overview-count" aria-label={data.pendingNotificationIssues + " customer email issues"}>{data.pendingNotificationIssues}</span>
+                  <Link className="pp-overview-link" to="/app/operations">Open operations</Link>
+                </div>
+              ) : null}
+              {data.pendingBillingUsageReviews > 0 ? (
+                <div className="pp-overview-attention-row">
+                  <div className="pp-overview-attention-copy">
+                    <span className="pp-overview-attention-title">Billing usage reviews</span>
+                    <span className="pp-overview-attention-note">Usage events need reconciliation before they can be submitted.</span>
+                  </div>
+                  <span className="pp-overview-count" aria-label={data.pendingBillingUsageReviews + " billing usage reviews"}>{data.pendingBillingUsageReviews}</span>
+                  <Link className="pp-overview-link" to="/app/operations">Open operations</Link>
                 </div>
               ) : null}
             </div>
