@@ -68,7 +68,9 @@ test("widget status is derived from enabled placements and active reward availab
   assert.equal(noWidgets.status, "NOT_SET_UP");
   assert.equal(enabledNoReward.status, "NEEDS_ATTENTION");
   assert.equal(enabledWithReward.status, "UNVERIFIED");
-  assert.match(enabledWithReward.description, /theme app-block installation has not been verified/i);
+  assert.match(enabledWithReward.description, /Check that your reward message is showing on your storefront/i);
+  assert.equal(enabledWithReward.label, "Storefront display");
+  assert.doesNotMatch(enabledWithReward.description, /theme app block|app-block|installation has not been verified/i);
 });
 
 test("native Store Credit categories distinguish credit and debit activity", () => {
