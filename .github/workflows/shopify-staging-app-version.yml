@@ -1,13 +1,9 @@
 name: Shopify staging app version
 
 on:
-  workflow_dispatch:
-    inputs:
-      confirm_staging_registration:
-        description: "Confirm the Shopify app registration linked by shopify.app.toml is dedicated to staging and is not used by production stores."
-        required: true
-        type: boolean
-        default: false
+  push:
+    branches:
+      - staging/shopify-app-release
 
 permissions:
   contents: read
@@ -19,7 +15,10 @@ concurrency:
 jobs:
   deploy-staging-app-version:
     name: Validate and release Pikmora Perks staging version
-    if: github.ref == 'refs/heads/staging/shopify-app-release' && inputs.confirm_staging_registration == true
+    # The repo variable is a deliberate owner-level confirmation that this app
+    # registration is used only by staging. The exact public client ID is used
+    # as the confirmation value so a casual "true" cannot enable the release.
+    if: github.ref == 'refs/heads/staging/shopify-app-release' && vars.PIKMORA_STAGING_RELEASE_APPROVED == 'cdf8254d863fe585eb72dbd78a68b732'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -41,6 +40,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          grep -F 'client_id = "cdf8254d863fe585eb72dbd78a68b732"' shopify.app.toml
           grep -F 'name = "Pikmora Perks"' shopify.app.toml
           grep -F 'application_url = "https://creditflow-staging-web.onrender.com"' shopify.app.toml
           grep -F 'url = "/api/promotional-widgets"' shopify.app.toml
@@ -50,6 +50,10 @@ jobs:
           fi
           if [ "$GITHUB_REF" != "refs/heads/staging/shopify-app-release" ]; then
             echo "Refusing to deploy Shopify app versions outside the isolated staging release branch." >&2
+            exit 1
+          fi
+          if [ "${PIKMORA_STAGING_RELEASE_APPROVED:-}" != "cdf8254d863fe585eb72dbd78a68b732" ]; then
+            echo "Missing the exact staging registration approval variable." >&2
             exit 1
           fi
 
