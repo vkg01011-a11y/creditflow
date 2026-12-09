@@ -2077,3 +2077,109 @@ body {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Readable control and supporting-text sizes across the remaining app tools. */
+.ppa-page-heading { display: grid; min-width: 0; gap: 4px; }
+.ppa-title { line-height: 1.2 !important; }
+.cfa-page :where(input:not([type="checkbox"]):not([type="color"]):not([type="range"]), select, textarea) { font-size: 13px !important; }
+.cfa-page .cfa-label,
+.cfa-page .cfa-step-help,
+.cfa-page .cfa-help,
+.cfa-page .cfa-muted,
+.cfa-page .cfa-stat-note,
+.cfa-page .cfa-rule-desc,
+.cfa-page .cfa-next-step-copy span,
+.cfa-page .cfa-template-button span,
+.cfa-page .cfa-detail-description,
+.cfa-page .cfa-detail-grid small,
+.cfa-page .cfa-detail-section p { font-size: 12px !important; line-height: 1.45 !important; }
+.cfa-page .cfa-button,
+.cfa-page .cfa-edit-button,
+.cfa-page .cfa-button--quiet,
+.cfa-page .cfa-more-menu button { font-size: 12px !important; }
+.cfa-page .cfa-table th { font-size: 12px !important; }
+.cfa-page .cfa-table td { font-size: 13px !important; }
+.cfa-page .cfa-status { font-size: 11px !important; }
+
+.cfe-page .cfe-intro,
+.cfe-page .cfe-muted,
+.cfe-page .cfe-note,
+.cfe-page .cfe-hint,
+.cfe-page .cfe-panel-note,
+.cfe-page .cfe-sub,
+.cfe-page .cfe-warning,
+.cfe-page .cfe-field label,
+.cfe-page .cfe-quick-details > summary { font-size: 12px !important; line-height: 1.45 !important; }
+.cfe-page .cfe-field input,
+.cfe-page .cfe-field select,
+.cfe-page .cfe-field textarea,
+.cfe-page .cfe-button,
+.cfe-page .cfe-save { font-size: 13px !important; }
+.cfe-page .cfe-table { min-width: 0 !important; table-layout: fixed !important; font-size: 13px !important; }
+.cfe-page .cfe-table th { font-size: 12px !important; text-transform: none !important; letter-spacing: 0 !important; }
+.cfe-page .cfe-table td { font-size: 13px !important; }
+
+.cfsim label,
+.cfsim .cfsim-help,
+.cfsim .cfsim-check,
+.cfsim .cfsim-sub,
+.cfsim .cfsim-condition small,
+.cfsim .cfsim-note { font-size: 12px !important; line-height: 1.45 !important; }
+.cfsim input,
+.cfsim select,
+.cfsim button { font-size: 13px !important; }
+.cfsim .cfsim-status,
+.cfsim .cfsim-pass,
+.cfsim .cfsim-fail { font-size: 11px !important; }
+
+.cfpw-page-header h2,
+.cfpw-workspace-title h2 { font-size: 25px !important; line-height: 1.2 !important; }
+.cfpw-page-header p,
+.cfpw-workspace-title p { font-size: 14px !important; line-height: 1.5 !important; }
+.cfpw-workspace-section-heading h3,
+.cfpw-section-heading h3 { font-size: 16px !important; }
+.cfpw-workspace-section-heading p,
+.cfpw-section-heading p,
+.cfpw-placement-copy span,
+.cfpw-placement-copy small,
+.cfpw-simple-note,
+.cfpw-rule-note,
+.cfpw-footnote,
+.cfpw-editor-header p,
+.cfpw-platform-note p,
+.cfpw-preview-note,
+.cfpw-appearance-hint,
+.cfpw-help-foot,
+.cfpw-footer-note { font-size: 12px !important; line-height: 1.45 !important; }
+.cfpw-template-copy h4,
+.cfpw-placement-copy strong,
+.cfpw-editor-section h4,
+.cfpw-editor-header h3 { font-size: 14px !important; }
+.cfpw-control,
+.cfpw-control input:not([type="range"]):not([type="color"]),
+.cfpw-control select,
+.cfpw-control textarea,
+.cfpw-button,
+.cfpw-card-action,
+.cfpw-link { font-size: 13px !important; }
+.cfpw-status,
+.cfpw-placement-pill { font-size: 11px !important; }
+.cfpw-preview-heading strong { font-size: 13px !important; }
+.cfpw-preview-heading span,
+.cfpw-preview-storebar,
+.cfpw-preview-lines,
+.cfpw-preview-action { font-size: 11px !important; }
+.cfpw-page .cfpw-placement-card.is-selected {
+  background: #ffffff !important;
+  border-color: #c9b9e2 !important;
+  box-shadow: inset 0 0 0 1px #c9b9e2 !important;
+}
+
+@media (max-width: 680px) {
+  .cfpw-workspace-title h2 { font-size: 23px !important; }
+  .cfpw-workspace-section-heading h3 { font-size: 15px !important; }
+  .cfpw-placement-copy strong { font-size: 13px !important; }
+  .cfpw-placement-copy span { font-size: 12px !important; }
+  .cfa-page .cfa-modal { max-width: calc(100vw - 24px); }
+}
