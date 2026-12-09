@@ -22,6 +22,16 @@ app.disable("x-powered-by");
 // when validating same-origin action submissions.
 app.set("trust proxy", 1);
 app.use(compression());
+// Give every response a runtime commit marker. Keep fingerprinted build assets
+// immutable, but force documents and non-fingerprinted responses to revalidate.
+app.use((request, response, next) => {
+  response.setHeader("X-Pikmora-Build-Commit", process.env.RENDER_GIT_COMMIT || "unknown");
+  if (!request.path.startsWith("/assets/")) {
+    response.setHeader("Cache-Control", "no-store, max-age=0, must-revalidate");
+    response.setHeader("Pragma", "no-cache");
+  }
+  next();
+});
 app.use(path.posix.join(serveConfig.publicPath, "assets"), express.static(path.join(assetsDirectory, "assets"), {
   immutable: true,
   maxAge: "1y",

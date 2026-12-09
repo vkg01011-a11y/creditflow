@@ -1,12 +1,30 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
-import type { MetaFunction } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
+import type { HeadersFunction, MetaFunction } from "react-router";
 import "./styles/creditflow-ui.css";
+
+const STAGING_RENDER_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
+
+export const loader = () => ({
+  isStaging: process.env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE_ID,
+  serverCommit: process.env.RENDER_GIT_COMMIT || "unknown",
+});
+
+export const headers: HeadersFunction = () => ({
+  "Cache-Control": "no-store, max-age=0, must-revalidate",
+  Pragma: "no-cache",
+});
 
 export const meta: MetaFunction = () => [
   { title: "Pikmora Perks | Rewards. Retention. Repeat." },
 ];
 
+function shortCommit(value: string) {
+  return value && value !== "unknown" ? value.slice(0, 8) : "unknown";
+}
+
 export default function App() {
+  const buildInfo = useLoaderData<typeof loader>();
+
   return (
     <html lang="en">
       <head>
@@ -23,6 +41,17 @@ export default function App() {
       </head>
       <body>
         <Outlet />
+        {buildInfo.isStaging ? (
+          <footer
+            id="pp-build-diagnostic"
+            className="pp-build-diagnostic"
+            data-frontend-build={__APP_BUILD_COMMIT__}
+            data-server-build={buildInfo.serverCommit}
+            aria-label="Staging build version"
+          >
+            Staging build · Frontend {shortCommit(__APP_BUILD_COMMIT__)} · Server {shortCommit(buildInfo.serverCommit)}
+          </footer>
+        ) : null}
         <ScrollRestoration />
         <Scripts />
       </body>

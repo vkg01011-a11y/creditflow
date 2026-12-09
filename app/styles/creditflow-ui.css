@@ -2183,3 +2183,28 @@ body {
   .cfpw-placement-copy span { font-size: 12px !important; }
   .cfa-page .cfa-modal { max-width: calc(100vw - 24px); }
 }
+
+
+/* Temporary staging-only build marker for deployment verification. */
+.pp-build-diagnostic {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px 10px;
+  color: #6b7280;
+  background: #ffffff;
+  border-top: 1px solid #e5e5e5;
+  font: 11px/1.4 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.pp-build-diagnostic::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  align-self: center;
+  border-radius: 50%;
+  background: #287a50;
+}
+@media (max-width: 680px) {
+  .pp-build-diagnostic { justify-content: flex-start; padding-inline: 12px; font-size: 10px; }
+}

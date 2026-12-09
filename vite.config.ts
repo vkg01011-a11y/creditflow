@@ -35,7 +35,12 @@ if (host === "localhost") {
   };
 }
 
+const appBuildCommit = process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || "unknown";
+
 export default defineConfig({
+  define: {
+    __APP_BUILD_COMMIT__: JSON.stringify(appBuildCommit),
+  },
   server: {
     allowedHosts: [host],
     cors: {
