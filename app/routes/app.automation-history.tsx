@@ -163,7 +163,7 @@ export default function AutomationHistoryPage() {
     <s-page heading="Activity">
       <div className="cfe-page">
         <style>{`
-          .cfe-page{display:grid;gap:17px;padding:8px 0 36px;color:#202a26;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+          .cfe-page{display:grid;gap:17px;padding:8px 0 36px;color:#202a26;}
           .cfe-page *{box-sizing:border-box}
           .cfe-intro{margin:0;color:#6d7971;font-size:12px;line-height:1.6;max-width:900px}
           .cfe-subnav{display:flex;flex-wrap:wrap;gap:8px}
