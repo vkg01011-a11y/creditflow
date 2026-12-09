@@ -254,7 +254,6 @@ export default function StoreCreditAnalyticsPage() {
             margin-inline: auto;
             padding: 8px 0 32px;
             color: var(--ppa-ink);
-            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             font-size: 13px;
           }
           .pp-analytics *, .pp-analytics *::before, .pp-analytics *::after { box-sizing: border-box; }
