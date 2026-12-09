@@ -94,7 +94,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         AND "issuedAt" < ${bounds.endExclusive}
     `,
     db.creditReversal.count({
-      where: { shop, status: { in: ["REVIEW_REQUIRED", "PROCESSING"] } },
+      where: { shop, status: "REVIEW_REQUIRED" },
     }),
     db.privacyRequest.count({
       where: {
@@ -312,13 +312,14 @@ function humanize(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function statusLabel(status: string) {
+function statusLabel(status: string, key?: string) {
   switch (status) {
     case "CONNECTED": return "Connected";
     case "CONFIGURED": return "Configured";
     case "NEEDS_ATTENTION": return "Needs attention";
     case "NOT_SET_UP": return "Not set up";
-    default: return "Unverified";
+    case "UNVERIFIED": return key === "widgets" ? "Check display" : "Check setup";
+    default: return "Check setup";
   }
 }
 
@@ -654,37 +655,37 @@ export default function Dashboard() {
           <article className="pp-overview-stat">
             <span className="pp-overview-stat-label">Orders rewarded</span>
             <strong className="pp-overview-stat-value">{data.ordersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Unique orders with an issued reward · Last 30 days</span>
+            <span className="pp-overview-stat-note">Orders that earned rewards · Last 30 days</span>
           </article>
           <article className="pp-overview-stat">
             <span className="pp-overview-stat-label">Customers rewarded</span>
             <strong className="pp-overview-stat-value">{data.customersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Unique customers with an issued reward · Last 30 days</span>
+            <span className="pp-overview-stat-note">Customers who earned rewards · Last 30 days</span>
           </article>
         </section>
 
         {hasPendingActions ? (
           <section className="pp-overview-section" aria-labelledby="pp-overview-attention-title">
             <div className="pp-overview-section-head">
-              <h2 className="pp-overview-section-title" id="pp-overview-attention-title">Needs attention</h2>
-              <span className="pp-overview-section-note">Items awaiting review or processing</span>
+              <h2 className="pp-overview-section-title" id="pp-overview-attention-title">Needs your attention</h2>
+              <span className="pp-overview-section-note">Items that need a quick review</span>
             </div>
             <div className="pp-overview-attention">
               {data.pendingRefundReviews > 0 ? (
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Refund reviews</span>
-                    <span className="pp-overview-attention-note">Refund reversals that are processing or require reconciliation.</span>
+                    <span className="pp-overview-attention-title">Refunds to review</span>
+                    <span className="pp-overview-attention-note">Some refunds need a quick check before the credit adjustment is complete.</span>
                   </div>
-                  <span className="pp-overview-count" aria-label={data.pendingRefundReviews + " refund reviews"}>{data.pendingRefundReviews}</span>
+                  <span className="pp-overview-count" aria-label={data.pendingRefundReviews + " refunds to review"}>{data.pendingRefundReviews}</span>
                   <Link className="pp-overview-link" to="/app/reversals">Review refunds</Link>
                 </div>
               ) : null}
               {data.pendingPrivacyRequests > 0 ? (
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Privacy requests</span>
-                    <span className="pp-overview-attention-note">Customer data requests that have not been completed.</span>
+                    <span className="pp-overview-attention-title">Customer data requests</span>
+                    <span className="pp-overview-attention-note">Customer requests waiting for a response.</span>
                   </div>
                   <span className="pp-overview-count" aria-label={data.pendingPrivacyRequests + " pending privacy requests"}>{data.pendingPrivacyRequests}</span>
                   <Link className="pp-overview-link" to="/app/privacy-requests">Review requests</Link>
@@ -693,31 +694,31 @@ export default function Dashboard() {
               {data.pendingWebhookIssues > 0 ? (
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Webhook issues</span>
-                    <span className="pp-overview-attention-note">Failed or review-required Shopify events need investigation.</span>
+                    <span className="pp-overview-attention-title">Store update issues</span>
+                    <span className="pp-overview-attention-note">Some store updates need checking.</span>
                   </div>
-                  <span className="pp-overview-count" aria-label={data.pendingWebhookIssues + " webhook issues"}>{data.pendingWebhookIssues}</span>
-                  <Link className="pp-overview-link" to="/app/operations">Open operations</Link>
+                  <span className="pp-overview-count" aria-label={data.pendingWebhookIssues + " store update issues"}>{data.pendingWebhookIssues}</span>
+                  <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
                 </div>
               ) : null}
               {data.pendingNotificationIssues > 0 ? (
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Customer email delivery</span>
-                    <span className="pp-overview-attention-note">Failed or bounced customer notifications need review.</span>
+                    <span className="pp-overview-attention-title">Reward email issues</span>
+                    <span className="pp-overview-attention-note">Some reward emails could not be delivered.</span>
                   </div>
                   <span className="pp-overview-count" aria-label={data.pendingNotificationIssues + " customer email issues"}>{data.pendingNotificationIssues}</span>
-                  <Link className="pp-overview-link" to="/app/operations">Open operations</Link>
+                  <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
                 </div>
               ) : null}
               {data.pendingBillingUsageReviews > 0 ? (
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Billing usage reviews</span>
-                    <span className="pp-overview-attention-note">Usage events need reconciliation before they can be submitted.</span>
+                    <span className="pp-overview-attention-title">Billing items to review</span>
+                    <span className="pp-overview-attention-note">Some billing activity needs a quick check.</span>
                   </div>
                   <span className="pp-overview-count" aria-label={data.pendingBillingUsageReviews + " billing usage reviews"}>{data.pendingBillingUsageReviews}</span>
-                  <Link className="pp-overview-link" to="/app/operations">Open operations</Link>
+                  <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
                 </div>
               ) : null}
             </div>
@@ -767,7 +768,7 @@ export default function Dashboard() {
                     <span className="pp-overview-setup-detail">{item.description}</span>
                   </div>
                   <div className="pp-overview-setup-side">
-                    <span className={statusClass(item.status)}>{statusLabel(item.status)}</span>
+                    <span className={statusClass(item.status)}>{statusLabel(item.status, item.key)}</span>
                     <Link className="pp-overview-link" to={item.href}>{item.action}</Link>
                   </div>
                 </article>
@@ -783,7 +784,7 @@ export default function Dashboard() {
           </div>
           {data.activityUnavailable ? (
             <div className="pp-overview-empty">
-              <span>Shopify Store Credit activity could not be loaded right now.</span>
+              <span>Recent Store Credit activity is temporarily unavailable.</span>
               <Link className="pp-overview-link" to="/app/analytics">Open Transactions</Link>
             </div>
           ) : data.recentTransactions.length > 0 ? (
@@ -814,26 +815,26 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="pp-overview-empty">
-              <span>No Shopify Store Credit transactions were found in the last 30 days.</span>
+              <span>No Store Credit activity was found in the last 30 days.</span>
             </div>
           )}
         </section>
 
         <p className="pp-overview-footnote">
-          Credit issued shows reward credits confirmed as issued to Shopify Store Credit during the last 30 days. It is activity, not the current available balance held by each customer.
+          Credit issued is the total reward credit added during the last 30 days. It is activity, not the balance currently held by customers.
         </p>
         {data.activityCoverageIncomplete ? (
           <p className="pp-overview-caveat" role="note">
-            Recent activity coverage is partial. {data.activityCoverage?.cappedAccountCount
-              ? data.activityCoverage.cappedAccountCount + " older Store Credit account(s) were not queried. "
+            Some recent Store Credit activity may be missing. {data.activityCoverage?.cappedAccountCount
+              ? data.activityCoverage.cappedAccountCount + " older customer account(s) were not included. "
               : ""}
             {data.activityCoverage?.failedAccountCount
-              ? data.activityCoverage.failedAccountCount + " account history read(s) failed. "
+              ? data.activityCoverage.failedAccountCount + " account history(ies) could not be loaded. "
               : ""}
             {data.activityCoverage?.incompleteHistoryCount
-              ? data.activityCoverage.incompleteHistoryCount + " account history read(s) reached the dashboard's one-page limit. "
+              ? data.activityCoverage.incompleteHistoryCount + " account history(ies) have more activity to load. "
               : ""}
-            Open Transactions for detailed coverage diagnostics.
+            View Transactions for more details.
           </p>
         ) : null}
       </main>
