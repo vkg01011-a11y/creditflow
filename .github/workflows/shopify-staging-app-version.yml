@@ -1,0 +1,81 @@
+name: Shopify staging app version
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_registration:
+        description: "Confirm the Shopify app registration linked by shopify.app.toml is dedicated to staging and is not used by production stores."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shopify-staging-app-version
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging-app-version:
+    name: Validate and release Pikmora Perks staging version
+    if: github.ref == 'refs/heads/staging/shopify-app-release' && inputs.confirm_staging_registration == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
+
+    steps:
+      - name: Check out the isolated staging release branch
+        uses: actions/checkout@v4
+        with:
+          ref: staging/shopify-app-release
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify staging-only app configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -F 'name = "Pikmora Perks"' shopify.app.toml
+          grep -F 'application_url = "https://creditflow-staging-web.onrender.com"' shopify.app.toml
+          grep -F 'url = "/api/promotional-widgets"' shopify.app.toml
+          if [ -f shopify.app.production.toml ]; then
+            echo "Unexpected production app config in the staging release checkout." >&2
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/staging/shopify-app-release" ]; then
+            echo "Refusing to deploy Shopify app versions outside the isolated staging release branch." >&2
+            exit 1
+          fi
+
+      - name: Require the app-scoped Shopify service account token
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SHOPIFY_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+            echo "Missing GitHub Actions secret SHOPIFY_SERVICE_ACCOUNT_TOKEN." >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Shopify CLI
+        run: npm install --global @shopify/cli@latest
+
+      - name: Validate Shopify app configuration
+        run: shopify app config validate --json
+
+      - name: Deploy and release the staging app version
+        run: |
+          shopify app deploy \
+            --allow-updates \
+            --source-control-url "https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+
+      - name: Verify the released app version list
+        run: shopify app versions list --json
