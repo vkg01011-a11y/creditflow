@@ -1710,3 +1710,374 @@ body {
 @media (max-width: 620px) {
   .pp-setup-note { margin-top: -3px; }
 }
+
+
+/* --------------------------------------------------------------------------
+   Pikmora Perks universal design system
+   Neutral surfaces, one typeface, consistent controls and restrained purple.
+   -------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --pp-deep-purple: #6b46b8;
+  --pp-purple: #6b46b8;
+  --pp-violet: #6b46b8;
+  --pp-pink: #6b46b8;
+  --pp-orange: #6b46b8;
+  --pp-ink: #202223;
+  --pp-muted: #6b7280;
+  --pp-surface: #ffffff;
+  --pp-surface-soft: #f7f7f7;
+  --pp-border: #e5e5e5;
+  --pp-border-strong: #d6d6d6;
+  --pp-shadow-card: none;
+  --pp-focus: #6b46b8;
+  --cf-ui-ink: #202223;
+  --cf-ui-muted: #6b7280;
+  --cf-ui-soft: #f7f7f7;
+  --cf-ui-line: #e5e5e5;
+  --cf-ui-line-strong: #d6d6d6;
+  --cf-ui-accent: #6b46b8;
+  --cf-ui-accent-soft: #f3effa;
+  --cf-ui-mint: #287a50;
+  --cf-ui-coral: #b4534b;
+  --cf-ui-amber: #95651e;
+  --cf-ui-radius: 10px;
+  --cf-ui-shadow: none;
+}
+
+html,
+body {
+  min-height: 100%;
+  background: #f7f7f7 !important;
+  color: #202223 !important;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(
+  .pp-overview, .pp-overview *,
+  .pp-analytics, .pp-analytics *,
+  .pp-settings, .pp-settings *,
+  .pp-setup, .pp-setup *,
+  .cf-dashboard, .cf-dashboard *,
+  .cf-billing, .cf-billing *,
+  .cfs-page, .cfs-page *,
+  .cfa-page, .cfa-page *,
+  .cfe-page, .cfe-page *,
+  .cfsim, .cfsim *,
+  .cfo-page, .cfo-page *,
+  .cfr-page, .cfr-page *,
+  .cfp-page, .cfp-page *,
+  .cf-support, .cf-support *
+) {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+:where(
+  .pp-overview, .pp-analytics, .pp-settings, .pp-setup,
+  .cf-dashboard, .cf-billing, .cfs-page, .cfa-page,
+  .cfe-page, .cfsim, .cfo-page, .cfr-page, .cfp-page,
+  .cf-support, .cfpw-page
+) {
+  color: #202223 !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+:where(
+  .pp-overview, .pp-analytics, .pp-settings, .pp-setup,
+  .cf-dashboard, .cf-billing, .cfs-page, .cfa-page,
+  .cfe-page, .cfsim, .cfo-page, .cfr-page, .cfp-page,
+  .cf-support, .cfpw-page
+) :where(p, label, input, select, textarea, button, td, th) {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+:where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfe-page, .cfsim, .cfo-page, .cfr-page, .cfp-page, .cf-billing, .cfs-page) :where(input, select, textarea, button) {
+  border-radius: 8px;
+}
+
+:where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfe-page, .cfsim, .cfo-page, .cfr-page, .cfp-page, .cf-billing, .cfs-page) :where(input, select, textarea) {
+  border-color: #d6d6d6 !important;
+  background-color: #ffffff !important;
+  color: #202223 !important;
+}
+
+:where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfe-page, .cfsim, .cfo-page, .cfr-page, .cfp-page, .cf-billing, .cfs-page) :where(input, select, textarea):focus {
+  border-color: #6b46b8 !important;
+  outline: 2px solid rgba(107, 70, 184, .16) !important;
+  outline-offset: 1px;
+  box-shadow: none !important;
+}
+
+/* Neutralize decorative gradients and tinted card treatments. */
+.cf-dashboard--refined .cf-overview-head,
+.cf-billing .cf-billing-hero,
+.cfs-page .cfs-hero,
+.cfa-page .cfa-head,
+.pp-setup-hero {
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid #e5e5e5 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+.cf-dashboard--refined .cf-overview-head::after { display: none !important; }
+.cf-dashboard--refined .cf-overview-title,
+.cf-billing .cf-billing-title,
+.cfs-page .cfs-title,
+.cfa-page .cfa-title,
+.pp-setup-hero h1 {
+  color: #202223 !important;
+}
+.cf-dashboard--refined .cf-overview-kicker,
+.cf-billing .cf-billing-kicker,
+.cfs-page .cfs-eyebrow,
+.cfa-page .cfa-kicker {
+  color: #6b7280 !important;
+}
+
+:where(
+  .pp-overview-stat, .pp-overview-section,
+  .ppa-summary-card, .ppa-history, .ppa-toolbar, .ppa-details-panel,
+  .cf-dashboard--refined .cf-stat-card, .cf-dashboard--refined .cf-panel,
+  .cf-billing .cf-billing-card, .cf-billing .cf-plan,
+  .cfs-page .cfs-panel, .cfa-page .cfa-stat, .cfa-page .cfa-list,
+  .cfe-page .cfe-card, .cfe-page .cfe-panel,
+  .cfsim .cfsim-card, .cfo-page .cfo-card, .cfo-page .cfo-panel,
+  .cfr-page .cfr-stat, .cfp-page .cfp-panel,
+  .pps-card, .pps-advanced, .pp-setup-card,
+  .cfpw-placement-card, .cfpw-preview-panel, .cfpw-editor
+) {
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: #e5e5e5 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+.cf-dashboard--refined .cf-stat-card:nth-child(n),
+.cf-billing .cf-billing-stat:nth-child(n),
+.cf-billing .cf-plan:nth-child(n),
+.cfa-page .cfa-stat:nth-child(n),
+.cfe-page .cfe-card:nth-child(n),
+.cfo-page .cfo-card:nth-child(n),
+.cfr-page .cfr-stat:nth-child(n),
+.cfe-page .cfe-preview,
+.cfo-page .cfo-config,
+.cfa-page .cfa-info,
+.cfe-page .cfe-notice,
+.cfsim .cfsim-note,
+.cfp-page .cfp-privacy-note {
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: #e5e5e5 !important;
+  color: #6b7280;
+  box-shadow: none !important;
+}
+.cf-billing .cf-billing-note { background: #ffffff !important; color: #6b7280 !important; border-color: #e5e5e5 !important; }
+.pp-setup-progress,
+.pp-setup-hero--complete,
+.pp-native-credit-note,
+.pp-connection-row,
+.pp-scope-row,
+.pp-probe-card,
+.pp-setup-guidance,
+.pp-setup-summary,
+.pp-setup-details {
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: #e5e5e5 !important;
+  box-shadow: none !important;
+}
+.pp-setup-step,
+.pp-native-credit-mark,
+.pp-progress-track > span { background: #6b46b8 !important; background-image: none !important; color: #ffffff !important; }
+
+:where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfe-page, .cfo-page, .cfr-page, .cfp-page, .cf-billing, .cfs-page) :where(a) {
+  color: #6b46b8;
+}
+:where(.pp-button--primary, .ppa-button, .cfa-button--primary, .cfe-save, .cfsim-button, .cf-billing-button, .cfs-step-action, .cf-support-submit, .cfpw-button--primary) {
+  background: #6b46b8 !important;
+  background-image: none !important;
+  border-color: #6b46b8 !important;
+  border-radius: 8px !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-weight: 600;
+}
+:where(.pp-button--primary, .ppa-button, .cfa-button--primary, .cfe-save, .cfsim-button, .cf-billing-button, .cfs-step-action, .cf-support-submit, .cfpw-button--primary):hover {
+  background: #57379b !important;
+  border-color: #57379b !important;
+  color: #ffffff !important;
+}
+:where(.ppa-preset, .ppa-filter, .cfa-tab, .cfa-logic-btn, .cfpw-placement-card) { transition: background-color .14s ease, border-color .14s ease, color .14s ease; }
+.ppa-preset[aria-current="page"],
+.ppa-filter[aria-current="page"],
+.cfa-tab[aria-pressed="true"],
+.cfa-logic-btn[aria-pressed="true"],
+.cfa-reward-type-card.is-selected,
+.cfpw-placement-card.is-selected {
+  background: #f3effa !important;
+  background-image: none !important;
+  border-color: #d8cceb !important;
+  color: #4d3287 !important;
+}
+:where(.pp-overview-link, .pp-overview-action, .pps-card-arrow, .cfp-export) { color: #6b46b8 !important; }
+
+/* Overview: readable type and a compact merchant-first dashboard. */
+.pp-overview { gap: 14px !important; padding: 4px 0 24px !important; }
+.pp-overview-head { border-color: #e5e5e5 !important; }
+.pp-overview-title { color: #202223 !important; font-size: 25px !important; font-weight: 650 !important; letter-spacing: -.035em !important; }
+.pp-overview-description { color: #6b7280 !important; font-size: 14px !important; }
+.pp-overview-eyebrow, .pp-overview-store { color: #6b7280 !important; font-size: 12px !important; }
+.pp-overview-period { color: #6b7280 !important; font-size: 12px !important; }
+.pp-overview-stat { min-height: 104px !important; padding: 14px 16px !important; border-color: #e5e5e5 !important; border-radius: 10px !important; box-shadow: none !important; }
+.pp-overview-stat-label { color: #6b7280 !important; font-size: 13px !important; }
+.pp-overview-stat-value { color: #202223 !important; font-size: clamp(21px, 2vw, 26px) !important; font-weight: 650 !important; }
+.pp-overview-stat-note { color: #6b7280 !important; font-size: 12px !important; }
+.pp-overview-section-head { border-color: #e5e5e5 !important; }
+.pp-overview-section-title { color: #202223 !important; font-size: 16px !important; font-weight: 650 !important; }
+.pp-overview-section-note { color: #6b7280 !important; font-size: 12px !important; }
+.pp-overview-attention-row, .pp-overview-program, .pp-overview-setup-item { padding: 11px 14px !important; }
+.pp-overview-attention-title, .pp-overview-program-name { color: #202223 !important; font-size: 13px !important; font-weight: 620 !important; }
+.pp-overview-attention-note, .pp-overview-program-meta, .pp-overview-setup-detail { color: #6b7280 !important; font-size: 12px !important; line-height: 1.45 !important; }
+.pp-overview-reward, .pp-overview-setup-label { color: #202223 !important; font-size: 13px !important; }
+.pp-overview-link { font-size: 12px !important; }
+.pp-overview-count { min-width: 26px !important; height: 26px !important; border-color: #ead9af !important; background: #fff8e8 !important; color: #815a1f !important; }
+.pp-status { font-size: 11px !important; }
+.pp-overview-empty { min-height: 64px !important; color: #6b7280 !important; font-size: 13px !important; }
+.pp-overview-table { font-size: 13px !important; }
+.pp-overview-table th { background: #f7f7f7 !important; color: #6b7280 !important; font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; }
+.pp-overview-table td { color: #374151 !important; font-size: 13px !important; }
+.pp-overview-table td:last-child { font-weight: 620 !important; }
+.pp-overview-kind { color: #6b7280 !important; font-size: 12px !important; }
+.pp-overview-footnote, .pp-overview-caveat { color: #6b7280 !important; font-size: 12px !important; }
+.pp-overview-caveat { background: #fffaf0 !important; border-color: #ead9af !important; }
+
+/* Transactions: consistent cards, compact balance helper and clear controls. */
+.pp-analytics { gap: 14px !important; padding: 4px 0 28px !important; }
+.ppa-title { margin: 0 0 3px; color: #202223; font-size: 25px; font-weight: 650; letter-spacing: -.035em; line-height: 1.2; }
+.ppa-intro { color: #6b7280 !important; font-size: 14px !important; }
+.ppa-toolbar { border-color: #e5e5e5 !important; border-radius: 10px !important; background: #ffffff !important; box-shadow: none !important; gap: 12px 16px !important; }
+.ppa-date-presets { gap: 4px !important; }
+.ppa-preset { color: #4b5563 !important; font-size: 13px !important; }
+.ppa-date-fields { gap: 8px !important; }
+.ppa-field { min-width: 132px !important; }
+.ppa-field label { color: #374151 !important; font-size: 13px !important; }
+.ppa-field input { min-height: 40px !important; font-size: 13px !important; }
+.ppa-timezone-note { margin: -7px 1px 0; color: #6b7280; font-size: 12px; }
+.ppa-summary-grid { gap: 10px !important; }
+.ppa-summary-card { min-height: 142px !important; padding: 15px 16px !important; gap: 9px !important; border-color: #e5e5e5 !important; border-radius: 10px !important; background: #ffffff !important; box-shadow: none !important; }
+.ppa-summary-card::before, .ppa-summary-card:nth-child(n)::before { height: 2px !important; background: #e5e5e5 !important; }
+.ppa-summary-title { color: #202223 !important; font-size: 14px !important; font-weight: 620 !important; line-height: 1.35 !important; }
+.ppa-metric-value-row strong { color: #202223 !important; font-size: clamp(21px, 2vw, 26px) !important; font-weight: 650 !important; }
+.ppa-metric-value-row span { color: #6b7280 !important; font-size: 12px !important; }
+.ppa-summary-foot { color: #6b7280 !important; font-size: 12px !important; line-height: 1.45 !important; }
+.ppa-note { color: #6b7280 !important; font-size: 12px !important; }
+.ppa-balance-help { display: grid; gap: 5px; margin: auto 0 0; color: #6b7280; font-size: 12px; line-height: 1.45; }
+.ppa-balance-help summary { width: fit-content; cursor: pointer; color: #6b46b8; font-size: 12px; font-weight: 600; text-underline-offset: 2px; }
+.ppa-balance-help p { margin: 0; color: #6b7280; font-size: 12px; line-height: 1.5; }
+.ppa-search-copy { display: grid; gap: 2px; min-width: 154px; }
+.ppa-search-form label { color: #202223 !important; font-size: 13px !important; font-weight: 620 !important; }
+.ppa-search-note { color: #6b7280; font-size: 12px; line-height: 1.35; }
+.ppa-search-input { width: min(310px, 30vw) !important; min-height: 40px !important; font-size: 13px !important; }
+.ppa-search-form { gap: 8px !important; }
+.ppa-history { border-color: #e5e5e5 !important; border-radius: 10px !important; box-shadow: none !important; }
+.ppa-history-heading h2 { color: #202223 !important; font-size: 18px !important; }
+.ppa-history-heading p { color: #6b7280 !important; font-size: 12px !important; }
+.ppa-filter-row { background: #ffffff !important; border-color: #e5e5e5 !important; flex-wrap: wrap !important; overflow-x: visible !important; }
+.ppa-filter { font-size: 13px !important; }
+.ppa-table { min-width: 0 !important; table-layout: fixed !important; font-size: 13px !important; }
+.ppa-table th { background: #f7f7f7 !important; color: #6b7280 !important; font-size: 12px !important; font-weight: 620 !important; letter-spacing: 0 !important; text-transform: none !important; }
+.ppa-table th:nth-child(1) { width: 25%; }
+.ppa-table th:nth-child(2) { width: 39%; }
+.ppa-table th:nth-child(3) { width: 16%; }
+.ppa-table th:nth-child(4) { width: 20%; text-align: right; }
+.ppa-table td { color: #374151 !important; font-size: 13px !important; }
+.ppa-table td:nth-child(1) { white-space: nowrap; }
+.ppa-table td:nth-child(2) { white-space: normal; }
+.ppa-table td:nth-child(4), .ppa-table th:nth-child(4) { text-align: right !important; }
+.ppa-activity-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ppa-activity-cell .ppa-transaction-description { min-width: 0; }
+.ppa-mobile-transaction { border-color: #e5e5e5 !important; }
+.ppa-pagination { border-color: #e5e5e5 !important; }
+.ppa-page-link { border-color: #d6d6d6 !important; color: #6b46b8 !important; }
+.ppa-warning { border-color: #ead9af !important; background: #fffaf0 !important; color: #805c22 !important; }
+.ppa-details-panel { border-color: #e5e5e5 !important; background: #ffffff !important; }
+.ppa-title, .ppa-history-heading h2 { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; }
+
+@media (max-width: 1050px) {
+  .ppa-search-input { width: min(100%, 360px) !important; }
+}
+@media (max-width: 680px) {
+  .pp-overview { gap: 11px !important; }
+  .pp-overview-title { font-size: 23px !important; }
+  .pp-overview-description { font-size: 13px !important; }
+  .pp-overview-stat-label { font-size: 12px !important; }
+  .pp-overview-stat-note { font-size: 11px !important; }
+  .pp-overview-table td { font-size: 12px !important; }
+  .pp-analytics { gap: 12px !important; }
+  .ppa-title { font-size: 23px !important; }
+  .ppa-toolbar { padding: 12px !important; }
+  .ppa-date-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ppa-summary-card { min-height: 130px !important; padding: 12px !important; }
+  .ppa-summary-title { font-size: 12px !important; }
+  .ppa-summary-foot, .ppa-note { font-size: 11px !important; }
+  .ppa-search-form { grid-template-columns: minmax(0, 1fr) auto !important; }
+  .ppa-search-copy { grid-column: 1 / -1; }
+  .ppa-search-input { width: 100% !important; min-width: 0 !important; }
+  .ppa-search-form .ppa-button { min-width: 76px; }
+}
+
+/* Rewards, Widgets and Settings retain one shared type, spacing and actions. */
+.pp-settings { gap: 16px !important; padding: 6px 0 28px !important; }
+.pps-heading h1 { color: #202223 !important; font-size: 25px !important; letter-spacing: -.035em !important; }
+.pps-heading p { color: #6b7280 !important; font-size: 14px !important; }
+.pps-card { border-color: #e5e5e5 !important; border-radius: 10px !important; box-shadow: none !important; }
+.pps-card h2 { color: #202223 !important; font-size: 15px !important; }
+.pps-card p { color: #6b7280 !important; font-size: 13px !important; }
+.pps-advanced summary, .pps-advanced-list a { color: #4b5563 !important; font-size: 13px !important; }
+.cfa-page { gap: 16px !important; }
+.cfa-page .cfa-title, .cf-billing .cf-billing-title, .cfs-page .cfs-title { color: #202223 !important; font-size: 25px !important; letter-spacing: -.035em !important; }
+.cfa-page .cfa-subtitle, .cf-billing .cf-billing-copy, .cfs-page .cfs-lead { color: #6b7280 !important; font-size: 14px !important; }
+.cfa-page .cfa-stat-label, .cfa-page .cfa-stat-note, .cfa-page .cfa-muted, .cfa-page .cfa-help { color: #6b7280 !important; font-size: 12px !important; }
+.cfa-page .cfa-table { font-size: 13px !important; }
+.cfa-page .cfa-table th { background: #f7f7f7 !important; color: #6b7280 !important; font-size: 12px !important; letter-spacing: 0 !important; }
+.cfa-page .cfa-table td { font-size: 13px !important; }
+.cfa-page .cfa-modal { border-color: #e5e5e5 !important; border-radius: 10px !important; box-shadow: 0 12px 30px rgba(0,0,0,.12) !important; }
+.cfo-page .cfo-label, .cfo-page .cfo-muted { color: #6b7280 !important; font-size: 12px !important; }
+.cfo-page .cfo-panel-title { color: #202223 !important; font-size: 15px !important; }
+.cfo-page .cfo-table { font-size: 13px !important; }
+.cfo-page .cfo-table th { background: #f7f7f7 !important; color: #6b7280 !important; font-size: 12px !important; }
+.cfo-page .cfo-table td { font-size: 13px !important; }
+.cfe-page .cfe-muted, .cfe-page .cfe-note, .cfe-page .cfe-hint { color: #6b7280 !important; font-size: 12px !important; }
+.cfsim .cfsim-intro, .cfr-page .cfr-intro, .cfp-page .cfp-intro { color: #6b7280 !important; font-size: 14px !important; }
+.cfsim .cfsim-help, .cfsim .cfsim-note { font-size: 12px !important; }
+.cfpw-page { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; color: #202223 !important; }
+.cfpw-page :where(input, select, textarea, button) { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; }
+.cfpw-page .cfpw-workspace-title h2, .cfpw-page .cfpw-workspace-section-heading h3 { color: #202223 !important; }
+.cfpw-page .cfpw-workspace-title p, .cfpw-page .cfpw-workspace-section-heading p { color: #6b7280 !important; }
+.cfpw-page .cfpw-button--primary { background: #6b46b8 !important; border-color: #6b46b8 !important; color: #ffffff !important; }
+.cfpw-page .cfpw-placement-pill { background: #f3effa !important; border-color: #e5e5e5 !important; color: #4d3287 !important; }
+.cfpw-page .cfpw-preview-panel, .cfpw-page .cfpw-editor { border-color: #e5e5e5 !important; border-radius: 10px !important; box-shadow: none !important; }
+
+/* The storefront widget preview keeps its merchant-selected typography. */
+:where(.cfpw-live-widget, .cfpw-live-widget *, .cfpw-preview-native, .cfpw-preview-native *) {
+  font-family: revert !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfpw-page) *,
+  :where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfpw-page) *::before,
+  :where(.pp-overview, .pp-analytics, .pp-settings, .pp-setup, .cfa-page, .cfpw-page) *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
