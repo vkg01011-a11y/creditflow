@@ -41,6 +41,13 @@ function shortCommit(value: string) {
 
 export default function App() {
   const buildInfo = useLoaderData<typeof loader>();
+  // This constant is intentionally referenced in the client component so the
+  // SHA is embedded in the browser bundle, not only the server loader bundle.
+  const compiledClientCommit = __APP_BUILD_COMMIT__ || "unknown";
+  const clientBundleMatchesServer =
+    buildInfo.frontendBundleVerified &&
+    compiledClientCommit !== "unknown" &&
+    compiledClientCommit === buildInfo.frontendCommit;
 
   return (
     <html lang="en">
@@ -62,12 +69,12 @@ export default function App() {
           <footer
             id="pp-build-diagnostic"
             className="pp-build-diagnostic"
-            data-frontend-build={buildInfo.frontendCommit}
-            data-frontend-verified={buildInfo.frontendBundleVerified ? "true" : "false"}
+            data-frontend-build={compiledClientCommit}
+            data-frontend-verified={clientBundleMatchesServer ? "true" : "false"}
             data-server-build={buildInfo.serverCommit}
             aria-label="Staging build version"
           >
-            Staging build · Frontend {shortCommit(buildInfo.frontendCommit)} ({buildInfo.frontendBundleVerified ? "bundle verified" : "bundle unverified"}) · Server {shortCommit(buildInfo.serverCommit)}
+            Staging build · Frontend {shortCommit(compiledClientCommit)} ({clientBundleMatchesServer ? "bundle verified" : "bundle mismatch"}) · Server {shortCommit(buildInfo.serverCommit)}
           </footer>
         ) : null}
         <ScrollRestoration />
