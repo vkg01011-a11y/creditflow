@@ -1,5 +1,10 @@
 FROM node:22-bookworm-slim
 
+# Render exposes reserved deploy metadata as Docker build args.
+# Declare the non-secret values so Vite can embed the exact frontend revision.
+ARG RENDER_GIT_COMMIT
+ARG RENDER_SERVICE_ID
+
 WORKDIR /app
 
 # Prisma's Linux query engine needs OpenSSL libraries. Install them explicitly
@@ -14,7 +19,8 @@ RUN npm ci
 COPY . .
 
 RUN npx prisma generate
-RUN npm run build
+RUN npm run build \
+  && npm run verify:build-commit
 
 ENV NODE_ENV=production
 ENV PORT=3000

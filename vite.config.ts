@@ -35,7 +35,16 @@ if (host === "localhost") {
   };
 }
 
+const STAGING_RENDER_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
 const appBuildCommit = process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || "unknown";
+const isStagingRenderBuild = process.env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE_ID;
+
+if (isStagingRenderBuild && !/^[a-f0-9]{40}$/i.test(appBuildCommit)) {
+  throw new Error(
+    "Staging frontend build requires a 40-character RENDER_GIT_COMMIT. " +
+      "Declare RENDER_GIT_COMMIT as a Docker ARG so Vite can embed the exact revision.",
+  );
+}
 
 export default defineConfig({
   define: {

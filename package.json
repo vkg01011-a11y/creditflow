@@ -21,7 +21,8 @@
     "typecheck": "react-router typegen && tsc --noEmit",
     "test": "node --test",
     "worker:once": "node scripts/worker-once.mjs",
-    "build:promotional-widgets": "node scripts/build-promotional-widgets.mjs"
+    "build:promotional-widgets": "node scripts/build-promotional-widgets.mjs",
+    "verify:build-commit": "node scripts/verify-build-commit.mjs"
   },
   "type": "module",
   "engines": {

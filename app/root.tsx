@@ -1,13 +1,26 @@
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
+import { readClientBuildVerification } from "./services/build-info.server";
 import type { HeadersFunction, MetaFunction } from "react-router";
 import "./styles/creditflow-ui.css";
 
 const STAGING_RENDER_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
 
-export const loader = () => ({
-  isStaging: process.env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE_ID,
-  serverCommit: process.env.RENDER_GIT_COMMIT || "unknown",
-});
+export const loader = async () => {
+  const isStaging = process.env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE_ID;
+  const serverCommit = process.env.RENDER_GIT_COMMIT || "unknown";
+  const buildVerification = isStaging ? await readClientBuildVerification() : null;
+  const frontendCommit = buildVerification?.commit || __APP_BUILD_COMMIT__ || "unknown";
+
+  return {
+    isStaging,
+    serverCommit,
+    frontendCommit,
+    frontendBundleVerified:
+      buildVerification?.verified === true &&
+      buildVerification.commit === frontendCommit &&
+      frontendCommit !== "unknown",
+  };
+};
 
 export const headers: HeadersFunction = () => {
   const responseHeaders = new Headers();
@@ -49,11 +62,12 @@ export default function App() {
           <footer
             id="pp-build-diagnostic"
             className="pp-build-diagnostic"
-            data-frontend-build={__APP_BUILD_COMMIT__}
+            data-frontend-build={buildInfo.frontendCommit}
+            data-frontend-verified={buildInfo.frontendBundleVerified ? "true" : "false"}
             data-server-build={buildInfo.serverCommit}
             aria-label="Staging build version"
           >
-            Staging build · Frontend {shortCommit(__APP_BUILD_COMMIT__)} · Server {shortCommit(buildInfo.serverCommit)}
+            Staging build · Frontend {shortCommit(buildInfo.frontendCommit)} ({buildInfo.frontendBundleVerified ? "bundle verified" : "bundle unverified"}) · Server {shortCommit(buildInfo.serverCommit)}
           </footer>
         ) : null}
         <ScrollRestoration />

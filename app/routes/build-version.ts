@@ -1,4 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
+import { readClientBuildVerification } from "../services/build-info.server";
 
 const EXPECTED_STAGING_ORIGIN = "https://creditflow-staging-web.onrender.com";
 const EXPECTED_STAGING_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
@@ -14,7 +15,7 @@ function originOf(value: string | undefined) {
   }
 }
 
-export const loader = ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request }: LoaderFunctionArgs) => {
   if (process.env.RENDER_SERVICE_ID !== EXPECTED_STAGING_SERVICE_ID) {
     return new Response("Not found", {
       status: 404,
@@ -25,7 +26,12 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
     });
   }
 
-  const frontendBuildCommit = __APP_BUILD_COMMIT__ || "unknown";
+  const buildVerification = await readClientBuildVerification();
+  const frontendBuildCommit = buildVerification?.commit || __APP_BUILD_COMMIT__ || "unknown";
+  const frontendAssetVerified =
+    buildVerification?.verified === true &&
+    buildVerification.commit === frontendBuildCommit &&
+    frontendBuildCommit !== "unknown";
   const serverCommit = process.env.RENDER_GIT_COMMIT || "unknown";
   const shopifyAppUrl = process.env.SHOPIFY_APP_URL || null;
   const renderExternalUrl = process.env.RENDER_EXTERNAL_URL || null;
@@ -39,7 +45,14 @@ export const loader = ({ request }: LoaderFunctionArgs) => {
       environment: process.env.NODE_ENV || "unknown",
       frontendBuildCommit,
       serverCommit,
-      frontendMatchesServer: frontendBuildCommit !== "unknown" && frontendBuildCommit === serverCommit,
+      frontendMatchesServer: frontendAssetVerified && frontendBuildCommit === serverCommit,
+      frontendAssetVerification: {
+        verified: frontendAssetVerified,
+        serviceId: buildVerification?.serviceId || null,
+        clientAssetsContainingCommit: buildVerification?.clientAssetsContainingCommit || [],
+        serverBundleContainsCommit: buildVerification?.serverBundleContainsCommit === true,
+        verifiedAt: buildVerification?.verifiedAt || null,
+      },
       render: {
         serviceId: renderServiceId,
         serviceName: process.env.RENDER_SERVICE_NAME || null,
