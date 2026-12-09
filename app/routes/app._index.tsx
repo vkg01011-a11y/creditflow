@@ -316,7 +316,7 @@ function statusLabel(status: string, key?: string) {
   switch (status) {
     case "CONNECTED": return "Connected";
     case "CONFIGURED": return "Configured";
-    case "NEEDS_ATTENTION": return "Needs attention";
+    case "NEEDS_ATTENTION": return "Needs your attention";
     case "NOT_SET_UP": return "Not set up";
     case "UNVERIFIED": return key === "widgets" ? "Check display" : "Check setup";
     default: return "Check setup";
