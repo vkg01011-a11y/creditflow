@@ -361,7 +361,6 @@ export default function Dashboard() {
             gap: 15px;
             padding: 4px 0 24px;
             color: #27352d;
-            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
           }
           .pp-overview * { box-sizing: border-box; }
           .pp-overview-head {
