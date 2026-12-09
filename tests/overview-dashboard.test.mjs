@@ -19,6 +19,7 @@ test("overview setup uses verified connection and all required permission status
   });
 
   assert.equal(items.find((item) => item.key === "connection").status, "CONNECTED");
+  assert.deepEqual(items.map((item) => item.label), ["Shopify connected", "Shopify access", "Reward emails", "Storefront display"]);
   assert.equal(items.find((item) => item.key === "permissions").status, "NEEDS_ATTENTION");
   assert.equal(items.find((item) => item.key === "permissions").description, "1 of 2 Shopify permissions are ready.");
 });
