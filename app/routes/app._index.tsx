@@ -686,7 +686,7 @@ export default function Dashboard() {
                     <span className="pp-overview-attention-title">Customer data requests</span>
                     <span className="pp-overview-attention-note">Customer requests waiting for a response.</span>
                   </div>
-                  <span className="pp-overview-count" aria-label={data.pendingPrivacyRequests + " pending privacy requests"}>{data.pendingPrivacyRequests}</span>
+                  <span className="pp-overview-count" aria-label={data.pendingPrivacyRequests + " customer data requests"}>{data.pendingPrivacyRequests}</span>
                   <Link className="pp-overview-link" to="/app/privacy-requests">Review requests</Link>
                 </div>
               ) : null}
@@ -706,7 +706,7 @@ export default function Dashboard() {
                     <span className="pp-overview-attention-title">Reward email issues</span>
                     <span className="pp-overview-attention-note">Some reward emails could not be delivered.</span>
                   </div>
-                  <span className="pp-overview-count" aria-label={data.pendingNotificationIssues + " customer email issues"}>{data.pendingNotificationIssues}</span>
+                  <span className="pp-overview-count" aria-label={data.pendingNotificationIssues + " reward email issues"}>{data.pendingNotificationIssues}</span>
                   <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
                 </div>
               ) : null}
@@ -716,7 +716,7 @@ export default function Dashboard() {
                     <span className="pp-overview-attention-title">Billing items to review</span>
                     <span className="pp-overview-attention-note">Some billing activity needs a quick check.</span>
                   </div>
-                  <span className="pp-overview-count" aria-label={data.pendingBillingUsageReviews + " billing usage reviews"}>{data.pendingBillingUsageReviews}</span>
+                  <span className="pp-overview-count" aria-label={data.pendingBillingUsageReviews + " billing items to review"}>{data.pendingBillingUsageReviews}</span>
                   <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
                 </div>
               ) : null}
