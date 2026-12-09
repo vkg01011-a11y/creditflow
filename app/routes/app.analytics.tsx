@@ -248,10 +248,9 @@ export default function StoreCreditAnalyticsPage() {
             --ppa-purple: #5b35a6;
             --ppa-purple-dark: #452080;
             display: grid;
-            width: min(100%, 1440px);
-            max-width: 1440px;
+            width: 100%;
+            max-width: none;
             gap: 16px;
-            margin-inline: auto;
             padding: 8px 0 32px;
             color: var(--ppa-ink);
             font-size: 13px;
