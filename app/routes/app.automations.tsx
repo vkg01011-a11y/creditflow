@@ -1413,8 +1413,6 @@ export default function AutomationsPage() {
             --muted: #78827b;
             --border: #e4e9e5;
             --green: #315b48;
-            font-family: system-ui, -apple-system, BlinkMacSystemFont,
-              "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             display: grid;
             gap: 19px;
             padding: 8px 0 36px;
