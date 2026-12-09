@@ -25,10 +25,12 @@ app.use(compression());
 // Give every response a runtime commit marker. Keep fingerprinted build assets
 // immutable, but force documents and non-fingerprinted responses to revalidate.
 app.use((request, response, next) => {
-  response.setHeader("X-Pikmora-Build-Commit", process.env.RENDER_GIT_COMMIT || "unknown");
-  if (!request.path.startsWith("/assets/")) {
-    response.setHeader("Cache-Control", "no-store, max-age=0, must-revalidate");
-    response.setHeader("Pragma", "no-cache");
+  if (process.env.RENDER_SERVICE_ID === "srv-dc2k6dd9fdbs73fuf0d0") {
+    response.setHeader("X-Pikmora-Build-Commit", process.env.RENDER_GIT_COMMIT || "unknown");
+    if (!request.path.startsWith("/assets/")) {
+      response.setHeader("Cache-Control", "no-store, max-age=0, must-revalidate");
+      response.setHeader("Pragma", "no-cache");
+    }
   }
   next();
 });

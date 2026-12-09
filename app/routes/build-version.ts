@@ -15,6 +15,16 @@ function originOf(value: string | undefined) {
 }
 
 export const loader = ({ request }: LoaderFunctionArgs) => {
+  if (process.env.RENDER_SERVICE_ID !== EXPECTED_STAGING_SERVICE_ID) {
+    return new Response("Not found", {
+      status: 404,
+      headers: {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   const frontendBuildCommit = __APP_BUILD_COMMIT__ || "unknown";
   const serverCommit = process.env.RENDER_GIT_COMMIT || "unknown";
   const shopifyAppUrl = process.env.SHOPIFY_APP_URL || null;

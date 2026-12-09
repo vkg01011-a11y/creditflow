@@ -9,10 +9,12 @@ export const loader = () => ({
   serverCommit: process.env.RENDER_GIT_COMMIT || "unknown",
 });
 
-export const headers: HeadersFunction = () => ({
-  "Cache-Control": "no-store, max-age=0, must-revalidate",
-  Pragma: "no-cache",
-});
+export const headers: HeadersFunction = () => process.env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE_ID
+  ? {
+      "Cache-Control": "no-store, max-age=0, must-revalidate",
+      Pragma: "no-cache",
+    }
+  : {};
 
 export const meta: MetaFunction = () => [
   { title: "Pikmora Perks | Rewards. Retention. Repeat." },
