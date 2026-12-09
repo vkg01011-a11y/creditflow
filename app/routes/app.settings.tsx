@@ -40,7 +40,7 @@ export default function SettingsPage() {
     <s-page heading="Settings">
       <main className="pp-settings">
         <style>{`
-          .pp-settings{display:grid;gap:18px;padding:8px 0 40px;color:#29332c;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+          .pp-settings{display:grid;gap:18px;padding:8px 0 40px;color:#29332c;}
           .pp-settings *{box-sizing:border-box}
           .pps-heading h1{margin:0;color:#25342b;font-size:27px;font-weight:680;letter-spacing:-.05em}
           .pps-heading p{margin:7px 0 0;color:#778179;font-size:12px;line-height:1.6}
