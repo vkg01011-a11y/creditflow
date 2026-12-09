@@ -682,10 +682,14 @@ export default function StoreCreditAnalyticsPage() {
             .ppa-page-link { min-width: 62px; }
           }
           @media (max-width: 390px) {
-            .ppa-summary-grid { grid-template-columns: 1fr; }
-            .ppa-summary-card { min-height: 98px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-            .ppa-summary-card .ppa-metric-values { grid-column: 2; grid-row: 1 / span 2; }
-            .ppa-summary-foot { grid-column: 1; }
+            .ppa-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+            .ppa-summary-card { min-height: 116px; gap: 7px; padding: 10px 9px; }
+            .ppa-summary-title { font-size: 10px; }
+            .ppa-summary-card .ppa-metric-values { grid-column: auto; grid-row: auto; }
+            .ppa-metric-value-row { align-items: flex-start; flex-direction: column; gap: 3px; }
+            .ppa-metric-value-row strong { font-size: clamp(14px, 4.3vw, 18px); }
+            .ppa-metric-value-row span { text-align: left; font-size: 8px; }
+            .ppa-summary-foot { grid-column: auto; font-size: 9px; }
             .ppa-dialog-grid { grid-template-columns: 1fr; }
             .ppa-dialog-field--wide { grid-column: auto; }
           }
@@ -750,13 +754,13 @@ export default function StoreCreditAnalyticsPage() {
 
         <section className="ppa-summary-grid" aria-label="Store credit overview">
           <article className="ppa-summary-card">
-            <h2 className="ppa-summary-title">Current customer balance</h2>
+            <h2 className="ppa-summary-title">Current reward-linked customer balance</h2>
             {hasBalances
               ? renderMetricRows(Object.entries(data.balances).map(([currencyCode, amount]) => ({ currencyCode, amount: String(amount) })), "No outstanding balance")
               : balanceUnavailable
                 ? <p className="ppa-metric-empty">Unavailable</p>
                 : <p className="ppa-metric-empty">{formatMoney("0", data.currencyCode)}</p>}
-            <p className="ppa-summary-foot">{balanceUnavailable ? "Shopify balance could not be confirmed" : "Outstanding customer credit"}</p>
+            <p className="ppa-summary-foot">{balanceUnavailable ? "Shopify balance could not be confirmed" : "Outstanding balance across accounts linked to issued Pikmora rewards; not a store-wide total."}</p>
             <span className="ppa-note">As of {formatTimestamp(data.balanceAsOf, data.timezone)}</span>
           </article>
 
