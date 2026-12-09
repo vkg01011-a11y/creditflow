@@ -178,7 +178,7 @@ export default function AutomationSimulatorPage() {
     <s-page heading="Reward preview">
       <div className="cfsim">
         <style>{`
-          .cfsim { --ink:#202a26; --muted:#758078; --line:#e2e8e3; color:var(--ink); display:grid; gap:18px; padding:8px 0 36px; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+          .cfsim { --ink:#202a26; --muted:#758078; --line:#e2e8e3; color:var(--ink); display:grid; gap:18px; padding:8px 0 36px; ; }
           .cfsim * { box-sizing:border-box; }
           .cfsim-intro { margin:0; color:var(--muted); font-size:13px; line-height:1.6; max-width:760px; }
           .cfsim-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr); gap:16px; align-items:start; }
