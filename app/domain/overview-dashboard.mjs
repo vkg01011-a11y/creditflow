@@ -42,16 +42,16 @@ export function buildOverviewSetupStatuses({
 
   let emailStatus = "CONFIGURED";
   let emailDescription = emailMode === "SHOPIFY_NATIVE"
-    ? "Shopify native Store Credit notifications are selected."
-    : "Custom customer email delivery is configured.";
+    ? "Shopify reward notifications are selected."
+    : "Custom reward emails are set up.";
   if (emailMode === "DISABLED") {
     emailStatus = "NOT_SET_UP";
-    emailDescription = "Reward and expiry emails are disabled.";
+    emailDescription = "Reward emails are turned off.";
   } else if (emailNeedsAttention) {
     emailStatus = "NEEDS_ATTENTION";
-    emailDescription = "Custom email delivery is selected, but the email provider is not fully configured.";
+    emailDescription = "Reward email delivery needs setup.";
   } else if (expiryReminderEnabled) {
-    emailDescription += " Expiry reminders are enabled.";
+    emailDescription += " Expiry reminders are on.";
   }
 
   const widgetStatus = enabledPlacementCount === 0
@@ -60,37 +60,37 @@ export function buildOverviewSetupStatuses({
       ? "NEEDS_ATTENTION"
       : "UNVERIFIED";
   const widgetDescription = enabledPlacementCount === 0
-    ? "No storefront widget placements are enabled in Pikmora Perks."
+    ? "No reward displays are enabled. Choose where customers should see your reward message."
     : Number(activeRewardCount) === 0
-      ? `${enabledPlacementCount} placement(s) are enabled, but there is no active reward to display.`
-      : `${enabledPlacementCount} of ${OVERVIEW_WIDGET_PLACEMENTS.length} placements are enabled in Pikmora Perks. Shopify theme app-block installation has not been verified.`;
+      ? `${enabledPlacementCount} displays are enabled. Add an active reward before customers can see an estimate.`
+      : `${enabledPlacementCount} reward displays are enabled. Check that your reward message is showing on your storefront.`;
 
   return [
     {
       key: "connection",
-      label: "Shopify connection",
+      label: "Shopify connected",
       status: connectionVerified && storeConfigVerified ? "CONNECTED" : "NEEDS_ATTENTION",
       description: connectionVerified
         ? storeConfigVerified
-          ? "Shopify store details and connection were verified."
-          : "Shopify responded, but some store details could not be verified."
-        : "The Shopify Admin connection could not be verified.",
+          ? "Your Shopify store is connected."
+          : "Shopify is connected, but some store details need checking."
+        : "Your Shopify connection needs checking.",
       href: "/app/setup",
       action: "Manage",
     },
     {
       key: "permissions",
-      label: "Required permissions",
+      label: "Shopify access",
       status: allPermissionsVerified ? "CONFIGURED" : "NEEDS_ATTENTION",
       description: permissionStatusUnverified
-        ? "Shopify did not return verifiable required permission details."
-        : `${verifiedScopes} of ${scopeStatuses.length} required permissions verified.`,
+        ? "Shopify access could not be confirmed. Review your setup."
+        : `${verifiedScopes} of ${scopeStatuses.length} Shopify permissions are ready.`,
       href: "/app/setup",
       action: "Review",
     },
     {
       key: "emails",
-      label: "Customer emails",
+      label: "Reward emails",
       status: emailStatus,
       description: emailDescription,
       href: "/app/notifications",
@@ -98,7 +98,7 @@ export function buildOverviewSetupStatuses({
     },
     {
       key: "widgets",
-      label: "Storefront widgets",
+      label: "Storefront display",
       status: widgetStatus,
       description: widgetDescription,
       href: "/app/promotional-widgets",
