@@ -20,7 +20,7 @@ test("overview setup uses verified connection and all required permission status
 
   assert.equal(items.find((item) => item.key === "connection").status, "CONNECTED");
   assert.equal(items.find((item) => item.key === "permissions").status, "NEEDS_ATTENTION");
-  assert.equal(items.find((item) => item.key === "permissions").description, "1 of 2 required permissions verified.");
+  assert.equal(items.find((item) => item.key === "permissions").description, "1 of 2 Shopify permissions are ready.");
 });
 
 test("overview setup does not claim connection when Shopify configuration cannot be verified", () => {
@@ -32,7 +32,7 @@ test("overview setup does not claim connection when Shopify configuration cannot
 
   assert.equal(items.find((item) => item.key === "connection").status, "NEEDS_ATTENTION");
   assert.equal(items.find((item) => item.key === "permissions").status, "NEEDS_ATTENTION");
-  assert.equal(items.find((item) => item.key === "permissions").description, "Shopify did not return verifiable required permission details.");
+  assert.equal(items.find((item) => item.key === "permissions").description, "Shopify access could not be confirmed. Review your setup.");
 });
 
 test("customer email status reflects provider configuration and disabled delivery", () => {
