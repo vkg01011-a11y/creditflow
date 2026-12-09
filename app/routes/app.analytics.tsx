@@ -234,7 +234,7 @@ export default function StoreCreditAnalyticsPage() {
   }
 
   return (
-    <s-page heading="Transactions">
+    <s-page heading="Transactions" inlineSize="large">
       <main className="pp-analytics">
         <style>{`
 
