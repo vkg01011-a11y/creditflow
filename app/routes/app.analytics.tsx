@@ -705,7 +705,10 @@ export default function StoreCreditAnalyticsPage() {
         `}</style>
 
         <header className="ppa-page-head">
-          <p className="ppa-intro">Track customer store credit, rewards and transaction history.</p>
+          <div className="ppa-page-heading">
+            <h1 className="ppa-title">Transactions</h1>
+            <p className="ppa-intro">Track customer store credit, rewards and transaction history.</p>
+          </div>
         </header>
 
         <form className="ppa-toolbar" method="get" aria-label="Transaction date range">
@@ -716,11 +719,11 @@ export default function StoreCreditAnalyticsPage() {
           </nav>
           <div className="ppa-date-fields" role="group" aria-label="Custom date range">
             <div className="ppa-field">
-              <label htmlFor="ppa-from">From · {data.timezone}</label>
+              <label htmlFor="ppa-from">From</label>
               <input id="ppa-from" type="date" name="from" value={data.from} max={data.to} required />
             </div>
             <div className="ppa-field">
-              <label htmlFor="ppa-to">To · {data.timezone}</label>
+              <label htmlFor="ppa-to">To</label>
               <input id="ppa-to" type="date" name="to" value={data.to} min={data.from} max={data.today} required />
             </div>
             <input type="hidden" name="type" value={data.transactionFilter} />
@@ -728,10 +731,11 @@ export default function StoreCreditAnalyticsPage() {
             <button className="ppa-button" type="submit" disabled={isPending}>{isPending ? "Updating…" : "Apply"}</button>
           </div>
         </form>
+        <p className="ppa-timezone-note">All times shown in your store timezone ({data.timezone}).</p>
 
         {coverageIncomplete ? (
           <div className="ppa-warning" role="status">
-            Some Shopify account or transaction history data could not be read. The figures shown include only the information currently available.
+            Some Store Credit data could not be checked. The figures below include only the information currently available.
           </div>
         ) : null}
 
@@ -748,7 +752,7 @@ export default function StoreCreditAnalyticsPage() {
 
         {data.coverage.knownAccountCount > 0 && data.coverage.failedAccountCount === data.coverage.knownAccountCount ? (
           <div className="ppa-warning" role="alert">
-            Shopify could not read the Native Store Credit accounts. Confirm the app has read_store_credit_accounts and read_store_credit_account_transactions access, then reinstall or reauthorize it.
+            We could not confirm customer Store Credit balances. Review Shopify access in Store setup, then try again.
           </div>
         ) : null}
 
@@ -760,7 +764,10 @@ export default function StoreCreditAnalyticsPage() {
               : balanceUnavailable
                 ? <p className="ppa-metric-empty">Unavailable</p>
                 : <p className="ppa-metric-empty">{formatMoney("0", data.currencyCode)}</p>}
-            <p className="ppa-summary-foot">{balanceUnavailable ? "Shopify could not confirm balances. Scope is reward-linked accounts only (up to 100 checked per load), not a store-wide total." : "Reward-linked accounts only (up to 100 checked per load); not a store-wide customer credit total."}</p>
+            <details className="ppa-balance-help">
+              <summary>About this balance</summary>
+              <p>{balanceUnavailable ? "Shopify could not confirm this balance. When available, it covers reward-linked accounts only, up to 100 accounts checked per load. It is not a store-wide customer credit total." : "This covers reward-linked customer accounts only, with up to 100 accounts checked per page load. It is not the complete store-wide customer credit balance."}</p>
+            </details>
             <span className="ppa-note">As of {formatTimestamp(data.balanceAsOf, data.timezone)}</span>
           </article>
 
@@ -787,20 +794,23 @@ export default function StoreCreditAnalyticsPage() {
           <div className="ppa-history-head">
             <div className="ppa-history-heading">
               <h2 id="ppa-history-title">Transaction history</h2>
-              <p>{data.transactionCount.toLocaleString()} transactions · times shown in {data.timezone}</p>
+              <p>{data.transactionCount.toLocaleString()} transactions</p>
             </div>
             <form className="ppa-search-form" method="get" role="search">
               <input type="hidden" name="from" value={data.from} />
               <input type="hidden" name="to" value={data.to} />
               <input type="hidden" name="type" value={data.transactionFilter} />
-              <label className="ppa-note" htmlFor="ppa-reference-search">Search activity or transaction reference</label>
+              <div className="ppa-search-copy">
+                <label htmlFor="ppa-reference-search">Search transactions</label>
+                <span className="ppa-search-note">Customer-name search is not available.</span>
+              </div>
               <input
                 id="ppa-reference-search"
                 className="ppa-search-input"
                 type="search"
                 name="q"
                 value={data.referenceQuery}
-                placeholder="Transaction ID or activity description (not customer name)"
+                placeholder="Search transaction ID or activity..."
                 maxLength={120}
               />
               <button className="ppa-button" type="submit" disabled={isPending}>Search</button>
@@ -820,7 +830,7 @@ export default function StoreCreditAnalyticsPage() {
               <div className="ppa-table-wrap">
                 <table className="ppa-table">
                   <thead>
-                    <tr><th>Date and time</th><th>Transaction</th><th>Transaction type</th><th>Amount</th><th aria-label="Details"></th></tr>
+                    <tr><th>Date &amp; Time</th><th>Activity</th><th>Type</th><th>Amount</th></tr>
                   </thead>
                   <tbody>
                     {data.recentTransactions.map((row, index) => {
@@ -831,10 +841,12 @@ export default function StoreCreditAnalyticsPage() {
                       return (
                         <tr key={key}>
                           <td>{formatTimestamp(row.createdAt, data.timezone)}</td>
-                          <td><span className="ppa-transaction-description">{transactionDescription(row.category)}</span></td>
+                          <td className="ppa-activity-cell">
+                            <span className="ppa-transaction-description">{transactionDescription(row.category)}</span>
+                            {renderTransactionDetailsButton(row)}
+                          </td>
                           <td><span className={isCredit ? "ppa-type ppa-type--credit" : "ppa-type"}>{kind}</span></td>
                           <td><span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span></td>
-                          <td>{renderTransactionDetailsButton(row)}</td>
                         </tr>
                       );
                     })}
