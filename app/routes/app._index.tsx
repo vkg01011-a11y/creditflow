@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Link, useLoaderData } from "react-router";
+import { Form, Link, useLoaderData } from "react-router";
 
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
@@ -9,20 +10,93 @@ import {
   dateOnlyInTimeZone,
   dateRangeUtcBounds,
   isValidTimeZone,
+  normalizeDateOnly,
 } from "../domain/shop-time.mjs";
 import { getScopeStatuses } from "../domain/onboarding.mjs";
 import { aggregateStoreCreditTransactions } from "../domain/store-credit-analytics.mjs";
 import {
   buildOverviewSetupStatuses,
   getOverviewActivityPresentation,
+  getOverviewRedemptionTotal,
 } from "../domain/overview-dashboard.mjs";
 import { verifyOverviewOnboardingAccess } from "../services/onboarding.server.mjs";
 import { loadNativeStoreCreditAnalytics } from "../services/native-store-credit-analytics.server";
-import { getBillingStatus } from "../services/billing.server";
+import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billing.server";
+import "../styles/overview-dashboard.css";
+
+const MAX_CUSTOM_RANGE_DAYS = 366;
+
+type ProgramMetricRow = {
+  ruleId: string;
+  currencyCode: string;
+  creditIssued: string;
+  grantCount: bigint;
+  ordersRewarded: bigint;
+};
+
+function resolveReportingRange(url: URL, timeZone: string, today: string) {
+  const params = url.searchParams;
+  const requested = params.get("range") ?? "last_30_days";
+  let rangeKey = ["today", "last_7_days", "last_30_days", "last_90_days", "custom"].includes(requested)
+    ? requested
+    : "last_30_days";
+  let from = today;
+  let rangeError: string | null = null;
+
+  if (rangeKey === "today") {
+    from = today;
+  } else if (rangeKey === "last_7_days") {
+    from = addDateOnlyDays(today, -6);
+  } else if (rangeKey === "last_90_days") {
+    from = addDateOnlyDays(today, -89);
+  } else if (rangeKey === "custom") {
+    try {
+      const customFrom = normalizeDateOnly(params.get("from"), "Start date");
+      const customTo = normalizeDateOnly(params.get("to"), "End date");
+      if (!customFrom || !customTo) throw new Error("Choose both a start date and an end date.");
+      if (customFrom > customTo) throw new Error("Start date must be on or before end date.");
+      if (customTo > today) throw new Error("End date cannot be in the future.");
+      const days = (Date.parse(customTo + "T00:00:00Z") - Date.parse(customFrom + "T00:00:00Z")) / 86400000 + 1;
+      if (days > MAX_CUSTOM_RANGE_DAYS) throw new Error("Custom reporting periods can be up to 366 days.");
+      return {
+        rangeKey,
+        from: customFrom,
+        to: customTo,
+        bounds: dateRangeUtcBounds(customFrom, customTo, timeZone),
+        rangeError,
+      };
+    } catch (error) {
+      rangeError = error instanceof Error ? error.message : "Choose a valid date range.";
+      const requestedFrom = normalizeDateOnly(params.get("from")) ?? today;
+      const requestedTo = normalizeDateOnly(params.get("to")) ?? today;
+      const safeFrom = requestedFrom <= requestedTo && requestedTo <= today ? requestedFrom : today;
+      const safeTo = safeFrom === today ? today : requestedTo;
+      return {
+        rangeKey,
+        from: safeFrom,
+        to: safeTo,
+        bounds: dateRangeUtcBounds(safeFrom, safeTo, timeZone),
+        rangeError,
+      };
+    }
+  } else {
+    rangeKey = "last_30_days";
+    from = addDateOnlyDays(today, -29);
+  }
+
+  return {
+    rangeKey,
+    from,
+    to: today,
+    bounds: dateRangeUtcBounds(from, today, timeZone),
+    rangeError,
+  };
+}
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
+  const requestUrl = new URL(request.url);
 
   const [access, merchant] = await Promise.all([
     verifyOverviewOnboardingAccess(admin, shop, db),
@@ -40,8 +114,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       ? merchantTimeZone
       : "UTC";
   const today = dateOnlyInTimeZone(new Date(), timeZone);
-  const from = addDateOnlyDays(today, -29);
-  const bounds = dateRangeUtcBounds(from, today, timeZone);
+  const reportingRange = resolveReportingRange(requestUrl, timeZone, today);
+  const from = reportingRange.from;
+  const to = reportingRange.to;
+  const bounds = reportingRange.bounds;
+  const rangeLabel = reportingRange.rangeKey === "today"
+    ? "Today"
+    : reportingRange.rangeKey === "last_7_days"
+      ? "Last 7 days"
+      : reportingRange.rangeKey === "last_30_days"
+        ? "Last 30 days"
+        : reportingRange.rangeKey === "last_90_days"
+          ? "Last 90 days"
+          : "Custom date range";
   const currencyCode = access.currencyCode || merchant?.primaryCurrencyCode || null;
   const storeName = access.storeName || merchant?.shopName || shop;
 
@@ -50,6 +135,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     activeRewardPrograms,
     creditIssuedGroups,
     issuedGrantMetricsRows,
+    programMetricRows,
     pendingRefundReviews,
     pendingPrivacyRequests,
     emailSettings,
@@ -64,7 +150,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     db.automationRule.findMany({
       where: { shop, enabled: true, archivedAt: null },
       orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
-      take: 3,
+      take: 5,
       select: {
         id: true,
         name: true,
@@ -84,15 +170,21 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       _sum: { amount: true },
       _count: { _all: true },
     }),
-    db.$queryRaw<Array<{ orderCount: bigint; customerCount: bigint }>>`
-      SELECT COUNT(DISTINCT "orderGid") AS "orderCount",
-             COUNT(DISTINCT "customerGid") AS "customerCount"
-      FROM "CreditGrant"
-      WHERE "shop" = ${shop}
-        AND "status" = 'ISSUED'
-        AND "issuedAt" >= ${bounds.start}
-        AND "issuedAt" < ${bounds.endExclusive}
-    `,
+    db.$queryRawUnsafe<Array<{ orderCount: bigint; customerCount: bigint }>>(
+      'SELECT COUNT(DISTINCT "orderGid") AS "orderCount", ' +
+      'COUNT(DISTINCT "customerGid") AS "customerCount" ' +
+      'FROM "CreditGrant" WHERE "shop" = $1 AND "status" = \'ISSUED\' ' +
+      'AND "issuedAt" >= $2 AND "issuedAt" < $3',
+      shop, bounds.start, bounds.endExclusive
+    ),
+    db.$queryRawUnsafe<ProgramMetricRow[]>(
+      'SELECT "ruleId", "currencyCode", COALESCE(SUM("amount"), 0)::text AS "creditIssued", ' +
+      'COUNT(*) AS "grantCount", COUNT(DISTINCT "orderGid") AS "ordersRewarded" ' +
+      'FROM "CreditGrant" WHERE "shop" = $1 AND "status" = \'ISSUED\' ' +
+      'AND "ruleId" IS NOT NULL AND "issuedAt" >= $2 AND "issuedAt" < $3 ' +
+      'GROUP BY "ruleId", "currencyCode"',
+      shop, bounds.start, bounds.endExclusive
+    ),
     db.creditReversal.count({
       where: { shop, status: "REVIEW_REQUIRED" },
     }),
@@ -100,12 +192,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       where: {
         shop,
         type: "CUSTOMERS_DATA_REQUEST",
-        status: { not: "COMPLETED" },
+        status: { in: ["RECEIVED", "RETRY_PENDING", "FAILED", "REVIEW_REQUIRED"] },
       },
     }),
     db.emailNotificationSettings.findUnique({
       where: { shop },
       select: {
+        emailNotificationsEnabled: true,
         issuedEmailMode: true,
         expiryReminderEnabled: true,
       },
@@ -125,14 +218,22 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }),
   ]);
 
-  const storedEmailMode = emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE";
-  const needsPaidEmailEntitlement = storedEmailMode === "CREDITFLOW_CUSTOM" ||
-    Boolean(emailSettings?.expiryReminderEnabled);
+  const notificationsEnabled = emailSettings?.emailNotificationsEnabled !== false &&
+    emailSettings?.issuedEmailMode !== "DISABLED";
+  const storedEmailMode = notificationsEnabled
+    ? emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE"
+    : "DISABLED";
+  const needsPaidEmailEntitlement = notificationsEnabled && (
+    storedEmailMode === "CREDITFLOW_CUSTOM" || Boolean(emailSettings?.expiryReminderEnabled)
+  );
   let emailEntitled = false;
   if (needsPaidEmailEntitlement) {
     try {
-      const billing = await getBillingStatus(admin, shop);
-      emailEntitled = Boolean(billing.emailEntitled);
+      const [billing, developerAccess] = await Promise.all([
+        getBillingStatus(admin, shop),
+        hasDeveloperEmailTestAccess(admin, shop),
+      ]);
+      emailEntitled = Boolean(billing.emailEntitled || developerAccess);
     } catch (error) {
       console.warn("[Pikmora Perks] Overview could not verify customer email entitlements", {
         shop,
@@ -140,12 +241,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       });
     }
   }
-  const emailMode = !emailEntitled && storedEmailMode === "CREDITFLOW_CUSTOM"
-    ? "SHOPIFY_NATIVE"
-    : storedEmailMode;
+  const emailMode = storedEmailMode;
   const expiryReminderEnabled = emailEntitled && Boolean(emailSettings?.expiryReminderEnabled);
-  const emailProviderConfigured = Boolean(
-    process.env.RESEND_API_KEY && process.env.CREDITFLOW_EMAIL_FROM,
+  const emailProviderConfigured = emailMode === "SHOPIFY_NATIVE" || Boolean(
+    process.env.RESEND_API_KEY && process.env.CREDITFLOW_EMAIL_FROM && emailEntitled,
   );
   const scopeStatuses = getScopeStatuses({
     configuredScopes: process.env.SCOPES ?? "",
@@ -157,15 +256,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     storeConfigVerified: access.storeConfigVerified,
     scopeStatuses,
     emailMode,
+    emailNotificationsEnabled: notificationsEnabled,
     emailProviderConfigured,
     expiryReminderEnabled,
     widgets: widgetRows,
     activeRewardCount,
   });
 
-  // Shopify Native Store Credit is the source of truth for recent activity.
-  // Overview reads one newest transaction page per known account and does not
-  // fetch customer balances or the repeat-purchase analytics query.
   let nativeActivity: Awaited<ReturnType<typeof loadNativeStoreCreditAnalytics>> | null = null;
   let activityUnavailable = false;
   try {
@@ -198,64 +295,215 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       pageSize: 5,
     },
   );
+  const coverage = nativeActivity?.coverage ?? null;
+  const activityCoverageIncomplete = Boolean(
+    !coverage ||
+    coverage.cappedAccountCount > 0 ||
+    coverage.failedAccountCount > 0 ||
+    coverage.transactionHistoryIncompleteCount > 0
+  );
+  const redemptionTotal = getOverviewRedemptionTotal(transactionSummary, currencyCode, {
+    available: !activityUnavailable && !activityCoverageIncomplete,
+  });
 
   const issuedCredit = currencyCode
     ? creditIssuedGroups.find((group) => group.currencyCode === currencyCode)
     : null;
-  const coverage = nativeActivity?.coverage ?? null;
-  const activityCoverageIncomplete = Boolean(
-    coverage &&
-    (coverage.cappedAccountCount > 0 ||
-      coverage.failedAccountCount > 0 ||
-      coverage.transactionHistoryIncompleteCount > 0),
+  const programMetricMap = new Map(
+    programMetricRows.map((row) => [
+      row.ruleId + ":" + row.currencyCode,
+      {
+        creditIssued: row.creditIssued,
+        ordersRewarded: Number(row.ordersRewarded ?? 0n),
+      },
+    ]),
   );
 
-  return {
-    storeName,
-    currencyCode,
-    timeZone,
-    from,
-    to: today,
-    creditIssued: issuedCredit?._sum.amount?.toString() ?? "0",
-    creditIssuedCount: issuedCredit?._count._all ?? 0,
-    activeRewardCount,
-    ordersRewarded: Number(issuedGrantMetricsRows[0]?.orderCount ?? 0n),
-    customersRewarded: Number(issuedGrantMetricsRows[0]?.customerCount ?? 0n),
-    pendingRefundReviews,
-    pendingPrivacyRequests,
-    pendingWebhookIssues,
-    pendingNotificationIssues,
-    pendingBillingUsageReviews,
-    setupItems,
-    activeRewardPrograms: activeRewardPrograms.map((program) => ({
+  const recentIds = transactionSummary.recent.map((item) => item.id).filter(Boolean);
+  const grantOrderReferences = recentIds.length > 0
+    ? await db.creditGrant.findMany({
+        where: { shop, shopifyTransactionGid: { in: recentIds } },
+        select: { shopifyTransactionGid: true, orderGid: true },
+      })
+    : [];
+  const grantOrderByTransaction = new Map(
+    grantOrderReferences
+      .filter((row) => row.shopifyTransactionGid && row.orderGid)
+      .map((row) => [row.shopifyTransactionGid as string, row.orderGid as string]),
+  );
+  const orderGids = [...new Set(grantOrderByTransaction.values())];
+  const orderSnapshots = orderGids.length > 0
+    ? await db.automationExecution.findMany({
+        where: { shop, orderGid: { in: orderGids }, orderName: { not: null } },
+        orderBy: [{ evaluatedAt: "desc" }],
+        distinct: ["orderGid"],
+        select: { orderGid: true, orderName: true },
+      })
+    : [];
+  const orderNameByGid = new Map(
+    orderSnapshots
+      .filter((row) => row.orderGid && row.orderName)
+      .map((row) => [row.orderGid, row.orderName as string]),
+  );
+  const nativeOrderByTransactionId = new Map(
+    (nativeActivity?.transactions ?? [])
+      .filter((transaction) => transaction.id)
+      .map((transaction) => [String(transaction.id), transaction.origin?.order ?? null]),
+  );
+
+  const recentTransactions = transactionSummary.recent.map((transaction, index) => {
+    const presentation = getOverviewActivityPresentation(transaction.category);
+    const nativeOrder = nativeOrderByTransactionId.get(transaction.id);
+    const orderGid = nativeOrder?.id ?? grantOrderByTransaction.get(transaction.id) ?? null;
+    const orderName = nativeOrder?.name ??
+      (orderGid ? orderNameByGid.get(orderGid) : null) ??
+      null;
+    const numericOrderId = orderGid?.match(/gid:\/\/shopify\/Order\/(\d+)$/)?.[1] ?? null;
+    return {
+      id: transaction.id || transaction.category + "-" + transaction.createdAt + "-" + index,
+      description: presentation.description,
+      detail: presentation.detail,
+      kind: presentation.kind,
+      kindLabel: presentation.label,
+      amount: transaction.amount,
+      currencyCode: transaction.currencyCode,
+      createdAt: transaction.createdAt,
+      orderReference: orderName || (numericOrderId ? "#" + numericOrderId : null),
+      orderUrl: numericOrderId ? "https://" + shop + "/admin/orders/" + numericOrderId : null,
+    };
+  });
+
+  const programRows = activeRewardPrograms.map((program) => {
+    const metric = currencyCode ? programMetricMap.get(program.id + ":" + currencyCode) : null;
+    return {
       id: program.id,
       name: program.name,
       trigger: program.trigger,
       rewardType: program.rewardType,
       percentage: program.percentage?.toString() ?? null,
       fixedAmount: program.fixedAmount?.toString() ?? null,
-    })),
-    recentTransactions: transactionSummary.recent.map((transaction, index) => {
-      const presentation = getOverviewActivityPresentation(transaction.category);
-      return {
-        id: transaction.id || `${transaction.category}-${transaction.createdAt}-${index}`,
-        description: ({
-          CREDITFLOW_ISSUED: "Reward issued",
-          OTHER_CREDIT: "Customer credit added",
-          DEBIT_REVERT: "Credit reversal",
-          REDEMPTION: "Checkout redemption",
-          REFUND_REVERSAL: "Refund adjustment",
-          EXPIRATION: "Credit expired",
-          OTHER_DEBIT: "Customer credit deducted",
-          UNCLASSIFIED: "Store credit activity",
-        } as Record<string, string>)[transaction.category] ?? presentation.description,
-        kind: presentation.kind,
-        kindLabel: presentation.label,
-        amount: transaction.amount,
-        currencyCode: transaction.currencyCode,
-        createdAt: transaction.createdAt,
-      };
-    }),
+      creditIssued: metric?.creditIssued ?? (currencyCode ? "0" : null),
+      ordersRewarded: metric?.ordersRewarded ?? 0,
+    };
+  });
+
+  const needsAttentionItems: Array<{
+    key: string;
+    title: string;
+    description: string;
+    count: number | null;
+    href: string;
+    action: string;
+  }> = [];
+  if (pendingRefundReviews > 0) needsAttentionItems.push({
+    key: "refunds",
+    title: "Refunds to review",
+    description: "Some refunds need your review before store credit can be adjusted.",
+    count: pendingRefundReviews,
+    href: "/app/reversals",
+    action: "Review refunds",
+  });
+  if (pendingNotificationIssues > 0) needsAttentionItems.push({
+    key: "emails",
+    title: "Reward email delivery",
+    description: "Some reward emails failed or were bounced by the email provider.",
+    count: pendingNotificationIssues,
+    href: "/app/operations",
+    action: "Review delivery",
+  });
+  if (pendingWebhookIssues > 0) needsAttentionItems.push({
+    key: "webhooks",
+    title: "Shopify events need attention",
+    description: "Some Shopify events failed or need review.",
+    count: pendingWebhookIssues,
+    href: "/app/operations",
+    action: "Review events",
+  });
+  if (pendingPrivacyRequests > 0) needsAttentionItems.push({
+    key: "privacy",
+    title: "Customer data requests",
+    description: "Some customer data requests need review or retry.",
+    count: pendingPrivacyRequests,
+    href: "/app/privacy-requests",
+    action: "Review requests",
+  });
+  if (pendingBillingUsageReviews > 0) needsAttentionItems.push({
+    key: "billing",
+    title: "Billing usage needs review",
+    description: "Some billing usage events could not be reconciled automatically.",
+    count: pendingBillingUsageReviews,
+    href: "/app/operations",
+    action: "Review usage",
+  });
+  const widgetSetup = setupItems.find((item) => item.key === "widgets");
+  if (widgetSetup && widgetSetup.status !== "CONFIGURED") needsAttentionItems.push({
+    key: "widgets",
+    title: "Storefront widgets",
+    description: widgetSetup.description,
+    count: null,
+    href: widgetSetup.href,
+    action: "Open widgets",
+  });
+  const emailSetup = setupItems.find((item) => item.key === "emails");
+  if (emailSetup && (emailSetup.status === "NEEDS_ATTENTION" || emailSetup.status === "NOT_SET_UP")) {
+    needsAttentionItems.push({
+      key: "email-setup",
+      title: "Reward emails",
+      description: emailSetup.description,
+      count: null,
+      href: emailSetup.href,
+      action: "Configure emails",
+    });
+  }
+  const permissionSetup = setupItems.find((item) => item.key === "permissions");
+  if (permissionSetup?.status === "NEEDS_ATTENTION") needsAttentionItems.push({
+    key: "permissions",
+    title: "Shopify permissions",
+    description: permissionSetup.description,
+    count: null,
+    href: permissionSetup.href,
+    action: "Review permissions",
+  });
+  const connectionSetup = setupItems.find((item) => item.key === "connection");
+  if (connectionSetup?.status === "NEEDS_ATTENTION") needsAttentionItems.push({
+    key: "connection",
+    title: "Shopify connection",
+    description: connectionSetup.description,
+    count: null,
+    href: connectionSetup.href,
+    action: "Check connection",
+  });
+
+  const navigationContext = {
+    shop: requestUrl.searchParams.get("shop") ?? shop,
+    host: requestUrl.searchParams.get("host") ?? "",
+    embedded: requestUrl.searchParams.get("embedded") ?? "",
+    locale: requestUrl.searchParams.get("locale") ?? "",
+  };
+
+  return {
+    storeName,
+    currencyCode,
+    timeZone,
+    from,
+    to,
+    rangeKey: reportingRange.rangeKey,
+    rangeError: reportingRange.rangeError,
+    rangeLabel,
+    navigationContext,
+    creditIssued: issuedCredit?._sum.amount?.toString() ?? (currencyCode ? "0" : null),
+    creditIssuedCount: issuedCredit?._count._all ?? 0,
+    creditRedeemed: redemptionTotal.amount,
+    creditRedeemedCount: redemptionTotal.count,
+    redemptionAvailable: redemptionTotal.available,
+    activeRewardCount,
+    ordersRewarded: Number(issuedGrantMetricsRows[0]?.orderCount ?? 0n),
+    customersRewarded: Number(issuedGrantMetricsRows[0]?.customerCount ?? 0n),
+    needsAttentionItems,
+    setupItems,
+    setupCompletionCount: setupItems.filter((item) => item.status === "CONNECTED" || item.status === "CONFIGURED").length,
+    activeRewardPrograms: programRows,
+    recentTransactions,
     activityUnavailable,
     activityCoverageIncomplete,
     activityCoverage: coverage
@@ -270,15 +518,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-function formatMoney(amount: string | number, currencyCode: string | null) {
+function formatMoney(amount: string | number | null, currencyCode: string | null) {
+  if (amount === null || amount === undefined || !currencyCode) return "—";
   const value = Number(amount);
   if (!Number.isFinite(value)) return "—";
-  if (!currencyCode) return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(value);
   try {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: currencyCode,
-    }).format(value);
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: currencyCode }).format(value);
   } catch {
     return currencyCode + " " + value.toLocaleString("en-IN");
   }
@@ -293,7 +538,6 @@ function formatTimestamp(value: string, timeZone: string) {
       year: "numeric",
       hour: "numeric",
       minute: "2-digit",
-      timeZoneName: "short",
     }).format(new Date(value));
   } catch {
     return new Intl.DateTimeFormat("en-IN", {
@@ -303,17 +547,17 @@ function formatTimestamp(value: string, timeZone: string) {
       year: "numeric",
       hour: "numeric",
       minute: "2-digit",
-      timeZoneName: "short",
     }).format(new Date(value));
   }
 }
 
-function formatDateOnly(value: string) {
+function formatDateOnly(value: string, timeZone: string) {
   const date = new Date(value + "T12:00:00.000Z");
   return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "UTC",
+    timeZone,
     day: "numeric",
     month: "short",
+    year: "numeric",
   }).format(date);
 }
 
@@ -321,20 +565,20 @@ function humanize(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function statusLabel(status: string, key?: string) {
+function statusLabel(status: string) {
   switch (status) {
     case "CONNECTED": return "Connected";
-    case "CONFIGURED": return "Configured";
-    case "NEEDS_ATTENTION": return "Needs your attention";
-    case "NOT_SET_UP": return "Not set up";
-    case "UNVERIFIED": return key === "widgets" ? "Check display" : "Check setup";
+    case "CONFIGURED": return "Ready";
+    case "NEEDS_ATTENTION": return "Setup required";
+    case "NOT_SET_UP": return "Setup required";
+    case "UNVERIFIED": return "Check display";
     default: return "Check setup";
   }
 }
 
 function statusClass(status: string) {
   if (status === "CONNECTED" || status === "CONFIGURED") return "pp-status pp-status--success";
-  if (status === "NEEDS_ATTENTION") return "pp-status pp-status--warning";
+  if (status === "NEEDS_ATTENTION" || status === "NOT_SET_UP" || status === "UNVERIFIED") return "pp-status pp-status--warning";
   return "pp-status pp-status--neutral";
 }
 
@@ -343,490 +587,200 @@ function rewardDescription(program: {
   percentage: string | null;
   fixedAmount: string | null;
 }, currencyCode: string | null) {
-  if (program.rewardType === "PERCENTAGE") {
-    return (program.percentage ?? "—") + "% cashback";
-  }
-  return formatMoney(program.fixedAmount ?? "0", currencyCode) + " store credit";
+  if (program.rewardType === "PERCENTAGE") return (program.percentage ?? "—") + "% cashback";
+  return formatMoney(program.fixedAmount, currencyCode) + " store credit";
 }
 
 export default function Dashboard() {
   const data = useLoaderData<typeof loader>();
-  const hasPendingActions = data.pendingRefundReviews > 0 ||
-    data.pendingPrivacyRequests > 0 ||
-    data.pendingWebhookIssues > 0 ||
-    data.pendingNotificationIssues > 0 ||
-    data.pendingBillingUsageReviews > 0;
-  const reportRange = formatDateOnly(data.from) + " – " + formatDateOnly(data.to);
-  const creditFormat = data.currencyCode ? formatMoney(data.creditIssued, data.currencyCode) : "—";
+  const [selectedRange, setSelectedRange] = useState(data.rangeKey);
+  useEffect(() => setSelectedRange(data.rangeKey), [data.rangeKey]);
+
+  const reportRange = formatDateOnly(data.from, data.timeZone) + " – " + formatDateOnly(data.to, data.timeZone);
+  const creditIssuedFormat = formatMoney(data.creditIssued, data.currencyCode);
+  const creditRedeemedFormat = formatMoney(data.creditRedeemed, data.currencyCode);
+  const context = data.navigationContext;
 
   return (
     <s-page heading="Overview" inlineSize="large">
       <main className="pp-overview">
-        <style>{`
-          .pp-overview {
-            display: grid;
-            width: 100%;
-            max-width: none;
-            gap: 15px;
-            padding: 4px 0 24px;
-            color: #27352d;
-          }
-          .pp-overview * { box-sizing: border-box; }
-          .pp-overview-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-            padding: 2px 1px 12px;
-            border-bottom: 1px solid #e7ece8;
-          }
-          .pp-overview-heading { min-width: 0; }
-          .pp-overview-eyebrow {
-            margin: 0 0 3px;
-            color: #89948c;
-            font-size: 9px;
-            font-weight: 720;
-            letter-spacing: .11em;
-            text-transform: uppercase;
-          }
-          .pp-overview-title {
-            margin: 0;
-            color: #26372c;
-            font-size: 21px;
-            font-weight: 700;
-            letter-spacing: -.045em;
-            line-height: 1.2;
-          }
-          .pp-overview-description { margin: 5px 0 0; color: #77837a; font-size: 11px; line-height: 1.5; }
-          .pp-overview-store { color: #87928a; font-size: 10px; overflow-wrap: anywhere; }
-          .pp-overview-head-side { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
-          .pp-overview-action {
-            display: inline-flex;
-            flex: 0 0 auto;
-            align-items: center;
-            justify-content: center;
-            min-height: 34px;
-            padding: 0 12px;
-            border: 1px solid #d9d1ed;
-            border-radius: 8px;
-            background: #f8f6fc;
-            color: #593bb3;
-            font-size: 10px;
-            font-weight: 680;
-            text-decoration: none;
-          }
-          .pp-overview-action:hover { border-color: #aa9bd5; background: #f2eefb; }
-          .pp-overview-period { margin: -5px 1px -4px; color: #8a958d; font-size: 9px; line-height: 1.4; }
-          .pp-overview-stats {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 10px;
-          }
-          .pp-overview-stat {
-            display: grid;
-            min-width: 0;
-            min-height: 103px;
-            gap: 6px;
-            padding: 13px 14px;
-            border: 1px solid #e5e9e6;
-            border-radius: 10px;
-            background: #fff;
-            box-shadow: 0 1px 3px rgba(26, 48, 33, .025);
-          }
-          .pp-overview-stat-label { color: #78847c; font-size: 10px; font-weight: 590; }
-          .pp-overview-stat-value {
-            overflow-wrap: anywhere;
-            color: #26372c;
-            font-size: clamp(19px, 2vw, 25px);
-            font-weight: 730;
-            letter-spacing: -.045em;
-            line-height: 1.1;
-            font-variant-numeric: tabular-nums;
-          }
-          .pp-overview-stat-note { color: #929c94; font-size: 9px; line-height: 1.4; }
-          .pp-overview-section {
-            min-width: 0;
-            border: 1px solid #e4e9e5;
-            border-radius: 11px;
-            background: #fff;
-            box-shadow: 0 1px 3px rgba(26, 48, 33, .025);
-          }
-          .pp-overview-section-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            min-height: 44px;
-            padding: 10px 14px;
-            border-bottom: 1px solid #edf0ed;
-          }
-          .pp-overview-section-title { margin: 0; color: #35443a; font-size: 12px; font-weight: 690; }
-          .pp-overview-section-note { color: #929b94; font-size: 9px; }
-          .pp-overview-link { color: #5e43b1; font-size: 10px; font-weight: 660; text-decoration: none; white-space: nowrap; }
-          .pp-overview-link:hover { color: #422a90; text-decoration: underline; }
-          .pp-overview-attention { display: grid; gap: 0; }
-          .pp-overview-attention-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 12px 14px;
-          }
-          .pp-overview-attention-row + .pp-overview-attention-row { border-top: 1px solid #f0f2f0; }
-          .pp-overview-attention-copy { display: grid; min-width: 0; gap: 3px; }
-          .pp-overview-attention-title { color: #344238; font-size: 11px; font-weight: 650; }
-          .pp-overview-attention-note { color: #89938c; font-size: 9px; line-height: 1.4; }
-          .pp-overview-count {
-            display: inline-grid;
-            min-width: 27px;
-            height: 27px;
-            flex: 0 0 auto;
-            place-items: center;
-            border: 1px solid #f0d9af;
-            border-radius: 50%;
-            background: #fff8eb;
-            color: #875b16;
-            font-size: 11px;
-            font-weight: 700;
-            font-variant-numeric: tabular-nums;
-          }
-          .pp-overview-middle {
-            display: grid;
-            grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
-            align-items: start;
-            gap: 12px;
-          }
-          .pp-overview-programs, .pp-overview-setup { display: grid; gap: 0; }
-          .pp-overview-program {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-items: center;
-            gap: 9px 14px;
-            padding: 12px 14px;
-          }
-          .pp-overview-program + .pp-overview-program { border-top: 1px solid #f0f2f0; }
-          .pp-overview-program-main { display: grid; min-width: 0; gap: 4px; }
-          .pp-overview-program-name { overflow: hidden; color: #344238; font-size: 11px; font-weight: 670; text-overflow: ellipsis; white-space: nowrap; }
-          .pp-overview-program-meta { color: #8b958e; font-size: 9px; line-height: 1.4; }
-          .pp-overview-program-side { display: grid; justify-items: end; gap: 5px; }
-          .pp-overview-reward { color: #33463a; font-size: 10px; font-weight: 680; }
-          .pp-status {
-            display: inline-flex;
-            align-items: center;
-            width: fit-content;
-            gap: 5px;
-            padding: 4px 7px;
-            border: 1px solid transparent;
-            border-radius: 20px;
-            font-size: 8px;
-            font-weight: 680;
-            line-height: 1.2;
-            white-space: nowrap;
-          }
-          .pp-status--success { border-color: #d5e8db; background: #f0f7f2; color: #32704b; }
-          .pp-status--warning { border-color: #f0dfbf; background: #fff8ed; color: #8a5b17; }
-          .pp-status--neutral { border-color: #e4e8e5; background: #f7f8f7; color: #748078; }
-          .pp-overview-setup-item {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-items: center;
-            gap: 8px 12px;
-            padding: 10px 14px;
-          }
-          .pp-overview-setup-item + .pp-overview-setup-item { border-top: 1px solid #f0f2f0; }
-          .pp-overview-setup-main { display: grid; min-width: 0; gap: 4px; }
-          .pp-overview-setup-label { color: #35443a; font-size: 10px; font-weight: 650; }
-          .pp-overview-setup-detail { color: #89938c; font-size: 9px; line-height: 1.4; }
-          .pp-overview-setup-side { display: grid; justify-items: end; gap: 5px; }
-          .pp-overview-empty {
-            display: grid;
-            min-height: 95px;
-            align-content: center;
-            justify-items: center;
-            gap: 8px;
-            padding: 18px;
-            color: #87928a;
-            font-size: 10px;
-            line-height: 1.5;
-            text-align: center;
-          }
-          .pp-overview-activity { min-width: 0; }
-          .pp-overview-table-wrap { width: 100%; overflow-x: auto; }
-          .pp-overview-table { width: 100%; border-collapse: collapse; font-size: 10px; }
-          .pp-overview-table th, .pp-overview-table td {
-            padding: 10px 14px;
-            border-bottom: 1px solid #f0f3f0;
-            text-align: left;
-            white-space: nowrap;
-          }
-          .pp-overview-table th {
-            background: #fbfcfb;
-            color: #929b94;
-            font-size: 8px;
-            font-weight: 700;
-            letter-spacing: .075em;
-            text-transform: uppercase;
-          }
-          .pp-overview-table td { color: #657168; }
-          .pp-overview-table tbody tr:last-child td { border-bottom: 0; }
-          .pp-overview-table td:last-child { text-align: right; font-weight: 680; font-variant-numeric: tabular-nums; }
-          .pp-overview-kind { color: #77847b; font-size: 9px; }
-          .pp-overview-credit { color: #32704b !important; }
-          .pp-overview-debit { color: #9a5c4c !important; }
-          .pp-overview-unknown { color: #7a8580 !important; }
-          .pp-overview-footnote {
-            margin: 0;
-            color: #929c94;
-            font-size: 9px;
-            line-height: 1.5;
-          }
-          .pp-overview-caveat {
-            margin: 0;
-            padding: 9px 12px;
-            border: 1px solid #eee0c6;
-            border-radius: 8px;
-            background: #fffaf2;
-            color: #80602e;
-            font-size: 9px;
-            line-height: 1.5;
-          }
-          @media (max-width: 1020px) {
-            .pp-overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .pp-overview-middle { grid-template-columns: minmax(0, 1fr); }
-          }
-          @media (max-width: 680px) {
-            .pp-overview { gap: 10px; padding-top: 2px; }
-            .pp-overview-head { align-items: flex-start; flex-wrap: wrap; }
-            .pp-overview-head-side { width: 100%; justify-content: space-between; }
-            .pp-overview-title { font-size: 18px; }
-            .pp-overview-description { max-width: 50ch; }
-            .pp-overview-action { min-height: 32px; }
-            .pp-overview-stats { gap: 7px; }
-            .pp-overview-stat { min-height: 92px; gap: 4px; padding: 10px; border-radius: 9px; }
-            .pp-overview-stat-value { font-size: clamp(17px, 4vw, 21px); }
-            .pp-overview-stat-label { font-size: 9px; }
-            .pp-overview-stat-note { font-size: 8px; }
-            .pp-overview-section-head { padding: 9px 11px; }
-            .pp-overview-attention-row, .pp-overview-program { padding: 10px 11px; }
-            .pp-overview-setup-item { padding: 10px 11px; }
-            .pp-overview-table, .pp-overview-table tbody, .pp-overview-table tr, .pp-overview-table td { display: block; width: 100%; }
-            .pp-overview-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-            .pp-overview-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding: 10px 11px; }
-            .pp-overview-table td { padding: 0; border: 0; white-space: normal; }
-            .pp-overview-table td:first-child { grid-column: 1; font-size: 10px; font-weight: 650; }
-            .pp-overview-table td:nth-child(2) { grid-column: 1; color: #909a92; font-size: 8px; }
-            .pp-overview-table td:nth-child(3) { grid-column: 2; grid-row: 1; text-align: right; }
-            .pp-overview-table td:last-child { grid-column: 2; grid-row: 2; text-align: right; font-size: 9px; }
-          }
-          @media (max-width: 420px) {
-            .pp-overview-stats { grid-template-columns: 1fr; }
-            .pp-overview-stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-            .pp-overview-stat-value { grid-row: span 2; grid-column: 2; }
-            .pp-overview-stat-note { grid-column: 1; }
-            .pp-overview-program { grid-template-columns: minmax(0, 1fr); }
-            .pp-overview-program-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; justify-items: start; }
-            .pp-overview-setup-item { grid-template-columns: minmax(0, 1fr); }
-            .pp-overview-setup-side { display: flex; align-items: center; justify-content: space-between; justify-items: start; }
-          }
-          @media (prefers-reduced-motion: reduce) {
-            .pp-overview * { scroll-behavior: auto !important; transition: none !important; }
-          }
-        `}</style>
-
         <header className="pp-overview-head">
-          <div className="pp-overview-heading">
-            <p className="pp-overview-description">Your rewards, store credit and store health at a glance.</p>
+          <div>
+            <h1 className="pp-overview-title">Overview</h1>
+            <p className="pp-overview-description">Your store credit rewards at a glance.</p>
           </div>
-          <div className="pp-overview-head-side">
-            <span className="pp-overview-store" title={data.storeName}>{data.storeName}</span>
-          </div>
+          <Form method="get" className="pp-overview-range-form">
+            {context.shop ? <input type="hidden" name="shop" value={context.shop}/> : null}
+            {context.host ? <input type="hidden" name="host" value={context.host}/> : null}
+            {context.embedded ? <input type="hidden" name="embedded" value={context.embedded}/> : null}
+            {context.locale ? <input type="hidden" name="locale" value={context.locale}/> : null}
+            <select name="range" value={selectedRange} onChange={(event)=>setSelectedRange(event.currentTarget.value)} aria-label="Reporting period">
+              <option value="today">Today</option>
+              <option value="last_7_days">Last 7 days</option>
+              <option value="last_30_days">Last 30 days</option>
+              <option value="last_90_days">Last 90 days</option>
+              <option value="custom">Custom date range</option>
+            </select>
+            {selectedRange==="custom"?(
+              <div className="pp-overview-range-custom">
+                <input type="date" name="from" aria-label="Start date" defaultValue={data.from} required/>
+                <input type="date" name="to" aria-label="End date" defaultValue={data.to} required/>
+              </div>
+            ):null}
+            <button type="submit">Apply</button>
+            {data.rangeError?<p className="pp-overview-range-error" role="alert">{data.rangeError}</p>:null}
+          </Form>
         </header>
 
-        <section className="pp-overview-group pp-overview-performance" aria-labelledby="pp-overview-performance-title">
-          <div className="pp-overview-group-head">
-            <h2 id="pp-overview-performance-title">Performance</h2>
-            <span className="pp-overview-period">Last 30 days · {reportRange}</span>
-          </div>
-          <section className="pp-overview-stats" aria-label={"Reward performance for the last 30 days, " + reportRange}>
+        <section className="pp-overview-stats" aria-label={"Performance for "+data.rangeLabel}>
           <article className="pp-overview-stat">
+            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="9" cy="6" rx="6" ry="3"/><path d="M3 6v4c0 1.7 2.7 3 6 3 1.1 0 2.1-.1 3-.4M3 10v4c0 1.7 2.7 3 6 3M15 9c3.3 0 6 1.3 6 3s-2.7 3-6 3-6-1.3-6-3 2.7-3 6-3Z"/><path d="M9 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg></span>
             <span className="pp-overview-stat-label">Credit issued</span>
-            <strong className="pp-overview-stat-value">{creditFormat}</strong>
-            <span className="pp-overview-stat-note">
-              {data.creditIssuedCount.toLocaleString("en-IN")} reward credits
-            </span>
+            <strong className="pp-overview-stat-value">{creditIssuedFormat}</strong>
+            <span className="pp-overview-stat-note">{data.creditIssuedCount.toLocaleString("en-IN")} reward transactions</span>
           </article>
           <article className="pp-overview-stat">
-            <span className="pp-overview-stat-label">Active rewards</span>
-            <strong className="pp-overview-stat-value">{data.activeRewardCount.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Currently enabled reward programs</span>
+            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16l-1.5 12h-13L4 7Z"/><path d="M8 7a4 4 0 0 1 8 0M8 12h8M8 15h5"/></svg></span>
+            <span className="pp-overview-stat-label">Credit redeemed</span>
+            <strong className="pp-overview-stat-value">{creditRedeemedFormat}</strong>
+            <span className="pp-overview-stat-note">{data.redemptionAvailable?data.creditRedeemedCount.toLocaleString("en-IN")+" redemption transactions":"Unavailable · incomplete Shopify history"}</span>
           </article>
           <article className="pp-overview-stat">
+            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h2l2.2 10.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.5L21 9H7"/><circle cx="10" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg></span>
             <span className="pp-overview-stat-label">Orders rewarded</span>
             <strong className="pp-overview-stat-value">{data.ordersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Orders that earned rewards</span>
+            <span className="pp-overview-stat-note">Unique orders that earned credit</span>
           </article>
           <article className="pp-overview-stat">
+            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 5.5a3.5 3.5 0 0 1 0 6.8M18 14a4.5 4.5 0 0 1 3.5 4.4V20"/></svg></span>
             <span className="pp-overview-stat-label">Customers rewarded</span>
             <strong className="pp-overview-stat-value">{data.customersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Customers who earned rewards</span>
+            <span className="pp-overview-stat-note">Unique customers who earned credit</span>
           </article>
-          </section>
         </section>
+        <p className="pp-overview-footnote">The selected period is {data.rangeLabel} ({reportRange}) in {data.timeZone}. Credit issued counts successfully issued reward grants; credit redeemed counts successful checkout redemption transactions only.</p>
 
-        {hasPendingActions ? (
-          <section className="pp-overview-group pp-overview-needs-attention" aria-labelledby="pp-overview-attention-title">
-            <div className="pp-overview-group-head">
-              <h2 id="pp-overview-attention-title">Needs attention</h2>
-            </div>
-            <div className="pp-overview-attention">
-              {data.pendingRefundReviews > 0 ? (
-                <div className="pp-overview-attention-row">
-                  <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Refunds to review</span>
-                  </div>
-                  <span className="pp-overview-count" aria-label={data.pendingRefundReviews + " refunds to review"}>{data.pendingRefundReviews}</span>
-                  <Link className="pp-overview-link" to="/app/reversals">Review refunds</Link>
+        <div className="pp-overview-layout">
+          <div className="pp-overview-main-column">
+            <section className="pp-overview-card" aria-labelledby="pp-overview-attention-title">
+              <div className="pp-overview-card-head">
+                <div><h2 id="pp-overview-attention-title">Needs attention</h2><p>Items that need your review or setup.</p></div>
+                {data.needsAttentionItems.length>0?<span className="pp-status pp-status--warning">{data.needsAttentionItems.length} items</span>:null}
+              </div>
+              {data.needsAttentionItems.length>0?(
+                <div className="pp-overview-attention-list">
+                  {data.needsAttentionItems.map(item=>(
+                    <article className="pp-overview-attention-row" key={item.key}>
+                      <span className="pp-overview-alert-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4M12 16.5h.01"/></svg></span>
+                      <div className="pp-overview-copy">
+                        <span className="pp-overview-row-title">{item.title}</span>
+                        <span className="pp-overview-row-detail">{item.description}</span>
+                      </div>
+                      {item.count!==null?<span className="pp-overview-count">{item.count.toLocaleString("en-IN")}</span>:null}
+                      <Link className="pp-overview-link" to={item.href}>{item.action} ›</Link>
+                    </article>
+                  ))}
                 </div>
-              ) : null}
-              {data.pendingPrivacyRequests > 0 ? (
-                <div className="pp-overview-attention-row">
-                  <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Customer data requests</span>
-                  </div>
-                  <span className="pp-overview-count" aria-label={data.pendingPrivacyRequests + " customer data requests"}>{data.pendingPrivacyRequests}</span>
-                  <Link className="pp-overview-link" to="/app/privacy-requests">Review requests</Link>
-                </div>
-              ) : null}
-              {(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews) > 0 ? (
-                <div className="pp-overview-attention-row">
-                  <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Store health issues</span>
-                  </div>
-                  <span className="pp-overview-count" aria-label={(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews) + " store health issues"}>
-                    {(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews).toLocaleString("en-IN")}
-                  </span>
-                  <Link className="pp-overview-link" to="/app/operations">Review</Link>
-                </div>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
+              ):(
+                <div className="pp-overview-empty"><strong>Everything is looking good.</strong><span>No items currently need your attention.</span></div>
+              )}
+            </section>
 
-        <section className="pp-overview-group pp-overview-activity-configuration" aria-labelledby="pp-overview-activity-configuration-title">
-          <div className="pp-overview-group-head">
-            <h2 id="pp-overview-activity-configuration-title">Activity &amp; configuration</h2>
+            <section className="pp-overview-card" aria-labelledby="pp-overview-programs-title">
+              <div className="pp-overview-card-head">
+                <div><h2 id="pp-overview-programs-title">Reward programs</h2><p>{data.activeRewardCount.toLocaleString("en-IN")} active reward programs</p></div>
+                <Link className="pp-overview-link" to="/app/automations">View all programs ›</Link>
+              </div>
+              {data.activeRewardPrograms.length>0?(
+                <div className="pp-overview-program-list">
+                  {data.activeRewardPrograms.map(program=>(
+                    <article className="pp-overview-program-row" key={program.id}>
+                      <div className="pp-overview-program-main">
+                        <span className="pp-overview-program-name" title={program.name}>{program.name}</span>
+                        <span className="pp-overview-program-meta">Trigger: {humanize(program.trigger)}</span>
+                      </div>
+                      <div className="pp-overview-program-side">
+                        <span className="pp-overview-program-reward">{rewardDescription(program,data.currencyCode)}</span>
+                        <span className="pp-status pp-status--success">Active</span>
+                      </div>
+                      <div className="pp-overview-program-performance">
+                        <span>Credit issued: <strong>{formatMoney(program.creditIssued,data.currencyCode)}</strong></span>
+                        <span>Orders rewarded: <strong>{program.ordersRewarded.toLocaleString("en-IN")}</strong></span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ):(
+                <div className="pp-overview-empty"><strong>No active reward programs yet.</strong><Link className="pp-overview-link" to="/app/automations">Create a reward ›</Link></div>
+              )}
+            </section>
           </div>
-          <div className="pp-overview-middle">
-          <section className="pp-overview-section" aria-labelledby="pp-overview-programs-title">
-            <div className="pp-overview-section-head">
-              <h2 className="pp-overview-section-title" id="pp-overview-programs-title">Reward programs</h2>
-              <Link className="pp-overview-link" to="/app/automations">View all</Link>
-            </div>
-            {data.activeRewardPrograms.length > 0 ? (
-              <div className="pp-overview-programs">
-                {data.activeRewardPrograms.map((program) => (
-                  <article className="pp-overview-program" key={program.id}>
-                    <div className="pp-overview-program-main">
-                      <span className="pp-overview-program-name" title={program.name}>{program.name}</span>
-                      <span className="pp-overview-program-meta">Trigger: {humanize(program.trigger)}</span>
-                    </div>
-                    <div className="pp-overview-program-side">
-                      <span className="pp-overview-reward">{rewardDescription(program, data.currencyCode)}</span>
-                      <span className="pp-status pp-status--success">Active</span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="pp-overview-empty">
-                <span>No active reward programs yet.</span>
-                <Link className="pp-overview-link" to="/app/automations">Create a reward</Link>
-              </div>
-            )}
-          </section>
 
-          <section className="pp-overview-section" aria-labelledby="pp-overview-setup-title">
-            <div className="pp-overview-section-head">
-              <h2 className="pp-overview-section-title" id="pp-overview-setup-title">Store setup</h2>
+          <aside className="pp-overview-card pp-overview-setup-card" aria-labelledby="pp-overview-setup-title">
+            <div className="pp-overview-card-head">
+              <div><h2 id="pp-overview-setup-title">Store setup</h2><p>Get the most out of Pikmora Perks.</p></div>
+              <div className="pp-overview-setup-progress">
+                <strong>{data.setupCompletionCount} of 4 completed</strong>
+                <span className="pp-overview-progress-track" aria-hidden="true"><span style={{width:(data.setupCompletionCount/4*100)+"%"}}/></span>
+              </div>
             </div>
-            <div className="pp-overview-setup">
-              {data.setupItems.map((item) => (
-                <article className="pp-overview-setup-item" key={item.key}>
-                  <div className="pp-overview-setup-main">
-                    <span className="pp-overview-setup-label">{item.label}</span>
+            <div className="pp-overview-setup-list">
+              {data.setupItems.map(item=>(
+                <article className="pp-overview-setup-row" key={item.key}>
+                  <div className="pp-overview-copy">
+                    <span className="pp-overview-row-title">{item.label}</span>
                     <span className="pp-overview-setup-detail">{item.description}</span>
                   </div>
                   <div className="pp-overview-setup-side">
-                    <span className={statusClass(item.status)}>{statusLabel(item.status, item.key)}</span>
-                    <Link className="pp-overview-link" to={item.href}>{item.action}</Link>
+                    <span className={statusClass(item.status)}>{statusLabel(item.status)}</span>
+                    {item.status==="CONNECTED"||item.status==="CONFIGURED"?null:<Link className="pp-overview-link" to={item.href}>{item.action} ›</Link>}
                   </div>
                 </article>
               ))}
             </div>
-          </section>
+          </aside>
         </div>
 
-        <section className="pp-overview-section pp-overview-activity" aria-labelledby="pp-overview-activity-title">
-          <div className="pp-overview-section-head">
-            <h2 className="pp-overview-section-title" id="pp-overview-activity-title">Recent activity</h2>
-            <Link className="pp-overview-link" to="/app/analytics">View all transactions</Link>
+        <section className="pp-overview-card pp-overview-activity" aria-labelledby="pp-overview-activity-title">
+          <div className="pp-overview-card-head">
+            <div><h2 id="pp-overview-activity-title">Recent activity</h2><p>The latest Store Credit transactions in your store.</p></div>
+            <Link className="pp-overview-link" to="/app/analytics">View all transactions ›</Link>
           </div>
-          {data.activityUnavailable ? (
-            <div className="pp-overview-empty">
-              <span>Recent Store Credit activity is temporarily unavailable.</span>
-              <Link className="pp-overview-link" to="/app/analytics">Open Transactions</Link>
-            </div>
-          ) : data.recentTransactions.length > 0 ? (
+          {data.activityUnavailable?(
+            <div className="pp-overview-empty"><span>Recent Store Credit activity is temporarily unavailable.</span><Link className="pp-overview-link" to="/app/analytics">Open transactions</Link></div>
+          ):data.recentTransactions.length>0?(
             <div className="pp-overview-table-wrap">
               <table className="pp-overview-table">
-                <thead>
-                  <tr><th>Activity</th><th>Type</th><th>Date &amp; time</th><th>Amount</th></tr>
-                </thead>
+                <thead><tr><th>Activity</th><th>Order / Reference</th><th>Date &amp; time</th><th>Amount</th></tr></thead>
                 <tbody>
-                  {data.recentTransactions.map((entry) => {
-                    const amountClass = entry.kind === "CREDIT"
-                      ? "pp-overview-credit"
-                      : entry.kind === "DEBIT"
-                        ? "pp-overview-debit"
-                        : "pp-overview-unknown";
-                    const sign = entry.kind === "CREDIT" ? "+" : entry.kind === "DEBIT" ? "−" : "";
+                  {data.recentTransactions.map(entry=>{
+                    const amountClass=entry.kind==="CREDIT"?"pp-overview-credit":entry.kind==="DEBIT"?"pp-overview-debit":"pp-overview-unknown";
+                    const sign=entry.kind==="CREDIT"?"+":entry.kind==="DEBIT"?"−":"";
                     return (
                       <tr key={entry.id}>
-                        <td><span className="pp-overview-activity-description">{entry.description}</span></td>
-                        <td><span className={"pp-overview-activity-kind pp-overview-activity-kind--" + entry.kind.toLowerCase()}>{entry.kindLabel}</span></td>
-                        <td>{formatTimestamp(entry.createdAt, data.timeZone)}</td>
-                        <td className={amountClass}>{sign}{formatMoney(entry.amount, entry.currencyCode)}</td>
+                        <td><div className="pp-overview-activity-main"><span className="pp-overview-activity-title">{entry.description}</span><span className="pp-overview-activity-detail">{entry.detail}</span></div></td>
+                        <td>{entry.orderReference&&entry.orderUrl?<a className="pp-overview-order" href={entry.orderUrl} target="_top" rel="noreferrer">{entry.orderReference}</a>:<span className="pp-overview-order-muted">{entry.orderReference??"—"}</span>}</td>
+                        <td className="pp-overview-date">{formatTimestamp(entry.createdAt,data.timeZone)}</td>
+                        <td className={"pp-overview-amount "+amountClass}>{sign}{formatMoney(entry.amount,entry.currencyCode)}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-          ) : (
-            <div className="pp-overview-empty">
-              <span>No Store Credit activity was found in the last 30 days.</span>
-            </div>
+          ):(
+            <div className="pp-overview-empty"><strong>No Store Credit activity in this period.</strong><span>Transactions will appear here when store credit is issued, redeemed or adjusted.</span></div>
           )}
-          </section>
         </section>
 
-        <p className="pp-overview-footnote">
-          Credit issued is reward credit added during this period, not the balance customers currently hold.
-        </p>
-        {data.activityCoverageIncomplete ? (
+        {data.activityCoverageIncomplete?(
           <p className="pp-overview-caveat" role="note">
-            Some recent Store Credit activity may be missing. {data.activityCoverage?.cappedAccountCount
-              ? data.activityCoverage.cappedAccountCount + " older customer account(s) were not included. "
-              : ""}
-            {data.activityCoverage?.failedAccountCount
-              ? data.activityCoverage.failedAccountCount + " account history(ies) could not be loaded. "
-              : ""}
-            {data.activityCoverage?.incompleteHistoryCount
-              ? data.activityCoverage.incompleteHistoryCount + " account history(ies) have more activity to load. "
-              : ""}
-            View Transactions for more details.
+            Some Shopify account histories could not be fully checked. The redemption KPI is therefore unavailable rather than estimated from a partial sample.
+            {data.activityCoverage?.cappedAccountCount? " "+data.activityCoverage.cappedAccountCount+" older customer account(s) were not queried.":""}
+            {data.activityCoverage?.failedAccountCount? " "+data.activityCoverage.failedAccountCount+" account history(ies) could not be loaded.":""}
+            {data.activityCoverage?.incompleteHistoryCount? " "+data.activityCoverage.incompleteHistoryCount+" account history(ies) have more transactions to load.":""}
           </p>
-        ) : null}
+        ):null}
       </main>
     </s-page>
   );
