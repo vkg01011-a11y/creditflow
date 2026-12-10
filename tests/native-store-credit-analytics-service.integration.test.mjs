@@ -360,3 +360,35 @@ test("overview transaction-only mode reports partial history when its one-page s
   assert.equal(result.transactions.length, 100);
   assert.equal(result.coverage.transactionHistoryIncompleteCount, 1);
 });
+
+
+test("transaction history asks Shopify for the linked order name when the origin is an OrderTransaction", async () => {
+  const accountRows = [{ accountGid: "gid://shopify/StoreCreditAccount/order-origin", latestIssuedAt: new Date() }];
+  const { db } = makeDb({ accountRows });
+  const { admin, calls } = adminForAccountResponse((variables, _call, query) => ({
+    data: {
+      storeCreditAccount: query.includes("PikmoraAnalyticsAccount")
+        ? { id: variables.id, balance: { amount: "0.00", currencyCode: "INR" } }
+        : {
+            id: variables.id,
+            transactions: {
+              edges: [{
+                node: {
+                  id: "order-origin-tx",
+                  __typename: "StoreCreditAccountDebitTransaction",
+                  event: "ORDER_PAYMENT",
+                  createdAt: "2026-11-15T12:00:00.000Z",
+                  amount: { amount: "-1.00", currencyCode: "INR" },
+                  origin: { __typename: "OrderTransaction", order: { id: "gid://shopify/Order/1006", name: "#1006" } },
+                },
+              }],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+    },
+  }));
+  const result = await loadNativeStoreCreditAnalytics({ db, admin, shop, ...range, includeBalances: false });
+  const historyQuery = calls.find((call) => call.query.includes("PikmoraAnalyticsTransactions"))?.query ?? "";
+  assert.match(historyQuery, /\.\.\. on OrderTransaction \{ order \{ id name \} \}/);
+  assert.equal(result.transactions[0].origin.order.name, "#1006");
+});

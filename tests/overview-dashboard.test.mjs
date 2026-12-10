@@ -4,6 +4,8 @@ import {
   buildOverviewSetupStatuses,
   getOverviewActivityPresentation,
   getOverviewRewardIssuedTotal,
+  getOverviewRedemptionTotal,
+  OVERVIEW_WIDGET_PLACEMENTS,
 } from "../app/domain/overview-dashboard.mjs";
 
 test("overview setup uses verified connection and all required permission statuses", () => {
@@ -19,7 +21,7 @@ test("overview setup uses verified connection and all required permission status
   });
 
   assert.equal(items.find((item) => item.key === "connection").status, "CONNECTED");
-  assert.deepEqual(items.map((item) => item.label), ["Shopify connected", "Shopify access", "Reward emails", "Storefront display"]);
+  assert.deepEqual(items.map((item) => item.label), ["Shopify connection", "Shopify permissions", "Reward emails", "Storefront widgets"]);
   assert.equal(items.find((item) => item.key === "permissions").status, "NEEDS_ATTENTION");
   assert.equal(items.find((item) => item.key === "permissions").description, "1 of 2 Shopify permissions are ready.");
 });
@@ -95,4 +97,46 @@ test("reward issued total reads only the store currency and never mixes currenci
 
   assert.deepEqual(getOverviewRewardIssuedTotal(summary, "INR"), { amount: "125.00", count: 4 });
   assert.deepEqual(getOverviewRewardIssuedTotal(summary, "EUR"), { amount: "0", count: 0 });
+});
+
+
+test("the Overview setup checklist has only Product, Cart and Checkout widget placements", () => {
+  assert.deepEqual(OVERVIEW_WIDGET_PLACEMENTS, ["PRODUCT", "CART", "CHECKOUT"]);
+});
+
+test("the email master switch prevents Reward Emails from showing as configured", () => {
+  const email = buildOverviewSetupStatuses({
+    emailMode: "SHOPIFY_NATIVE",
+    emailNotificationsEnabled: false,
+  }).find((item) => item.key === "emails");
+  assert.equal(email.status, "NOT_SET_UP");
+  assert.equal(email.description, "Reward email notifications are turned off.");
+});
+
+test("redemption KPI uses successful checkout redemptions only and keeps currencies separate", () => {
+  const summary = {
+    byCurrency: {
+      INR: {
+        REDEMPTION: { amount: "28.50", count: 4 },
+        EXPIRATION: { amount: "9.00", count: 2 },
+      },
+      USD: { REDEMPTION: { amount: "5.00", count: 1 } },
+    },
+  };
+  assert.deepEqual(getOverviewRedemptionTotal(summary, "INR"), {
+    amount: "28.50", count: 4, available: true,
+  });
+  assert.deepEqual(getOverviewRedemptionTotal(summary, "USD"), {
+    amount: "5.00", count: 1, available: true,
+  });
+});
+
+test("redemption KPI is unavailable rather than partial when Shopify coverage is incomplete", () => {
+  const summary = { byCurrency: { INR: { REDEMPTION: { amount: "28.50", count: 4 } } } };
+  assert.deepEqual(getOverviewRedemptionTotal(summary, "INR", { available: false }), {
+    amount: null, count: null, available: false,
+  });
+  assert.deepEqual(getOverviewRedemptionTotal(summary, null), {
+    amount: null, count: null, available: false,
+  });
 });

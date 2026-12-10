@@ -1,4 +1,4 @@
-export const OVERVIEW_WIDGET_PLACEMENTS = ["PRODUCT", "CART", "CHECKOUT", "CUSTOMER_PROFILE"];
+export const OVERVIEW_WIDGET_PLACEMENTS = ["PRODUCT", "CART", "CHECKOUT"];
 
 /**
  * @param {{
@@ -6,6 +6,7 @@ export const OVERVIEW_WIDGET_PLACEMENTS = ["PRODUCT", "CART", "CHECKOUT", "CUSTO
  *   storeConfigVerified: boolean;
  *   scopeStatuses?: Array<{ handle: string; status: string }>;
  *   emailMode?: string;
+ *   emailNotificationsEnabled?: boolean;
  *   emailProviderConfigured?: boolean;
  *   expiryReminderEnabled?: boolean;
  *   widgets?: Array<{ enabled: boolean; placements: string[] }>;
@@ -17,6 +18,7 @@ export function buildOverviewSetupStatuses({
   storeConfigVerified,
   scopeStatuses = [],
   emailMode = "SHOPIFY_NATIVE",
+  emailNotificationsEnabled = true,
   emailProviderConfigured = false,
   expiryReminderEnabled = false,
   widgets = [],
@@ -36,22 +38,23 @@ export function buildOverviewSetupStatuses({
     .filter((placement) => enabledPlacements.has(placement))
     .length;
 
+  const effectiveEmailMode = emailNotificationsEnabled ? emailMode : "DISABLED";
   const emailNeedsAttention =
-    (emailMode === "CREDITFLOW_CUSTOM" && !emailProviderConfigured) ||
-    (expiryReminderEnabled && (emailMode !== "CREDITFLOW_CUSTOM" || !emailProviderConfigured));
+    (effectiveEmailMode === "CREDITFLOW_CUSTOM" && !emailProviderConfigured) ||
+    (expiryReminderEnabled && (effectiveEmailMode !== "CREDITFLOW_CUSTOM" || !emailProviderConfigured));
 
   let emailStatus = "CONFIGURED";
-  let emailDescription = emailMode === "SHOPIFY_NATIVE"
-    ? "Shopify reward notifications are selected."
-    : "Custom reward emails are set up.";
-  if (emailMode === "DISABLED") {
+  let emailDescription = effectiveEmailMode === "SHOPIFY_NATIVE"
+    ? "Shopify default reward email is selected."
+    : "Custom reward email delivery is configured.";
+  if (effectiveEmailMode === "DISABLED") {
     emailStatus = "NOT_SET_UP";
-    emailDescription = "Reward emails are turned off.";
+    emailDescription = "Reward email notifications are turned off.";
   } else if (emailNeedsAttention) {
     emailStatus = "NEEDS_ATTENTION";
-    emailDescription = "Reward email delivery needs setup.";
+    emailDescription = "Reward email delivery needs attention.";
   } else if (expiryReminderEnabled) {
-    emailDescription += " Expiry reminders are on.";
+    emailDescription += " Expiry reminders are enabled.";
   }
 
   const widgetStatus = enabledPlacementCount === 0
@@ -60,31 +63,31 @@ export function buildOverviewSetupStatuses({
       ? "NEEDS_ATTENTION"
       : "UNVERIFIED";
   const widgetDescription = enabledPlacementCount === 0
-    ? "No reward displays are enabled. Choose where customers should see your reward message."
+    ? "No reward displays are enabled. Choose where customers should see reward messages."
     : Number(activeRewardCount) === 0
-      ? `${enabledPlacementCount} displays are enabled. Add an active reward before customers can see an estimate.`
-      : `${enabledPlacementCount} reward displays are enabled. Check that your reward message is showing on your storefront.`;
+      ? `${enabledPlacementCount} displays are enabled. Add an active reward program before showing a reward estimate.`
+      : `${enabledPlacementCount} reward displays are enabled. Confirm the app blocks are visible in your storefront.`;
 
   return [
     {
       key: "connection",
-      label: "Shopify connected",
+      label: "Shopify connection",
       status: connectionVerified && storeConfigVerified ? "CONNECTED" : "NEEDS_ATTENTION",
       description: connectionVerified
         ? storeConfigVerified
-          ? "Your Shopify store is connected."
+          ? "Your Shopify store connection is verified."
           : "Shopify is connected, but some store details need checking."
-        : "Your Shopify connection needs checking.",
+        : "Your Shopify connection could not be verified.",
       href: "/app/setup",
       action: "Manage",
     },
     {
       key: "permissions",
-      label: "Shopify access",
+      label: "Shopify permissions",
       status: allPermissionsVerified ? "CONFIGURED" : "NEEDS_ATTENTION",
       description: permissionStatusUnverified
-        ? "Shopify access could not be confirmed. Review your setup."
-        : `${verifiedScopes} of ${scopeStatuses.length} Shopify permissions are ready.`,
+        ? "Shopify permissions could not be confirmed. Review your setup."
+        : `${verifiedScopes} of ${scopeStatuses.length} required permissions are ready.`,
       href: "/app/setup",
       action: "Review",
     },
@@ -98,7 +101,7 @@ export function buildOverviewSetupStatuses({
     },
     {
       key: "widgets",
-      label: "Storefront display",
+      label: "Storefront widgets",
       status: widgetStatus,
       description: widgetDescription,
       href: "/app/promotional-widgets",
@@ -109,14 +112,54 @@ export function buildOverviewSetupStatuses({
 
 export function getOverviewActivityPresentation(category) {
   const presentations = {
-    CREDITFLOW_ISSUED: { description: "Pikmora Perks reward issued", kind: "CREDIT", label: "Credit" },
-    OTHER_CREDIT: { description: "Customer Store Credit added", kind: "CREDIT", label: "Credit" },
-    DEBIT_REVERT: { description: "Previous Store Credit debit reversed", kind: "CREDIT", label: "Credit" },
-    REDEMPTION: { description: "Store Credit used at checkout", kind: "DEBIT", label: "Debit" },
-    REFUND_REVERSAL: { description: "Reward credit adjusted after refund", kind: "DEBIT", label: "Debit" },
-    EXPIRATION: { description: "Store Credit expired", kind: "DEBIT", label: "Debit" },
-    OTHER_DEBIT: { description: "Customer Store Credit deducted", kind: "DEBIT", label: "Debit" },
-    UNCLASSIFIED: { description: "Store Credit transaction", kind: "UNKNOWN", label: "Unclassified" },
+    CREDITFLOW_ISSUED: {
+      description: "Store credit issued",
+      detail: "Reward for order purchase",
+      kind: "CREDIT",
+      label: "Credit issued",
+    },
+    OTHER_CREDIT: {
+      description: "Store credit added",
+      detail: "Additional credit added to a customer account",
+      kind: "CREDIT",
+      label: "Credit added",
+    },
+    DEBIT_REVERT: {
+      description: "Store credit restored",
+      detail: "A previous credit deduction was reversed",
+      kind: "CREDIT",
+      label: "Credit restored",
+    },
+    REDEMPTION: {
+      description: "Credit redeemed",
+      detail: "Used during checkout",
+      kind: "DEBIT",
+      label: "Redeemed",
+    },
+    REFUND_REVERSAL: {
+      description: "Refund adjustment",
+      detail: "Reward credit adjusted after a refund",
+      kind: "DEBIT",
+      label: "Refund adjustment",
+    },
+    EXPIRATION: {
+      description: "Credit expired",
+      detail: "Unused store credit reached its expiry date",
+      kind: "DEBIT",
+      label: "Expired",
+    },
+    OTHER_DEBIT: {
+      description: "Store credit deducted",
+      detail: "A store credit account adjustment",
+      kind: "DEBIT",
+      label: "Credit deducted",
+    },
+    UNCLASSIFIED: {
+      description: "Store credit activity",
+      detail: "Transaction type could not be classified",
+      kind: "UNKNOWN",
+      label: "Unclassified",
+    },
   };
   return presentations[category] ?? presentations.UNCLASSIFIED;
 }
@@ -128,5 +171,18 @@ export function getOverviewRewardIssuedTotal(summary, currencyCode) {
   return {
     amount: typeof issued?.amount === "string" ? issued.amount : "0",
     count: Number.isInteger(issued?.count) && issued.count >= 0 ? issued.count : 0,
+  };
+}
+
+export function getOverviewRedemptionTotal(summary, currencyCode, { available = true } = {}) {
+  const currency = String(currencyCode ?? "").trim().toUpperCase();
+  if (!available || !/^[A-Z]{3}$/.test(currency)) {
+    return { amount: null, count: null, available: false };
+  }
+  const redeemed = summary?.byCurrency?.[currency]?.REDEMPTION;
+  return {
+    amount: typeof redeemed?.amount === "string" ? redeemed.amount : "0",
+    count: Number.isInteger(redeemed?.count) && redeemed.count >= 0 ? redeemed.count : 0,
+    available: true,
   };
 }

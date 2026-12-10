@@ -9,7 +9,7 @@ type NativeTransaction = {
   amount?: { amount?: string; currencyCode?: string } | null;
   createdAt?: string;
   event?: string;
-  origin?: { __typename?: string } | null;
+  origin?: { __typename?: string; order?: { id?: string; name?: string } | null } | null;
 };
 
 type ShopifyGraphQLError = {
@@ -135,7 +135,7 @@ async function readAccount(
           storeCreditAccount(id: $id) {
             id
             transactions(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) {
-              edges { node { __typename amount { amount currencyCode } createdAt event origin { __typename } ... on StoreCreditAccountCreditTransaction { id } ... on StoreCreditAccountDebitTransaction { id } ... on StoreCreditAccountDebitRevertTransaction { id } } }
+              edges { node { __typename amount { amount currencyCode } createdAt event origin { __typename ... on OrderTransaction { order { id name } } } ... on StoreCreditAccountCreditTransaction { id } ... on StoreCreditAccountDebitTransaction { id } ... on StoreCreditAccountDebitRevertTransaction { id } } }
               pageInfo { hasNextPage endCursor }
             }
           }
