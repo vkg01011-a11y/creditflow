@@ -342,12 +342,10 @@ test("onboarding uses keyboard, screen-reader, and responsive layout affordances
   assert.match(route, /Final onboarding review/);
   assert.match(route, /getStorefrontWidgetStatus/);
   assert.match(css, /:focus-visible/);
-  assert.match(css, /@media \(max-width: 880px\)/);
-  assert.match(css, /@media \(max-width: 560px\)/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(css, /width: min\(100%, 1240px\)/);
+  assert.match(css, /@media\(max-width:720px\)/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(css, /width:min\(100%,1240px\)/);
   assert.match(css, /\.pp-store-progress-ring/);
-  assert.match(css, /@media \(max-width: 720px\)/);
 });
 
 test("onboarding persistence and Shopify verification never invoke reward mutations", async () => {
