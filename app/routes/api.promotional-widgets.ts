@@ -125,7 +125,8 @@ export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") return jsonResponse(emptyPayload(), 405);
   const url = new URL(request.url);
   const surface = String(url.searchParams.get("surface") || "").toUpperCase();
-  if (surface !== "CHECKOUT" && surface !== "CUSTOMER_PROFILE") return jsonResponse(emptyPayload(), 404);
+  if (surface === "CUSTOMER_PROFILE") return jsonResponse(emptyPayload());
+  if (surface !== "CHECKOUT") return jsonResponse(emptyPayload(), 404);
 
   if (surface === "CHECKOUT") {
     const { sessionToken, cors } = await authenticate.public.checkout(request);
@@ -156,30 +157,4 @@ export async function action({ request }: ActionFunctionArgs) {
     }
   }
 
-  const { sessionToken, cors } = await authenticate.public.customerAccount(request);
-  const shop = shopFromDestination(sessionToken.dest);
-  const { admin } = await unauthenticated.admin(shop);
-  let input: Record<string, unknown> | null;
-  try { input = await readLimitedJson(request, 30000); }
-  catch (error) {
-    const response = jsonResponse(emptyPayload(), error instanceof RangeError ? 413 : 400);
-    return cors(response);
-  }
-  if (!input) return cors(jsonResponse(emptyPayload(), 400));
-  try {
-    const result = await getPromotionalWidgetPayload({
-      shop,
-      admin,
-      placement: "CUSTOMER_PROFILE",
-      input,
-      customerGid: customerGid(sessionToken.sub),
-    });
-    return cors(jsonResponse(result));
-  } catch (error) {
-    console.error("[Pikmora Perks] Customer-account promotional message failed.", {
-      shop,
-      errorName: error instanceof Error ? error.name : "UnknownError",
-    });
-    return cors(jsonResponse(emptyPayload()));
-  }
 }
