@@ -42,7 +42,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return Response.json(
     {
       app: "Pikmora Perks",
-      environment: process.env.NODE_ENV || "unknown",
+      environment: renderServiceId === EXPECTED_STAGING_SERVICE_ID ? "staging" : "unknown",
+      nodeEnvironment: process.env.NODE_ENV || "unknown",
       frontendBuildCommit,
       serverCommit,
       frontendMatchesServer: frontendAssetVerified && frontendBuildCommit === serverCommit,
