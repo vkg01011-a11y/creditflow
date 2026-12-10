@@ -2,6 +2,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "
 import { readClientBuildVerification } from "./services/build-info.server";
 import type { HeadersFunction, MetaFunction } from "react-router";
 import "./styles/creditflow-ui.css";
+import "./styles/dashboard-refresh.css";
 
 const STAGING_RENDER_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
 
