@@ -271,3 +271,8 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* Keep the activity amount's credit/debit meaning after the table density reset. */
+.pp-overview-table td.pp-overview-credit { color: #32704b !important; }
+.pp-overview-table td.pp-overview-debit { color: #9a5c4c !important; }
+.pp-overview-table td.pp-overview-unknown { color: #7a8580 !important; }
