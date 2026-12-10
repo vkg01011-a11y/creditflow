@@ -37,7 +37,7 @@ export default function DeveloperDiagnostics() {
         </s-banner>
         <s-section heading="Deployment">
           <s-box padding="base" border="base" borderRadius="base">
-            <s-stack direction="block" gap="tight">
+            <s-stack direction="block">
               <s-text type="strong">Service</s-text>
               <s-paragraph>{data.service}</s-paragraph>
               <s-text type="strong">Branch</s-text>
