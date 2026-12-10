@@ -626,9 +626,7 @@ export default function Dashboard() {
 
         <header className="pp-overview-head">
           <div className="pp-overview-heading">
-            <p className="pp-overview-eyebrow">Store overview</p>
-            <h1 className="pp-overview-title">Overview</h1>
-            <p className="pp-overview-description">A quick view of reward performance, store setup and recent Store Credit activity.</p>
+            <p className="pp-overview-description">Your rewards, store credit and store health at a glance.</p>
           </div>
           <div className="pp-overview-head-side">
             <span className="pp-overview-store" title={data.storeName}>{data.storeName}</span>
@@ -636,7 +634,7 @@ export default function Dashboard() {
           </div>
         </header>
 
-        <p className="pp-overview-period">Reporting period · Last 30 days · {reportRange} · {data.timeZone}</p>
+        <p className="pp-overview-period">Last 30 days · {reportRange}</p>
 
         <section className="pp-overview-stats" aria-label={"Reward performance for the last 30 days, " + reportRange}>
           <article className="pp-overview-stat">
@@ -667,7 +665,6 @@ export default function Dashboard() {
           <section className="pp-overview-section" aria-labelledby="pp-overview-attention-title">
             <div className="pp-overview-section-head">
               <h2 className="pp-overview-section-title" id="pp-overview-attention-title">Needs your attention</h2>
-              <span className="pp-overview-section-note">Items that need a quick review</span>
             </div>
             <div className="pp-overview-attention">
               {data.pendingRefundReviews > 0 ? (
@@ -690,34 +687,16 @@ export default function Dashboard() {
                   <Link className="pp-overview-link" to="/app/privacy-requests">Review requests</Link>
                 </div>
               ) : null}
-              {data.pendingWebhookIssues > 0 ? (
+              {(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews) > 0 ? (
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Store update issues</span>
-                    <span className="pp-overview-attention-note">Some store updates need checking.</span>
+                    <span className="pp-overview-attention-title">Store health issues</span>
+                    <span className="pp-overview-attention-note">Store updates, reward emails or billing items need a review.</span>
                   </div>
-                  <span className="pp-overview-count" aria-label={data.pendingWebhookIssues + " store update issues"}>{data.pendingWebhookIssues}</span>
-                  <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
-                </div>
-              ) : null}
-              {data.pendingNotificationIssues > 0 ? (
-                <div className="pp-overview-attention-row">
-                  <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Reward email issues</span>
-                    <span className="pp-overview-attention-note">Some reward emails could not be delivered.</span>
-                  </div>
-                  <span className="pp-overview-count" aria-label={data.pendingNotificationIssues + " reward email issues"}>{data.pendingNotificationIssues}</span>
-                  <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
-                </div>
-              ) : null}
-              {data.pendingBillingUsageReviews > 0 ? (
-                <div className="pp-overview-attention-row">
-                  <div className="pp-overview-attention-copy">
-                    <span className="pp-overview-attention-title">Billing items to review</span>
-                    <span className="pp-overview-attention-note">Some billing activity needs a quick check.</span>
-                  </div>
-                  <span className="pp-overview-count" aria-label={data.pendingBillingUsageReviews + " billing items to review"}>{data.pendingBillingUsageReviews}</span>
-                  <Link className="pp-overview-link" to="/app/operations">Open store health</Link>
+                  <span className="pp-overview-count" aria-label={(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews) + " store health issues"}>
+                    {(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews).toLocaleString("en-IN")}
+                  </span>
+                  <Link className="pp-overview-link" to="/app/operations">Review</Link>
                 </div>
               ) : null}
             </div>
@@ -727,7 +706,7 @@ export default function Dashboard() {
         <div className="pp-overview-middle">
           <section className="pp-overview-section" aria-labelledby="pp-overview-programs-title">
             <div className="pp-overview-section-head">
-              <h2 className="pp-overview-section-title" id="pp-overview-programs-title">Active reward programs</h2>
+              <h2 className="pp-overview-section-title" id="pp-overview-programs-title">Reward programs</h2>
               <Link className="pp-overview-link" to="/app/automations">View all</Link>
             </div>
             {data.activeRewardPrograms.length > 0 ? (
@@ -741,7 +720,6 @@ export default function Dashboard() {
                     <div className="pp-overview-program-side">
                       <span className="pp-overview-reward">{rewardDescription(program, data.currencyCode)}</span>
                       <span className="pp-status pp-status--success">Active</span>
-                      <Link className="pp-overview-link" to="/app/automations">Manage</Link>
                     </div>
                   </article>
                 ))}
@@ -790,7 +768,7 @@ export default function Dashboard() {
             <div className="pp-overview-table-wrap">
               <table className="pp-overview-table">
                 <thead>
-                  <tr><th>Activity</th><th>Type</th><th>Date and time</th><th>Amount</th></tr>
+                  <tr><th>Activity</th><th>Date and time</th><th>Amount</th></tr>
                 </thead>
                 <tbody>
                   {data.recentTransactions.map((entry) => {
@@ -803,7 +781,6 @@ export default function Dashboard() {
                     return (
                       <tr key={entry.id}>
                         <td>{entry.description}</td>
-                        <td><span className="pp-overview-kind">{entry.kindLabel}</span></td>
                         <td>{formatTimestamp(entry.createdAt, data.timeZone)}</td>
                         <td className={amountClass}>{sign}{formatMoney(entry.amount, entry.currencyCode)}</td>
                       </tr>
@@ -820,7 +797,7 @@ export default function Dashboard() {
         </section>
 
         <p className="pp-overview-footnote">
-          Credit issued is the total reward credit added during the last 30 days. It is activity, not the balance currently held by customers.
+          Credit issued is reward credit added during this period, not the balance customers currently hold.
         </p>
         {data.activityCoverageIncomplete ? (
           <p className="pp-overview-caveat" role="note">
