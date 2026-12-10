@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/reliability-webhook-queue
+      - feature/pikmora-dashboard-redesign-staging
   pull_request:
     branches:
       - main
