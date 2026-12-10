@@ -477,7 +477,7 @@ function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
         </div>
       </div>
       {page.placement === "CHECKOUT" ? (
-        <p className="cfpw-preview-note">Shopify controls checkout block styling and placement. The message preview updates here; add and position the block in Shopify's Checkout Editor on a supported plan.</p>
+        <p className="cfpw-preview-note">Shopify controls checkout block styling and placement. The message preview updates here; add and position the block in Shopify&apos;s Checkout Editor on a supported plan.</p>
       ) : (
         <p className="cfpw-preview-note">Preview updates as you edit. The amount shown is illustrative; customer rewards are calculated from active rules and the actual order.</p>
       )}
@@ -496,29 +496,19 @@ function DesignEditor({ page, widget, draft, setDraft }: {
   const [savedDraft, setSavedDraft] = useState<DesignDraft>(() => makeDraft(widget));
 
   useEffect(() => {
-    const next = makeDraft(widget);
-    setSavedDraft(next);
-    setDraft(next);
-  }, [widget.id]);
-
-  useEffect(() => {
     const result = designFetcher.data;
     if (result?.success && result.kind === "save" && result.widget?.id === widget.id) {
       const next = makeDraft(result.widget);
       setSavedDraft(next);
       setDraft(next);
     }
-  }, [designFetcher.data?.success, designFetcher.data?.kind, designFetcher.data?.widget?.id, widget.id, setDraft]);
+  }, [designFetcher.data, widget.id, setDraft]);
 
   const update = <K extends keyof DesignDraft>(key: K, value: DesignDraft[K]) => {
     setDraft({ ...draft, [key]: value });
   };
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedDraft);
-  const reset = () => {
-    const next = makeDraft(widget);
-    setSavedDraft(next);
-    setDraft(next);
-  };
+  const reset = () => setDraft(savedDraft);
 
   return (
     <section className="cfpw-clean-editor" aria-label={"Customize " + page.title}>
@@ -567,7 +557,7 @@ function DesignEditor({ page, widget, draft, setDraft }: {
         </div>
         {checkoutSurface ? (
           <div className="cfpw-clean-platform-note">
-            Shopify controls the checkout extension's base styling. You can edit the message here; the Checkout Editor controls supported block placement and Shopify-managed styling.
+            Shopify controls the checkout extension&apos;s base styling. You can edit the message here; the Checkout Editor controls supported block placement and Shopify-managed styling.
           </div>
         ) : (
           <div className="cfpw-clean-control-grid">
@@ -594,7 +584,7 @@ function DesignEditor({ page, widget, draft, setDraft }: {
                 <option value="CENTER">Center</option>
                 <option value="RIGHT">Right</option>
               </select>
-              <small>Choose the block's page position in Shopify's Theme Editor after Setup.</small>
+              <small>Choose the block&apos;s page position in Shopify&apos;s Theme Editor after Setup.</small>
             </label>
           </div>
         )}
