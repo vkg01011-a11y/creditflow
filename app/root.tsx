@@ -4,6 +4,7 @@ import "./styles/creditflow-ui.css";
 import "./styles/dashboard-refresh.css";
 
 const STAGING_RENDER_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
+const clientBuildCommit = __APP_BUILD_COMMIT__ || "unknown";
 
 export const loader = async () => null;
 
@@ -36,6 +37,7 @@ export default function App() {
         <Links />
       </head>
       <body>
+        <span hidden aria-hidden="true" data-build-revision={clientBuildCommit} />
         <Outlet />
         <ScrollRestoration />
         <Scripts />
