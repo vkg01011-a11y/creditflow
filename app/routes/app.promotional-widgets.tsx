@@ -530,7 +530,7 @@ function DesignEditor({ page, widget, draft, setDraft, onClose }: {
         </div>
         {nativeSurface ? (
           <div className="cfpw-clean-platform-note">
-            Shopify controls the base styling of checkout and customer-account extensions. Display text is customizable; colours, typography and position follow Shopify's editor.
+            Shopify controls the base styling of checkout and customer-account extensions. Display text is customizable; colours, typography and position follow Shopify&apos;s editor.
           </div>
         ) : (
           <div className="cfpw-clean-control-grid">
@@ -764,7 +764,7 @@ export default function PromotionalWidgetsPage() {
             {editingPlacement === "CHECKOUT" ? (
               <div className="cfpw-clean-plan-note" role="note">
                 <strong>Shopify plan requirement</strong>
-                <p>Checkout UI extensions on the information, shipping and payment steps require Shopify Plus. Thank-you and order-status extensions have different plan availability. This store is on a development plan; confirm the merchant's live plan before promising checkout-step placement.</p>
+                <p>Checkout UI extensions on the information, shipping and payment steps require Shopify Plus. Thank-you and order-status extensions have different plan availability. This store is on a development plan; confirm the merchant&apos;s live plan before promising checkout-step placement.</p>
               </div>
             ) : null}
           </section>
