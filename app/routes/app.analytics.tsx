@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData, useNavigation } from "react-router";
+import { Form, Link, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
@@ -101,14 +101,30 @@ function totalsForCategories(
   });
 }
 
+type ShopifyNavigationContext = {
+  shop: string;
+  host: string | null;
+  embedded: string | null;
+  locale: string | null;
+};
+
 function analyticsHref(input: {
   from: string;
   to: string;
   type?: string;
   query?: string;
   page?: number;
-}) {
-  const params = new URLSearchParams({ from: input.from, to: input.to });
+}, context: ShopifyNavigationContext) {
+  // Keep Shopify's embedded-admin context on every filter and pagination URL.
+  // Without shop/host, a full navigation can be treated as an unauthenticated
+  // embedded request and Shopify may return a plain "200" page.
+  const params = new URLSearchParams();
+  params.set("shop", context.shop);
+  if (context.host) params.set("host", context.host);
+  if (context.embedded) params.set("embedded", context.embedded);
+  if (context.locale) params.set("locale", context.locale);
+  params.set("from", input.from);
+  params.set("to", input.to);
   if (input.type && input.type !== "all") params.set("type", input.type);
   if (input.query) params.set("q", input.query);
   if (input.page && input.page > 1) params.set("page", String(input.page));
@@ -156,6 +172,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   });
 
   return {
+    shop: session.shop,
+    host: url.searchParams.get("host"),
+    embedded: url.searchParams.get("embedded"),
+    locale: url.searchParams.get("locale"),
     from,
     to,
     today,
@@ -197,9 +217,15 @@ export default function StoreCreditAnalyticsPage() {
     : formatDateOnly(data.from) + " – " + formatDateOnly(data.to);
 
   const dateFilters = { from: data.from, to: data.to, type: data.transactionFilter, query: data.referenceQuery };
-  const todayHref = analyticsHref({ ...dateFilters, from: data.today, to: data.today, page: 1 });
-  const last7Href = analyticsHref({ ...dateFilters, from: data.last7From, to: data.today, page: 1 });
-  const last30Href = analyticsHref({ ...dateFilters, from: data.last30From, to: data.today, page: 1 });
+  const navigationContext = {
+    shop: data.shop,
+    host: data.host,
+    embedded: data.embedded,
+    locale: data.locale,
+  };
+  const todayHref = analyticsHref({ ...dateFilters, from: data.today, to: data.today, page: 1 }, navigationContext);
+  const last7Href = analyticsHref({ ...dateFilters, from: data.last7From, to: data.today, page: 1 }, navigationContext);
+  const last30Href = analyticsHref({ ...dateFilters, from: data.last30From, to: data.today, page: 1 }, navigationContext);
   const isToday = data.from === data.today && data.to === data.today;
   const isLast7 = data.from === data.last7From && data.to === data.today;
   const isLast30 = data.from === data.last30From && data.to === data.today;
@@ -708,31 +734,35 @@ export default function StoreCreditAnalyticsPage() {
           </div>
         </header>
 
-        <form className="ppa-toolbar" method="get" aria-label="Transaction date range">
+        <Form className="ppa-toolbar" method="get" aria-label="Transaction date range">
+          <input type="hidden" name="shop" value={data.shop} />
+          {data.host ? <input type="hidden" name="host" value={data.host} /> : null}
+          {data.embedded ? <input type="hidden" name="embedded" value={data.embedded} /> : null}
+          {data.locale ? <input type="hidden" name="locale" value={data.locale} /> : null}
           <div className="ppa-toolbar-heading">
             <h2>Date range</h2>
             <span>Choose a preset or set a custom period</span>
           </div>
           <nav className="ppa-date-presets" aria-label="Date presets">
-            <a className="ppa-preset" href={todayHref} aria-current={isToday ? "page" : undefined}>Today</a>
-            <a className="ppa-preset" href={last7Href} aria-current={isLast7 ? "page" : undefined}>Last 7 days</a>
-            <a className="ppa-preset" href={last30Href} aria-current={isLast30 ? "page" : undefined}>Last 30 days</a>
+            <Link className="ppa-preset" to={todayHref} aria-current={isToday ? "page" : undefined}>Today</Link>
+            <Link className="ppa-preset" to={last7Href} aria-current={isLast7 ? "page" : undefined}>Last 7 days</Link>
+            <Link className="ppa-preset" to={last30Href} aria-current={isLast30 ? "page" : undefined}>Last 30 days</Link>
           </nav>
           <div className="ppa-date-fields" role="group" aria-label="Custom date range">
             <div className="ppa-field">
               <label htmlFor="ppa-from">From</label>
-              <input id="ppa-from" type="date" name="from" value={data.from} max={data.to} required />
+              <input id="ppa-from" type="date" name="from" defaultValue={data.from} max={data.to} required />
             </div>
             <div className="ppa-field">
               <label htmlFor="ppa-to">To</label>
-              <input id="ppa-to" type="date" name="to" value={data.to} min={data.from} max={data.today} required />
+              <input id="ppa-to" type="date" name="to" defaultValue={data.to} min={data.from} max={data.today} required />
             </div>
             <input type="hidden" name="type" value={data.transactionFilter} />
             {data.referenceQuery ? <input type="hidden" name="q" value={data.referenceQuery} /> : null}
             <button className="ppa-button" type="submit" disabled={isPending}>{isPending ? "Updating…" : "Apply"}</button>
           </div>
           <p className="ppa-timezone-note">Times shown in your store timezone ({data.timezone}).</p>
-        </form>
+        </Form>
 
         {coverageIncomplete ? (
           <div className="ppa-warning" role="status">
@@ -797,7 +827,11 @@ export default function StoreCreditAnalyticsPage() {
               <h2 id="ppa-history-title">Transaction history</h2>
               <p>{data.transactionCount.toLocaleString()} transactions</p>
             </div>
-            <form className="ppa-search-form" method="get" role="search">
+            <Form className="ppa-search-form" method="get" role="search">
+              <input type="hidden" name="shop" value={data.shop} />
+              {data.host ? <input type="hidden" name="host" value={data.host} /> : null}
+              {data.embedded ? <input type="hidden" name="embedded" value={data.embedded} /> : null}
+              {data.locale ? <input type="hidden" name="locale" value={data.locale} /> : null}
               <input type="hidden" name="from" value={data.from} />
               <input type="hidden" name="to" value={data.to} />
               <input type="hidden" name="type" value={data.transactionFilter} />
@@ -809,20 +843,20 @@ export default function StoreCreditAnalyticsPage() {
                 className="ppa-search-input"
                 type="search"
                 name="q"
-                value={data.referenceQuery}
+                defaultValue={data.referenceQuery}
                 placeholder="Transaction ID or activity"
                 maxLength={120}
               />
               <button className="ppa-button" type="submit" disabled={isPending}>Search</button>
-              {data.referenceQuery ? <a className="ppa-clear-search" href={analyticsHref({ from: data.from, to: data.to, type: data.transactionFilter })}>Clear</a> : null}
-            </form>
+              {data.referenceQuery ? <Link className="ppa-clear-search" to={analyticsHref({ from: data.from, to: data.to, type: data.transactionFilter }, navigationContext)}>Clear</Link> : null}
+            </Form>
           </div>
 
           <nav className="ppa-filter-row" aria-label="Transaction type filter">
-            <a className="ppa-filter" href={analyticsHref({ from: data.from, to: data.to, type: "all", query: data.referenceQuery })} aria-current={data.transactionFilter === "all" ? "page" : undefined}>All</a>
-            <a className="ppa-filter" href={analyticsHref({ from: data.from, to: data.to, type: "rewards", query: data.referenceQuery })} aria-current={data.transactionFilter === "rewards" ? "page" : undefined}>Rewards issued</a>
-            <a className="ppa-filter" href={analyticsHref({ from: data.from, to: data.to, type: "credits", query: data.referenceQuery })} aria-current={data.transactionFilter === "credits" ? "page" : undefined}>Other credits</a>
-            <a className="ppa-filter" href={analyticsHref({ from: data.from, to: data.to, type: "debits", query: data.referenceQuery })} aria-current={data.transactionFilter === "debits" ? "page" : undefined}>Other debits</a>
+            <Link className="ppa-filter" to={analyticsHref({ from: data.from, to: data.to, type: "all", query: data.referenceQuery }, navigationContext)} aria-current={data.transactionFilter === "all" ? "page" : undefined}>All</Link>
+            <Link className="ppa-filter" to={analyticsHref({ from: data.from, to: data.to, type: "rewards", query: data.referenceQuery }, navigationContext)} aria-current={data.transactionFilter === "rewards" ? "page" : undefined}>Rewards issued</Link>
+            <Link className="ppa-filter" to={analyticsHref({ from: data.from, to: data.to, type: "credits", query: data.referenceQuery }, navigationContext)} aria-current={data.transactionFilter === "credits" ? "page" : undefined}>Other credits</Link>
+            <Link className="ppa-filter" to={analyticsHref({ from: data.from, to: data.to, type: "debits", query: data.referenceQuery }, navigationContext)} aria-current={data.transactionFilter === "debits" ? "page" : undefined}>Other debits</Link>
           </nav>
 
           {data.recentTransactions.length ? (
@@ -891,18 +925,18 @@ export default function StoreCreditAnalyticsPage() {
             <footer className="ppa-pagination">
               <span>Showing {((data.transactionPage - 1) * TRANSACTION_PAGE_SIZE + 1).toLocaleString("en-IN")}–{Math.min(data.transactionPage * TRANSACTION_PAGE_SIZE, data.transactionCount).toLocaleString("en-IN")} of {data.transactionCount.toLocaleString("en-IN")}</span>
               <div className="ppa-pagination-actions">
-                <a
+                <Link
                   className="ppa-page-link"
-                  href={analyticsHref({ ...dateFilters, page: data.transactionPage - 1 })}
+                  to={analyticsHref({ ...dateFilters, page: data.transactionPage - 1 }, navigationContext)}
                   aria-disabled={data.transactionPage <= 1 ? "true" : undefined}
                   tabIndex={data.transactionPage <= 1 ? -1 : 0}
-                >Previous</a>
-                <a
+                >Previous</Link>
+                <Link
                   className="ppa-page-link"
-                  href={analyticsHref({ ...dateFilters, page: data.transactionPage + 1 })}
+                  to={analyticsHref({ ...dateFilters, page: data.transactionPage + 1 }, navigationContext)}
                   aria-disabled={data.transactionPage >= data.transactionPageCount ? "true" : undefined}
                   tabIndex={data.transactionPage >= data.transactionPageCount ? -1 : 0}
-                >Next</a>
+                >Next</Link>
               </div>
             </footer>
           ) : null}
