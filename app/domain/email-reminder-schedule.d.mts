@@ -1,4 +1,5 @@
 export type ExpiryReminderSettings = {
+  emailNotificationsEnabled?: boolean;
   issuedEmailMode: string;
   expiryReminderEnabled: boolean;
   expiryReminderDays?: unknown;

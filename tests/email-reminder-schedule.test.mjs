@@ -51,6 +51,23 @@ test("changing email mode, reminder enablement or reminder days resets the scan 
   }
 });
 
+
+test("toggling the master email switch resets expiry scan progress", () => {
+  const previous = {
+    emailNotificationsEnabled: true,
+    issuedEmailMode: "CREDITFLOW_CUSTOM",
+    expiryReminderEnabled: true,
+    expiryReminderDays: [7, 1],
+  };
+  const next = { ...previous, emailNotificationsEnabled: false };
+  assert.equal(hasExpiryReminderScheduleChanged(previous, next), true);
+  assert.deepEqual(expiryScanResetFields(true), {
+    lastExpiryScanAt: null,
+    expiryScanInProgress: false,
+    expiryScanCursor: null,
+  });
+});
+
 test("first-time email settings do not apply an unnecessary scan reset", () => {
   assert.equal(hasExpiryReminderScheduleChanged(null, {
     issuedEmailMode: "SHOPIFY_NATIVE",
