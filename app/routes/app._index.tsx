@@ -239,7 +239,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       const presentation = getOverviewActivityPresentation(transaction.category);
       return {
         id: transaction.id || `${transaction.category}-${transaction.createdAt}-${index}`,
-        description: presentation.description,
+        description: ({
+          CREDITFLOW_ISSUED: "Reward issued",
+          OTHER_CREDIT: "Customer credit added",
+          DEBIT_REVERT: "Credit reversal",
+          REDEMPTION: "Checkout redemption",
+          REFUND_REVERSAL: "Refund adjustment",
+          EXPIRATION: "Credit expired",
+          OTHER_DEBIT: "Customer credit deducted",
+          UNCLASSIFIED: "Store credit activity",
+        } as Record<string, string>)[transaction.category] ?? presentation.description,
         kind: presentation.kind,
         kindLabel: presentation.label,
         amount: transaction.amount,
@@ -630,18 +639,20 @@ export default function Dashboard() {
           </div>
           <div className="pp-overview-head-side">
             <span className="pp-overview-store" title={data.storeName}>{data.storeName}</span>
-            <Link className="pp-overview-action" to="/app/automations">Manage rewards</Link>
           </div>
         </header>
 
-        <p className="pp-overview-period">Last 30 days · {reportRange}</p>
-
-        <section className="pp-overview-stats" aria-label={"Reward performance for the last 30 days, " + reportRange}>
+        <section className="pp-overview-group pp-overview-performance" aria-labelledby="pp-overview-performance-title">
+          <div className="pp-overview-group-head">
+            <h2 id="pp-overview-performance-title">Performance</h2>
+            <span className="pp-overview-period">Last 30 days · {reportRange}</span>
+          </div>
+          <section className="pp-overview-stats" aria-label={"Reward performance for the last 30 days, " + reportRange}>
           <article className="pp-overview-stat">
             <span className="pp-overview-stat-label">Credit issued</span>
             <strong className="pp-overview-stat-value">{creditFormat}</strong>
             <span className="pp-overview-stat-note">
-              {data.creditIssuedCount.toLocaleString("en-IN")} reward credits · Last 30 days
+              {data.creditIssuedCount.toLocaleString("en-IN")} reward credits
             </span>
           </article>
           <article className="pp-overview-stat">
@@ -652,26 +663,26 @@ export default function Dashboard() {
           <article className="pp-overview-stat">
             <span className="pp-overview-stat-label">Orders rewarded</span>
             <strong className="pp-overview-stat-value">{data.ordersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Orders that earned rewards · Last 30 days</span>
+            <span className="pp-overview-stat-note">Orders that earned rewards</span>
           </article>
           <article className="pp-overview-stat">
             <span className="pp-overview-stat-label">Customers rewarded</span>
             <strong className="pp-overview-stat-value">{data.customersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Customers who earned rewards · Last 30 days</span>
+            <span className="pp-overview-stat-note">Customers who earned rewards</span>
           </article>
+          </section>
         </section>
 
         {hasPendingActions ? (
-          <section className="pp-overview-section" aria-labelledby="pp-overview-attention-title">
-            <div className="pp-overview-section-head">
-              <h2 className="pp-overview-section-title" id="pp-overview-attention-title">Needs your attention</h2>
+          <section className="pp-overview-group pp-overview-needs-attention" aria-labelledby="pp-overview-attention-title">
+            <div className="pp-overview-group-head">
+              <h2 id="pp-overview-attention-title">Needs attention</h2>
             </div>
             <div className="pp-overview-attention">
               {data.pendingRefundReviews > 0 ? (
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
                     <span className="pp-overview-attention-title">Refunds to review</span>
-                    <span className="pp-overview-attention-note">Some refunds need a quick check before the credit adjustment is complete.</span>
                   </div>
                   <span className="pp-overview-count" aria-label={data.pendingRefundReviews + " refunds to review"}>{data.pendingRefundReviews}</span>
                   <Link className="pp-overview-link" to="/app/reversals">Review refunds</Link>
@@ -681,7 +692,6 @@ export default function Dashboard() {
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
                     <span className="pp-overview-attention-title">Customer data requests</span>
-                    <span className="pp-overview-attention-note">Customer requests waiting for a response.</span>
                   </div>
                   <span className="pp-overview-count" aria-label={data.pendingPrivacyRequests + " customer data requests"}>{data.pendingPrivacyRequests}</span>
                   <Link className="pp-overview-link" to="/app/privacy-requests">Review requests</Link>
@@ -691,7 +701,6 @@ export default function Dashboard() {
                 <div className="pp-overview-attention-row">
                   <div className="pp-overview-attention-copy">
                     <span className="pp-overview-attention-title">Store health issues</span>
-                    <span className="pp-overview-attention-note">Store updates, reward emails or billing items need a review.</span>
                   </div>
                   <span className="pp-overview-count" aria-label={(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews) + " store health issues"}>
                     {(data.pendingWebhookIssues + data.pendingNotificationIssues + data.pendingBillingUsageReviews).toLocaleString("en-IN")}
@@ -703,7 +712,11 @@ export default function Dashboard() {
           </section>
         ) : null}
 
-        <div className="pp-overview-middle">
+        <section className="pp-overview-group pp-overview-activity-configuration" aria-labelledby="pp-overview-activity-configuration-title">
+          <div className="pp-overview-group-head">
+            <h2 id="pp-overview-activity-configuration-title">Activity &amp; configuration</h2>
+          </div>
+          <div className="pp-overview-middle">
           <section className="pp-overview-section" aria-labelledby="pp-overview-programs-title">
             <div className="pp-overview-section-head">
               <h2 className="pp-overview-section-title" id="pp-overview-programs-title">Reward programs</h2>
@@ -735,7 +748,6 @@ export default function Dashboard() {
           <section className="pp-overview-section" aria-labelledby="pp-overview-setup-title">
             <div className="pp-overview-section-head">
               <h2 className="pp-overview-section-title" id="pp-overview-setup-title">Store setup</h2>
-              <Link className="pp-overview-link" to="/app/setup">Open setup</Link>
             </div>
             <div className="pp-overview-setup">
               {data.setupItems.map((item) => (
@@ -768,7 +780,7 @@ export default function Dashboard() {
             <div className="pp-overview-table-wrap">
               <table className="pp-overview-table">
                 <thead>
-                  <tr><th>Activity</th><th>Date and time</th><th>Amount</th></tr>
+                  <tr><th>Activity</th><th>Type</th><th>Date &amp; time</th><th>Amount</th></tr>
                 </thead>
                 <tbody>
                   {data.recentTransactions.map((entry) => {
@@ -780,7 +792,8 @@ export default function Dashboard() {
                     const sign = entry.kind === "CREDIT" ? "+" : entry.kind === "DEBIT" ? "−" : "";
                     return (
                       <tr key={entry.id}>
-                        <td>{entry.description}</td>
+                        <td><span className="pp-overview-activity-description">{entry.description}</span></td>
+                        <td><span className={"pp-overview-activity-kind pp-overview-activity-kind--" + entry.kind.toLowerCase()}>{entry.kindLabel}</span></td>
                         <td>{formatTimestamp(entry.createdAt, data.timeZone)}</td>
                         <td className={amountClass}>{sign}{formatMoney(entry.amount, entry.currencyCode)}</td>
                       </tr>
@@ -794,6 +807,7 @@ export default function Dashboard() {
               <span>No Store Credit activity was found in the last 30 days.</span>
             </div>
           )}
+          </section>
         </section>
 
         <p className="pp-overview-footnote">
