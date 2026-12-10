@@ -23,7 +23,7 @@ test("overview setup uses verified connection and all required permission status
   assert.equal(items.find((item) => item.key === "connection").status, "CONNECTED");
   assert.deepEqual(items.map((item) => item.label), ["Shopify connection", "Shopify permissions", "Reward emails", "Storefront widgets"]);
   assert.equal(items.find((item) => item.key === "permissions").status, "NEEDS_ATTENTION");
-  assert.equal(items.find((item) => item.key === "permissions").description, "1 of 2 Shopify permissions are ready.");
+  assert.equal(items.find((item) => item.key === "permissions").description, "1 of 2 required permissions are ready.");
 });
 
 test("overview setup does not claim connection when Shopify configuration cannot be verified", () => {
@@ -35,7 +35,7 @@ test("overview setup does not claim connection when Shopify configuration cannot
 
   assert.equal(items.find((item) => item.key === "connection").status, "NEEDS_ATTENTION");
   assert.equal(items.find((item) => item.key === "permissions").status, "NEEDS_ATTENTION");
-  assert.equal(items.find((item) => item.key === "permissions").description, "Shopify access could not be confirmed. Review your setup.");
+  assert.equal(items.find((item) => item.key === "permissions").description, "Shopify permissions could not be confirmed. Review your setup.");
 });
 
 test("customer email status reflects provider configuration and disabled delivery", () => {
@@ -71,17 +71,17 @@ test("widget status is derived from enabled placements and active reward availab
   assert.equal(noWidgets.status, "NOT_SET_UP");
   assert.equal(enabledNoReward.status, "NEEDS_ATTENTION");
   assert.equal(enabledWithReward.status, "UNVERIFIED");
-  assert.match(enabledWithReward.description, /Check that your reward message is showing on your storefront/i);
+  assert.match(enabledWithReward.description, /Confirm the app blocks are visible in your storefront/i);
   assert.equal(enabledWithReward.label, "Storefront display");
   assert.doesNotMatch(enabledWithReward.description, /theme app block|app-block|installation has not been verified/i);
 });
 
 test("native Store Credit categories distinguish credit and debit activity", () => {
   assert.deepEqual(getOverviewActivityPresentation("CREDITFLOW_ISSUED"), {
-    description: "Pikmora Perks reward issued", kind: "CREDIT", label: "Credit",
+    description: "Store credit issued", detail: "Reward for order purchase", kind: "CREDIT", label: "Credit issued",
   });
-  assert.equal(getOverviewActivityPresentation("OTHER_CREDIT").description, "Customer Store Credit added");
-  assert.equal(getOverviewActivityPresentation("OTHER_DEBIT").description, "Customer Store Credit deducted");
+  assert.equal(getOverviewActivityPresentation("OTHER_CREDIT").description, "Store credit added");
+  assert.equal(getOverviewActivityPresentation("OTHER_DEBIT").description, "Store credit deducted");
   assert.equal(getOverviewActivityPresentation("REDEMPTION").kind, "DEBIT");
   assert.equal(getOverviewActivityPresentation("REFUND_REVERSAL").label, "Debit");
   assert.equal(getOverviewActivityPresentation("UNCLASSIFIED").kind, "UNKNOWN");
