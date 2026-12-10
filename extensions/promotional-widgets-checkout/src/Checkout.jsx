@@ -103,6 +103,7 @@ function CheckoutPromotionalWidgets() {
   return (
     <s-box padding="small" background="subdued" border="base" borderRadius="small" accessibilityLabel="Estimated Store Credit reward">
       <s-paragraph>{message}</s-paragraph>
+      {widget.supportingText ? <s-text color="subdued" type="small">{widget.supportingText}</s-text> : null}
     </s-box>
   );
 }
