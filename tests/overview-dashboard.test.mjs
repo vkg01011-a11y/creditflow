@@ -72,7 +72,7 @@ test("widget status is derived from enabled placements and active reward availab
   assert.equal(enabledNoReward.status, "NEEDS_ATTENTION");
   assert.equal(enabledWithReward.status, "UNVERIFIED");
   assert.match(enabledWithReward.description, /Confirm the app blocks are visible in your storefront/i);
-  assert.equal(enabledWithReward.label, "Storefront display");
+  assert.equal(enabledWithReward.label, "Storefront widgets");
   assert.doesNotMatch(enabledWithReward.description, /theme app block|app-block|installation has not been verified/i);
 });
 
@@ -83,7 +83,7 @@ test("native Store Credit categories distinguish credit and debit activity", () 
   assert.equal(getOverviewActivityPresentation("OTHER_CREDIT").description, "Store credit added");
   assert.equal(getOverviewActivityPresentation("OTHER_DEBIT").description, "Store credit deducted");
   assert.equal(getOverviewActivityPresentation("REDEMPTION").kind, "DEBIT");
-  assert.equal(getOverviewActivityPresentation("REFUND_REVERSAL").label, "Debit");
+  assert.equal(getOverviewActivityPresentation("REFUND_REVERSAL").label, "Refund adjustment");
   assert.equal(getOverviewActivityPresentation("UNCLASSIFIED").kind, "UNKNOWN");
 });
 
