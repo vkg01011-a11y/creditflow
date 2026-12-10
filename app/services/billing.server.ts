@@ -7,6 +7,7 @@ import {
   isActiveBillingTrial,
 } from "../domain/billing-policy.mjs";
 import { buildShopifyPlanSelectionUrl } from "../domain/pricing-url.mjs";
+import { isDeveloperEmailTestAccess } from "../domain/developer-email-test-access.mjs";
 
 type ShopifyAdmin = NonNullable<Awaited<ReturnType<typeof authenticate.admin>>["admin"]>;
 type PartnerSubscription = {
@@ -108,6 +109,60 @@ export async function getBillingStatus(admin: ShopifyAdmin, shop: string, forceR
     return await request;
   } finally {
     if (statusRequests.get(shop) === request) statusRequests.delete(shop);
+  }
+}
+
+type DeveloperEmailTestShopResponse = {
+  data?: {
+    shop?: {
+      myshopifyDomain?: string | null;
+      plan?: { partnerDevelopment?: boolean | null } | null;
+    } | null;
+  };
+  errors?: Array<{ message?: string }>;
+};
+
+/**
+ * Grants branded-email test access only to an explicitly allowlisted Partner
+ * Development store running on the staging app. This does not change billing
+ * entitlements used by any other merchant feature.
+ */
+export async function hasDeveloperEmailTestAccess(admin: ShopifyAdmin, shop: string): Promise<boolean> {
+  const allowedShops = String(process.env.PIKMORA_EMAIL_TEST_SHOPS ?? "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  if (allowedShops.length === 0) return false;
+
+  const appUrl = String(process.env.SHOPIFY_APP_URL ?? "");
+  try {
+    if (new URL(appUrl).hostname !== "creditflow-staging-web.onrender.com") return false;
+  } catch {
+    return false;
+  }
+
+  try {
+    const response = await admin.graphql(`#graphql
+      query CreditFlowDeveloperEmailTestAccess {
+        shop {
+          myshopifyDomain
+          plan { partnerDevelopment }
+        }
+      }
+    `);
+    if (!response.ok) return false;
+    const body = await response.json() as DeveloperEmailTestShopResponse;
+    if (body.errors?.length) return false;
+
+    return isDeveloperEmailTestAccess({
+      shop,
+      observedShopDomain: body.data?.shop?.myshopifyDomain ?? "",
+      partnerDevelopment: body.data?.shop?.plan?.partnerDevelopment === true,
+      allowedShops,
+      appUrl,
+    });
+  } catch {
+    return false;
   }
 }
 

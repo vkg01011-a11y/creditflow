@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import type { authenticate } from "../shopify.server";
-import { getBillingStatus } from "./billing.server";
+import { getBillingStatus, hasDeveloperEmailTestAccess } from "./billing.server";
 import { renderCreditEmail } from "../domain/email-template.mjs";
 import { getWebhookRetryDelayMs, MAX_WEBHOOK_ATTEMPTS } from "../domain/webhook-retry.mjs";
 import { hashEmailForShop } from "../domain/resend-webhook.mjs";
@@ -570,7 +570,10 @@ export async function processCreditEmailNotification({
 
   if (!isIssued || metadata.issuedEmailMode === "CREDITFLOW_CUSTOM") {
     const billing = await getBillingStatus(admin, notification.shop);
-    if (!billing.emailEntitled) return { status: "SKIPPED" };
+    if (!billing.emailEntitled) {
+      const developerEmailTestAccess = await hasDeveloperEmailTestAccess(admin, notification.shop);
+      if (!developerEmailTestAccess) return { status: "SKIPPED" };
+    }
   }
 
   const settings = await db.emailNotificationSettings.findUnique({

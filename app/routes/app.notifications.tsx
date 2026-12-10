@@ -6,7 +6,7 @@ import "../styles/reward-emails.css";
 
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
-import { getBillingStatus, getPlanSelectionUrl } from "../services/billing.server";
+import { getBillingStatus, getPlanSelectionUrl, hasDeveloperEmailTestAccess } from "../services/billing.server";
 import { DEFAULT_ISSUED_MESSAGE, LEGACY_DEFAULT_ISSUED_MESSAGE } from "../domain/email-template.mjs";
 import {
   hasExpiryReminderScheduleChanged,
@@ -121,15 +121,17 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
   const {admin,session}=await authenticate.admin(request);
   let billing=null;
   try { billing=await getBillingStatus(admin,session.shop); } catch { /* Keep paid email delivery fail-closed. */ }
+  const developerEmailTestAccess=await hasDeveloperEmailTestAccess(admin,session.shop);
   const stored=await db.emailNotificationSettings.upsert({where:{shop:session.shop},create:{shop:session.shop},update:{}});
   const settings=serializeSettings(stored);
-  if(!billing?.emailEntitled&&settings.issuedEmailMode==="CREDITFLOW_CUSTOM") {
-    // Preserve the saved custom templates; expose the available delivery mode until entitled.
+  if(!billing?.emailEntitled&&!developerEmailTestAccess&&settings.issuedEmailMode==="CREDITFLOW_CUSTOM") {
     settings.issuedEmailMode="SHOPIFY_NATIVE";
   }
   return {
     settings,
-    customEmailEntitled:Boolean(billing?.emailEntitled),
+    customEmailEntitled:Boolean(billing?.emailEntitled||developerEmailTestAccess),
+    developerEmailTestAccess,
+    emailTrackingConfigured:Boolean(process.env.RESEND_WEBHOOK_SECRET),
     billingUrl:getPlanSelectionUrl(session.shop),
     emailProviderConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.CREDITFLOW_EMAIL_FROM),
   };
@@ -156,10 +158,17 @@ export const action = async ({request}: ActionFunctionArgs) => {
     if(!/^#[0-9a-f]{6}$/i.test(accentColor)) throw new Error("Choose a valid six-digit brand colour.");
 
     if(emailNotificationsEnabled&&issuedEmailMode==="CREDITFLOW_CUSTOM") {
+      const developerEmailTestAccess=await hasDeveloperEmailTestAccess(admin,session.shop);
       const billing=await getBillingStatus(admin,session.shop,true);
-      if(!billing.emailEntitled) throw new Error("Custom branded emails and expiry reminders require an eligible paid plan. View plans in Plan & usage.");
-      if(!process.env.RESEND_WEBHOOK_SECRET) throw new Error("Branded email delivery tracking is not configured. Contact support before enabling custom delivery.");
-      if(!process.env.RESEND_API_KEY||!process.env.CREDITFLOW_EMAIL_FROM) throw new Error("Branded email delivery is not configured in this environment. Contact support.");
+      if(!billing.emailEntitled&&!developerEmailTestAccess) {
+        throw new Error("Custom branded emails and expiry reminders require an eligible paid plan. View plans in Plan & usage.");
+      }
+      if(!process.env.RESEND_WEBHOOK_SECRET&&!developerEmailTestAccess) {
+        throw new Error("Branded email delivery tracking is not configured. Contact support before enabling custom delivery.");
+      }
+      if(!process.env.RESEND_API_KEY||!process.env.CREDITFLOW_EMAIL_FROM) {
+        throw new Error("Branded email delivery is not configured in this environment. Contact support.");
+      }
     }
 
     const data={
@@ -277,7 +286,12 @@ export default function NotificationsPage() {
         </header>
         {fetcher.data?.error?<div className="re-alert re-alert--error" role="alert">{fetcher.data.error}</div>:null}
         {fetcher.data?.message?<div className="re-alert re-alert--success" role="status">{fetcher.data.message}</div>:null}
-        {!data.customEmailEntitled?<div className="re-plan-note">Custom branded emails and expiry reminders require an eligible paid plan. <a href={data.billingUrl} target="_top" rel="noreferrer">View plans</a>.</div>:null}
+        {data.developerEmailTestAccess?(
+          <div className="re-dev-note" role="status">
+            Developer test access is enabled for this allowlisted Shopify Partner Development store only. Customer stores remain subject to their paid plan.
+            {!data.emailTrackingConfigured?<span> Resend delivery-status tracking is not configured yet; test emails can still be sent, but delivered/bounced events will not sync until the Resend webhook secret is added.</span>:null}
+          </div>
+        ):!data.customEmailEntitled?<div className="re-plan-note">Custom branded emails and expiry reminders require an eligible paid plan. <a href={data.billingUrl} target="_top" rel="noreferrer">View plans</a>.</div>:null}
 
         <div className="re-layout">
           <section className="re-config" aria-label="Email configuration">

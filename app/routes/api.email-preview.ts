@@ -2,7 +2,7 @@ import type { ActionFunctionArgs } from "react-router";
 
 import db from "../db.server";
 import { getShopMetadata } from "../services/merchant.server";
-import { getBillingStatus } from "../services/billing.server";
+import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billing.server";
 import { sendCreditEmailPreview } from "../services/email-notifications.server";
 import { authenticate } from "../shopify.server";
 
@@ -33,7 +33,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   } catch {
     return Response.json({ error: "Pikmora Perks could not verify the current plan. Save settings and try again later." }, { status: 503 });
   }
-  if (!billing.emailEntitled) {
+  const developerEmailTestAccess = await hasDeveloperEmailTestAccess(admin, shop);
+  if (!billing.emailEntitled && !developerEmailTestAccess) {
     return Response.json({ error: "Branded email previews can be sent on Professional and Business plans." }, { status: 403 });
   }
   if (!process.env.RESEND_API_KEY || !process.env.CREDITFLOW_EMAIL_FROM) {

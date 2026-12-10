@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { CreditGrant, PrismaClient } from "@prisma/client";
 import type { authenticate } from "../shopify.server";
-import { getBillingStatus } from "./billing.server";
+import { getBillingStatus, hasDeveloperEmailTestAccess } from "./billing.server";
 
 import {
   calculateEligibleLineSubtotal,
@@ -908,7 +908,8 @@ export async function processFulfilledOrder({
     if (issuedEmailMode === "CREDITFLOW_CUSTOM") {
       try {
         const billing = await getBillingStatus(admin, shop);
-        if (!billing.emailEntitled) issuedEmailMode = "SHOPIFY_NATIVE";
+        const developerEmailTestAccess = await hasDeveloperEmailTestAccess(admin, shop);
+        if (!billing.emailEntitled && !developerEmailTestAccess) issuedEmailMode = "SHOPIFY_NATIVE";
       } catch {
         // Fail safe to Shopify-native delivery if entitlement cannot be verified.
         issuedEmailMode = "SHOPIFY_NATIVE";
