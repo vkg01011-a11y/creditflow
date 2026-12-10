@@ -59,14 +59,14 @@ function formatDateOnly(value: string) {
 
 function transactionDescription(category: string) {
   return ({
-    CREDITFLOW_ISSUED: "Pikmora Perks reward issued",
-    OTHER_CREDIT: "Customer Store Credit added",
-    DEBIT_REVERT: "Previous Store Credit debit reversed",
-    REDEMPTION: "Store Credit used at checkout",
-    REFUND_REVERSAL: "Reward credit adjusted after refund",
-    EXPIRATION: "Store Credit expired",
-    OTHER_DEBIT: "Customer Store Credit deducted",
-    UNCLASSIFIED: "Store Credit transaction",
+    CREDITFLOW_ISSUED: "Reward issued",
+    OTHER_CREDIT: "Customer credit added",
+    DEBIT_REVERT: "Credit reversal",
+    REDEMPTION: "Checkout redemption",
+    REFUND_REVERSAL: "Refund adjustment",
+    EXPIRATION: "Credit expired",
+    OTHER_DEBIT: "Customer credit deducted",
+    UNCLASSIFIED: "Store credit activity",
   } as Record<string, string>)[category] ?? "Store Credit transaction";
 }
 
@@ -228,7 +228,7 @@ export default function StoreCreditAnalyticsPage() {
         onClick={() => setSelectedTransaction(row)}
         aria-label={"View details for " + transactionDescription(row.category)}
       >
-        Details
+        View details
       </button>
     );
   }
@@ -704,11 +704,15 @@ export default function StoreCreditAnalyticsPage() {
 
         <header className="ppa-page-head">
           <div className="ppa-page-heading">
-            <p className="ppa-intro">Review store credit activity for the selected date range.</p>
+            <p className="ppa-intro">Review and search your store credit activity.</p>
           </div>
         </header>
 
         <form className="ppa-toolbar" method="get" aria-label="Transaction date range">
+          <div className="ppa-toolbar-heading">
+            <h2>Date range</h2>
+            <span>Choose a preset or set a custom period</span>
+          </div>
           <nav className="ppa-date-presets" aria-label="Date presets">
             <a className="ppa-preset" href={todayHref} aria-current={isToday ? "page" : undefined}>Today</a>
             <a className="ppa-preset" href={last7Href} aria-current={isLast7 ? "page" : undefined}>Last 7 days</a>
@@ -727,8 +731,8 @@ export default function StoreCreditAnalyticsPage() {
             {data.referenceQuery ? <input type="hidden" name="q" value={data.referenceQuery} /> : null}
             <button className="ppa-button" type="submit" disabled={isPending}>{isPending ? "Updating…" : "Apply"}</button>
           </div>
+          <p className="ppa-timezone-note">Times shown in your store timezone ({data.timezone}).</p>
         </form>
-        <p className="ppa-timezone-note">All times shown in your store timezone ({data.timezone}).</p>
 
         {coverageIncomplete ? (
           <div className="ppa-warning" role="status">
@@ -838,8 +842,10 @@ export default function StoreCreditAnalyticsPage() {
                         <tr key={key}>
                           <td>{formatTimestamp(row.createdAt, data.timezone)}</td>
                           <td className="ppa-activity-cell">
-                            <span className="ppa-transaction-description">{transactionDescription(row.category)}</span>
-                            {renderTransactionDetailsButton(row)}
+                            <div className="ppa-activity-content">
+                              <span className="ppa-transaction-description">{transactionDescription(row.category)}</span>
+                              {renderTransactionDetailsButton(row)}
+                            </div>
                           </td>
                           <td><span className={isCredit ? "ppa-type ppa-type--credit" : "ppa-type"}>{kind}</span></td>
                           <td><span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span></td>
