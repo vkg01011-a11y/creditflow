@@ -704,8 +704,7 @@ export default function StoreCreditAnalyticsPage() {
 
         <header className="ppa-page-head">
           <div className="ppa-page-heading">
-            <h1 className="ppa-title">Transactions</h1>
-            <p className="ppa-intro">Track customer store credit, rewards and transaction history.</p>
+            <p className="ppa-intro">Review store credit activity for the selected date range.</p>
           </div>
         </header>
 
@@ -756,15 +755,15 @@ export default function StoreCreditAnalyticsPage() {
 
         <section className="ppa-summary-grid" aria-label="Store credit overview">
           <article className="ppa-summary-card">
-            <h2 className="ppa-summary-title">Current reward-linked customer balance</h2>
+            <h2 className="ppa-summary-title">Reward-linked balance</h2>
             {hasBalances
               ? renderMetricRows(Object.entries(data.balances).map(([currencyCode, amount]) => ({ currencyCode, amount: String(amount) })), "No outstanding balance")
               : balanceUnavailable
                 ? <p className="ppa-metric-empty">Unavailable</p>
                 : <p className="ppa-metric-empty">{formatMoney("0", data.currencyCode)}</p>}
             <details className="ppa-balance-help">
-              <summary>About this balance</summary>
-              <p>{balanceUnavailable ? "Shopify could not confirm this balance. When available, it covers reward-linked accounts only, up to 100 accounts checked per load. It is not a store-wide customer credit total." : "This covers reward-linked customer accounts only, with up to 100 accounts checked per page load. It is not the complete store-wide customer credit balance."}</p>
+              <summary>Who is included?</summary>
+              <p>{balanceUnavailable ? "Shopify could not confirm this balance. It covers reward-linked accounts only, not all customer credit in the store." : "Includes reward-linked customer accounts only. Up to 100 accounts are checked per load; this is not the full store-wide Shopify credit balance."}</p>
             </details>
             <span className="ppa-note">As of {formatTimestamp(data.balanceAsOf, data.timezone)}</span>
           </article>
@@ -799,8 +798,7 @@ export default function StoreCreditAnalyticsPage() {
               <input type="hidden" name="to" value={data.to} />
               <input type="hidden" name="type" value={data.transactionFilter} />
               <div className="ppa-search-copy">
-                <label htmlFor="ppa-reference-search">Search transactions</label>
-                <span className="ppa-search-note">Customer-name search is not available.</span>
+                <label htmlFor="ppa-reference-search">Search by ID or activity</label>
               </div>
               <input
                 id="ppa-reference-search"
@@ -808,7 +806,7 @@ export default function StoreCreditAnalyticsPage() {
                 type="search"
                 name="q"
                 value={data.referenceQuery}
-                placeholder="Search transaction ID or activity..."
+                placeholder="Transaction ID or activity"
                 maxLength={120}
               />
               <button className="ppa-button" type="submit" disabled={isPending}>Search</button>
@@ -885,7 +883,7 @@ export default function StoreCreditAnalyticsPage() {
 
           {data.transactionCount > 0 ? (
             <footer className="ppa-pagination">
-              <span>Page {data.transactionPage} of {data.transactionPageCount}</span>
+              <span>Showing {((data.transactionPage - 1) * TRANSACTION_PAGE_SIZE + 1).toLocaleString("en-IN")}–{Math.min(data.transactionPage * TRANSACTION_PAGE_SIZE, data.transactionCount).toLocaleString("en-IN")} of {data.transactionCount.toLocaleString("en-IN")}</span>
               <div className="ppa-pagination-actions">
                 <a
                   className="ppa-page-link"
