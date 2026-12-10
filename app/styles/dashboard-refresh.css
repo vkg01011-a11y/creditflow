@@ -276,3 +276,160 @@
 .pp-overview-table td.pp-overview-credit { color: #32704b !important; }
 .pp-overview-table td.pp-overview-debit { color: #9a5c4c !important; }
 .pp-overview-table td.pp-overview-unknown { color: #7a8580 !important; }
+/* Second-stage structural refinement: Overview is a grouped merchant dashboard. */
+.pp-overview { gap: 22px !important; padding-top: 2px !important; color: #202223 !important; }
+.pp-overview-head { padding: 2px 0 0 !important; border: 0 !important; }
+.pp-overview-description { color: #4b5563 !important; font-size: 14px !important; font-weight: 500 !important; }
+.pp-overview-head-side { gap: 0 !important; }
+.pp-overview-group { display: grid !important; min-width: 0 !important; gap: 11px !important; }
+.pp-overview-group-head { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 12px !important; min-width: 0 !important; }
+.pp-overview-group-head h2 { margin: 0 !important; color: #202223 !important; font-size: 15px !important; font-weight: 680 !important; letter-spacing: -.025em !important; line-height: 1.3 !important; }
+.pp-overview-group-head .pp-overview-period { margin: 0 !important; color: #6b7280 !important; font-size: 11px !important; font-weight: 550 !important; }
+.pp-overview-performance .pp-overview-stats { gap: 12px !important; }
+.pp-overview-performance .pp-overview-stat { min-height: 116px !important; align-content: space-between !important; gap: 10px !important; padding: 17px 18px !important; border: 1px solid #e3e7e4 !important; border-radius: 11px !important; box-shadow: 0 1px 2px rgba(16,24,20,.035) !important; }
+.pp-overview-performance .pp-overview-stat-label { color: #59645d !important; font-size: 12px !important; font-weight: 620 !important; }
+.pp-overview-performance .pp-overview-stat-value { color: #171d19 !important; font-size: clamp(25px,2.25vw,31px) !important; font-weight: 720 !important; letter-spacing: -.055em !important; line-height: 1.05 !important; }
+.pp-overview-performance .pp-overview-stat-note { color: #778078 !important; font-size: 10px !important; line-height: 1.35 !important; }
+.pp-overview-needs-attention { gap: 10px !important; }
+.pp-overview-needs-attention .pp-overview-attention { overflow: hidden !important; border: 1px solid #e5e8e6 !important; border-radius: 10px !important; background: #fff !important; }
+.pp-overview-needs-attention .pp-overview-attention-row { display: grid !important; grid-template-columns: minmax(0,1fr) auto auto !important; align-items: center !important; gap: 12px !important; min-height: 52px !important; padding: 11px 15px !important; }
+.pp-overview-needs-attention .pp-overview-attention-row + .pp-overview-attention-row { border-top: 1px solid #edf0ed !important; }
+.pp-overview-needs-attention .pp-overview-attention-title { color: #303a33 !important; font-size: 12px !important; font-weight: 640 !important; }
+.pp-overview-needs-attention .pp-overview-count { min-width: 27px !important; height: 27px !important; border-radius: 8px !important; border-color: #e9dfc7 !important; background: #fffaf0 !important; color: #815c22 !important; font-size: 11px !important; }
+.pp-overview-needs-attention .pp-overview-link { min-width: 96px !important; text-align: right !important; font-size: 11px !important; }
+.pp-overview-activity-configuration { gap: 12px !important; }
+.pp-overview-activity-configuration .pp-overview-middle { grid-template-columns: minmax(0,1fr) minmax(0,1fr) !important; align-items: stretch !important; gap: 14px !important; }
+.pp-overview-activity-configuration .pp-overview-middle > .pp-overview-section { height: 100% !important; border: 1px solid #e3e7e4 !important; border-radius: 11px !important; box-shadow: 0 1px 2px rgba(16,24,20,.035) !important; }
+.pp-overview-activity-configuration .pp-overview-section-head { min-height: 46px !important; padding: 11px 15px !important; }
+.pp-overview-activity-configuration .pp-overview-section-title { color: #202823 !important; font-size: 13px !important; font-weight: 670 !important; }
+.pp-overview-activity-configuration .pp-overview-link { font-size: 11px !important; }
+.pp-overview-activity-configuration .pp-overview-program { grid-template-columns: minmax(0,1fr) auto !important; gap: 10px 14px !important; min-height: 64px !important; padding: 12px 15px !important; }
+.pp-overview-activity-configuration .pp-overview-program-name { color: #242b26 !important; font-size: 12px !important; font-weight: 650 !important; }
+.pp-overview-activity-configuration .pp-overview-program-meta { color: #737d75 !important; font-size: 10px !important; }
+.pp-overview-activity-configuration .pp-overview-reward { color: #303a33 !important; font-size: 11px !important; font-weight: 650 !important; }
+.pp-overview-activity-configuration .pp-overview-setup-item { grid-template-columns: minmax(0,1fr) auto !important; min-height: 52px !important; padding: 9px 15px !important; }
+.pp-overview-activity-configuration .pp-overview-setup-label { color: #303a33 !important; font-size: 11px !important; font-weight: 620 !important; }
+.pp-overview-activity-configuration .pp-overview-setup-detail { display: none !important; }
+.pp-overview-activity-configuration .pp-overview-setup-side { display: flex !important; align-items: center !important; gap: 10px !important; }
+.pp-overview-activity-configuration .pp-status { font-size: 9px !important; font-weight: 650 !important; }
+.pp-overview-activity-configuration .pp-overview-activity { overflow: hidden !important; }
+.pp-overview-activity-configuration .pp-overview-table { table-layout: fixed !important; width: 100% !important; }
+.pp-overview-activity-configuration .pp-overview-table th:nth-child(1) { width: 39% !important; }
+.pp-overview-activity-configuration .pp-overview-table th:nth-child(2) { width: 13% !important; }
+.pp-overview-activity-configuration .pp-overview-table th:nth-child(3) { width: 28% !important; }
+.pp-overview-activity-configuration .pp-overview-table th:nth-child(4) { width: 20% !important; text-align: right !important; }
+.pp-overview-activity-configuration .pp-overview-table td:nth-child(4) { text-align: right !important; }
+.pp-overview-activity-description { color: #303a33 !important; font-size: 11px !important; font-weight: 590 !important; }
+.pp-overview-activity-kind { display: inline-flex !important; align-items: center !important; min-height: 21px !important; padding: 2px 7px !important; border-radius: 5px !important; background: #f3f5f3 !important; color: #59645d !important; font-size: 9px !important; font-weight: 650 !important; }
+.pp-overview-activity-kind--credit { background: #edf6ef !important; color: #32704b !important; }
+.pp-overview-activity-kind--debit { background: #f7f0ed !important; color: #925b49 !important; }
+.pp-overview-activity-kind--unknown { background: #f2f3f2 !important; color: #737b75 !important; }
+
+/* Transactions: unified date controls, stronger financial summaries, clearer ledger rows. */
+.pp-analytics { gap: 14px !important; padding-top: 2px !important; }
+.ppa-intro { color: #4b5563 !important; font-size: 14px !important; font-weight: 500 !important; }
+.ppa-toolbar { grid-template-columns: minmax(0,1fr) auto !important; align-items: center !important; gap: 10px 16px !important; padding: 13px 15px !important; border: 1px solid #e3e7e4 !important; border-radius: 11px !important; box-shadow: 0 1px 2px rgba(16,24,20,.035) !important; }
+.ppa-toolbar-heading { grid-column: 1 / -1 !important; display: flex !important; align-items: baseline !important; gap: 9px !important; padding-bottom: 1px !important; }
+.ppa-toolbar-heading h2 { margin: 0 !important; color: #303a33 !important; font-size: 12px !important; font-weight: 670 !important; }
+.ppa-toolbar-heading span { color: #7b847e !important; font-size: 10px !important; }
+.ppa-date-presets { gap: 5px !important; }
+.ppa-preset { min-height: 34px !important; padding-inline: 11px !important; border-radius: 7px !important; font-size: 11px !important; }
+.ppa-date-fields { justify-content: flex-end !important; gap: 8px !important; }
+.ppa-field { min-width: 132px !important; }
+.ppa-field label { color: #59645d !important; font-size: 10px !important; font-weight: 650 !important; }
+.ppa-field input { min-height: 36px !important; border-radius: 7px !important; }
+.ppa-timezone-note { grid-column: 1 / -1 !important; margin: 0 !important; color: #7b847e !important; font-size: 10px !important; }
+.ppa-summary-grid { gap: 11px !important; }
+.ppa-summary-card { min-height: 127px !important; align-content: space-between !important; gap: 10px !important; padding: 16px 17px 14px !important; border: 1px solid #e3e7e4 !important; border-radius: 11px !important; box-shadow: 0 1px 2px rgba(16,24,20,.035) !important; }
+.ppa-summary-card::before, .ppa-summary-card:nth-child(n)::before { height: 3px !important; background: #e2e7e3 !important; }
+.ppa-summary-card:nth-child(1)::before { background: #8d78bf !important; }
+.ppa-summary-card:nth-child(2)::before { background: #4b9467 !important; }
+.ppa-summary-card:nth-child(3)::before { background: #7896bd !important; }
+.ppa-summary-card:nth-child(4)::before { background: #b68b68 !important; }
+.ppa-summary-title { color: #59645d !important; font-size: 11px !important; font-weight: 650 !important; }
+.ppa-metric-value-row strong { color: #171d19 !important; font-size: clamp(23px,2vw,28px) !important; font-weight: 720 !important; letter-spacing: -.05em !important; }
+.ppa-metric-value-row span { color: #778078 !important; font-size: 10px !important; }
+.ppa-summary-foot, .ppa-note { color: #727c75 !important; font-size: 10px !important; }
+.ppa-history { border: 1px solid #e3e7e4 !important; border-radius: 11px !important; box-shadow: 0 1px 2px rgba(16,24,20,.035) !important; }
+.ppa-history-head { align-items: center !important; gap: 12px 20px !important; padding: 16px 17px 13px !important; }
+.ppa-history-heading { gap: 3px !important; }
+.ppa-history-heading h2 { color: #202823 !important; font-size: 15px !important; font-weight: 690 !important; letter-spacing: -.025em !important; }
+.ppa-history-heading p { font-size: 10px !important; }
+.ppa-search-form { align-items: center !important; gap: 7px !important; }
+.ppa-search-form label { color: #59645d !important; font-size: 10px !important; font-weight: 630 !important; }
+.ppa-search-input { width: min(270px,28vw) !important; min-height: 36px !important; border-radius: 7px !important; }
+.ppa-filter-row { padding: 8px 15px !important; background: #fff !important; }
+.ppa-filter { min-height: 30px !important; padding-inline: 10px !important; font-size: 11px !important; }
+.ppa-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; font-size: 12px !important; }
+.ppa-table th { padding: 10px 14px !important; background: #f8f9f8 !important; color: #69746d !important; font-size: 10px !important; font-weight: 670 !important; }
+.ppa-table th:nth-child(1), .ppa-table td:nth-child(1) { width: 23% !important; }
+.ppa-table th:nth-child(2), .ppa-table td:nth-child(2) { width: 38% !important; }
+.ppa-table th:nth-child(3), .ppa-table td:nth-child(3) { width: 15% !important; }
+.ppa-table th:nth-child(4), .ppa-table td:nth-child(4) { width: 24% !important; }
+.ppa-table td { padding: 12px 14px !important; color: #39443d !important; vertical-align: middle !important; }
+.ppa-table td:first-child { color: #657168 !important; font-size: 11px !important; white-space: normal !important; }
+.ppa-table td:nth-child(2) { white-space: normal !important; }
+.ppa-table th:nth-child(4), .ppa-table td:nth-child(4) { text-align: right !important; white-space: nowrap !important; }
+.ppa-table th:nth-child(3), .ppa-table td:nth-child(3) { text-align: left !important; }
+.ppa-activity-content { display: grid !important; justify-items: start !important; gap: 3px !important; min-width: 0 !important; }
+.ppa-transaction-description { color: #242d27 !important; font-size: 12px !important; font-weight: 620 !important; line-height: 1.35 !important; }
+.ppa-details-button { margin: 0 !important; padding: 1px 0 !important; color: #5b35a6 !important; font-size: 10px !important; font-weight: 650 !important; line-height: 1.3 !important; }
+.ppa-details-button:hover { background: transparent !important; color: #452080 !important; text-decoration: underline !important; }
+.ppa-amount { font-size: 12px !important; font-weight: 710 !important; font-variant-numeric: tabular-nums !important; }
+.ppa-type { min-height: 22px !important; padding: 3px 8px !important; font-size: 9px !important; }
+.ppa-pagination { min-height: 48px !important; padding: 8px 15px !important; font-size: 10px !important; }
+.ppa-page-link { min-height: 31px !important; font-size: 10px !important; }
+
+/* Responsive composition: preserve grouped hierarchy and move the ledger to cards. */
+@media (max-width: 1050px) {
+  .pp-overview-activity-configuration .pp-overview-middle { grid-template-columns: minmax(0,1fr) !important; }
+  .ppa-toolbar { grid-template-columns: minmax(0,1fr) !important; }
+  .ppa-toolbar-heading, .ppa-timezone-note { grid-column: 1 !important; }
+  .ppa-date-fields { justify-content: flex-start !important; }
+}
+@media (max-width: 680px) {
+  .pp-overview { gap: 17px !important; }
+  .pp-overview-group { gap: 9px !important; }
+  .pp-overview-group-head h2 { font-size: 14px !important; }
+  .pp-overview-performance .pp-overview-stat { min-height: 91px !important; padding: 12px !important; gap: 6px !important; }
+  .pp-overview-performance .pp-overview-stat-value { font-size: 22px !important; }
+  .pp-overview-needs-attention .pp-overview-attention-row { grid-template-columns: minmax(0,1fr) auto !important; gap: 7px 10px !important; padding: 10px 11px !important; }
+  .pp-overview-needs-attention .pp-overview-link { grid-column: 1 / -1 !important; justify-self: start !important; min-width: 0 !important; text-align: left !important; }
+  .pp-overview-activity-configuration .pp-overview-middle { grid-template-columns: minmax(0,1fr) !important; }
+  .pp-overview-activity-configuration .pp-overview-setup-side { flex-wrap: wrap !important; justify-content: flex-end !important; gap: 6px !important; }
+  .pp-overview-activity-configuration .pp-overview-program { grid-template-columns: minmax(0,1fr) !important; }
+  .pp-overview-activity-configuration .pp-overview-program-side { display: flex !important; align-items: center !important; justify-content: space-between !important; }
+  .pp-overview-activity-configuration .pp-overview-table th { display: none !important; }
+  .pp-overview-activity-configuration .pp-overview-table,
+  .pp-overview-activity-configuration .pp-overview-table tbody,
+  .pp-overview-activity-configuration .pp-overview-table tr,
+  .pp-overview-activity-configuration .pp-overview-table td { display: block !important; width: 100% !important; }
+  .pp-overview-activity-configuration .pp-overview-table tr { display: grid !important; grid-template-columns: minmax(0,1fr) auto !important; gap: 5px 9px !important; padding: 10px 11px !important; }
+  .pp-overview-activity-configuration .pp-overview-table td { padding: 0 !important; border: 0 !important; }
+  .pp-overview-activity-configuration .pp-overview-table td:nth-child(1) { grid-column: 1 !important; }
+  .pp-overview-activity-configuration .pp-overview-table td:nth-child(2) { grid-column: 2 !important; grid-row: 1 !important; }
+  .pp-overview-activity-configuration .pp-overview-table td:nth-child(3) { grid-column: 1 !important; grid-row: 2 !important; }
+  .pp-overview-activity-configuration .pp-overview-table td:nth-child(4) { grid-column: 2 !important; grid-row: 2 !important; }
+  .ppa-toolbar { padding: 11px !important; }
+  .ppa-toolbar-heading { flex-wrap: wrap !important; }
+  .ppa-date-presets { display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)) !important; width: 100% !important; }
+  .ppa-date-fields { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)) !important; width: 100% !important; }
+  .ppa-field { min-width: 0 !important; }
+  .ppa-date-fields .ppa-button { grid-column: 1 / -1 !important; width: 100% !important; }
+  .ppa-history-head { align-items: flex-start !important; }
+  .ppa-search-form { display: grid !important; grid-template-columns: minmax(0,1fr) auto !important; width: 100% !important; }
+  .ppa-search-form label { grid-column: 1 / -1 !important; }
+  .ppa-search-input { width: 100% !important; min-width: 0 !important; }
+  .ppa-table-wrap { display: none !important; }
+  .ppa-mobile-list { display: block !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-overview *, .pp-analytics *,
+  .pp-overview *::before, .pp-analytics *::before,
+  .pp-overview *::after, .pp-analytics *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
