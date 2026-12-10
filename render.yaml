@@ -3,7 +3,7 @@
 services:
   - type: web
     name: creditflow-staging-web
-    branch: feature/reliability-webhook-queue
+    branch: feature/pikmora-dashboard-redesign-staging
     runtime: docker
     region: singapore
     plan: starter
@@ -48,7 +48,7 @@ services:
 
   - type: cron
     name: creditflow-staging-worker
-    branch: feature/reliability-webhook-queue
+    branch: feature/pikmora-dashboard-redesign-staging
     runtime: docker
     region: singapore
     plan: 0.5c-512mb
