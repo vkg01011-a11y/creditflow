@@ -80,6 +80,7 @@ function CustomerAccountPromotionalWidget() {
       <s-paragraph>
         <s-text type="strong">{compactMessage}</s-text>
       </s-paragraph>
+      {widget.supportingText ? <s-text color="subdued" type="small">{String(widget.supportingText).trim()}</s-text> : null}
     </s-box>
   );
 }
