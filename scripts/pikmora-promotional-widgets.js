@@ -128,12 +128,27 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     }
 
     var copy = textElement("span", "pkw-strip__copy", "");
-    copy.appendChild(document.createTextNode("Estimated: You will earn "));
-    var rewardAmount = textElement("strong", "pkw-strip__amount", amount);
-    rewardAmount.setAttribute("aria-label", amount + " estimated Store Credit");
-    copy.appendChild(rewardAmount);
-    copy.appendChild(document.createTextNode(" Store Credit on this purchase."));
-    copy.setAttribute("aria-label", "Estimated: You will earn " + amount + " Store Credit on this purchase.");
+    var message = String(widget.message || "You can earn {{credit_amount}} Store Credit when you complete this purchase.");
+    var messageParts = message.split(/(\{\{\s*credit_amount\s*\}\}|\{\{\s*reward_rate\s*\}\})/g);
+    var hasCreditToken = /\{\{\s*credit_amount\s*\}\}/.test(message);
+    messageParts.forEach(function (part) {
+      if (/^\{\{\s*credit_amount\s*\}\}$/.test(part)) {
+        var rewardAmount = textElement("strong", "pkw-strip__amount", amount);
+        rewardAmount.setAttribute("aria-label", amount + " estimated Store Credit");
+        copy.appendChild(rewardAmount);
+      } else if (/^\{\{\s*reward_rate\s*\}\}$/.test(part)) {
+        copy.appendChild(textElement("strong", "pkw-strip__amount", widget.rewardRate ? widget.rewardRate + "%" : ""));
+      } else {
+        copy.appendChild(document.createTextNode(part));
+      }
+    });
+    if (!hasCreditToken) {
+      copy.appendChild(document.createTextNode(" "));
+      copy.appendChild(textElement("strong", "pkw-strip__amount", amount));
+      copy.appendChild(document.createTextNode(" Store Credit"));
+    }
+    if (widget.supportingText) copy.appendChild(textElement("small", "pkw-strip__supporting", widget.supportingText));
+    copy.setAttribute("aria-label", message.replace(/\{\{\s*credit_amount\s*\}\}/g, amount).replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : ""));
     card.appendChild(copy);
 
     root.appendChild(card);

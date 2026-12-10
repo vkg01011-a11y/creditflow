@@ -97,19 +97,12 @@ function CheckoutPromotionalWidgets() {
     style: "currency",
     currency: widget.currencyCode,
   }).format(Number(widget.estimatedCredit));
+  const message = String(widget.message || "You can earn {{credit_amount}} Store Credit on this order after fulfilment.")
+    .replace(/\{\{\s*credit_amount\s*\}\}/g, amount)
+    .replace(/\{\{\s*reward_rate\s*\}\}/g, widget.rewardRate ? widget.rewardRate + "%" : "");
   return (
-    <s-box
-      padding="small"
-      background="subdued"
-      border="base"
-      borderRadius="small"
-      accessibilityLabel="Estimated Store Credit reward"
-    >
-      <s-paragraph>
-        Estimated: You will earn{" "}
-        <s-text type="strong" tone="success">{amount} Store Credit</s-text>
-        {" "}on this purchase.
-      </s-paragraph>
+    <s-box padding="small" background="subdued" border="base" borderRadius="small" accessibilityLabel="Estimated Store Credit reward">
+      <s-paragraph>{message}</s-paragraph>
     </s-box>
   );
 }

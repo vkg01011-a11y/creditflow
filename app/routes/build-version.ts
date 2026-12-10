@@ -1,4 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
+import { authenticate } from "../shopify.server";
 import { readClientBuildVerification } from "../services/build-info.server";
 
 const EXPECTED_STAGING_ORIGIN = "https://creditflow-staging-web.onrender.com";
@@ -16,6 +17,7 @@ function originOf(value: string | undefined) {
 }
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
+  await authenticate.admin(request);
   if (process.env.RENDER_SERVICE_ID !== EXPECTED_STAGING_SERVICE_ID) {
     return new Response("Not found", {
       status: 404,

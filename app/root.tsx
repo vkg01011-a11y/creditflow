@@ -1,4 +1,4 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import { readClientBuildVerification } from "./services/build-info.server";
 import type { HeadersFunction, MetaFunction } from "react-router";
 import "./styles/creditflow-ui.css";
@@ -6,22 +6,7 @@ import "./styles/dashboard-refresh.css";
 
 const STAGING_RENDER_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
 
-export const loader = async () => {
-  const isStaging = process.env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE_ID;
-  const serverCommit = process.env.RENDER_GIT_COMMIT || "unknown";
-  const buildVerification = isStaging ? await readClientBuildVerification() : null;
-  const frontendCommit = buildVerification?.commit || __APP_BUILD_COMMIT__ || "unknown";
-
-  return {
-    isStaging,
-    serverCommit,
-    frontendCommit,
-    frontendBundleVerified:
-      buildVerification?.verified === true &&
-      buildVerification.commit === frontendCommit &&
-      frontendCommit !== "unknown",
-  };
-};
+export const loader = async () => null;
 
 export const headers: HeadersFunction = () => {
   const responseHeaders = new Headers();
@@ -66,18 +51,6 @@ export default function App() {
       </head>
       <body>
         <Outlet />
-        {buildInfo.isStaging ? (
-          <footer
-            id="pp-build-diagnostic"
-            className="pp-build-diagnostic"
-            data-frontend-build={compiledClientCommit}
-            data-frontend-verified={clientBundleMatchesServer ? "true" : "false"}
-            data-server-build={buildInfo.serverCommit}
-            aria-label="Staging build version"
-          >
-            Staging build · Frontend {shortCommit(compiledClientCommit)} ({clientBundleMatchesServer ? "bundle verified" : "bundle mismatch"}) · Server {shortCommit(buildInfo.serverCommit)}
-          </footer>
-        ) : null}
         <ScrollRestoration />
         <Scripts />
       </body>
