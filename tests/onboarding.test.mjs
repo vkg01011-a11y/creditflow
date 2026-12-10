@@ -332,18 +332,22 @@ test("a paused first reward counts as configured without activating or issuing c
 test("onboarding uses keyboard, screen-reader, and responsive layout affordances", async () => {
   const [route, css] = await Promise.all([
     readFile(new URL("../app/routes/app.setup.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/styles/creditflow-ui.css", import.meta.url), "utf8"),
+    readFile(new URL("../app/styles/store-setup.css", import.meta.url), "utf8"),
   ]);
-  assert.match(route, /aria-labelledby="pp-setup-title"/);
+  assert.match(route, /aria-labelledby="pp-store-setup-title"/);
   assert.match(route, /role="progressbar"/);
   assert.match(route, /role="status"/);
   assert.match(route, /role="alert"/);
-  assert.match(route, /<label className="pp-confirm-label">/);
+  assert.match(route, /<label className="pp-store-confirm">/);
+  assert.match(route, /Final onboarding review/);
+  assert.match(route, /getStorefrontWidgetStatus/);
   assert.match(css, /:focus-visible/);
   assert.match(css, /@media \(max-width: 880px\)/);
   assert.match(css, /@media \(max-width: 560px\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /width: min\(100%, 1240px\)/);
+  assert.match(css, /\.pp-store-progress-ring/);
+  assert.match(css, /@media \(max-width: 720px\)/);
 });
 
 test("onboarding persistence and Shopify verification never invoke reward mutations", async () => {

@@ -9,7 +9,7 @@ const SETTINGS_LINKS = [
   },
   {
     title: "Store setup",
-    description: "Check your Shopify connection and access.",
+    description: "Complete your Shopify connection, permissions, reward emails and storefront widgets.",
     href: "/app/setup",
     label: "Setup guide",
   },
