@@ -2,14 +2,15 @@
   "name": "creditflow",
   "private": true,
   "scripts": {
-    "build": "react-router build",
+    "build": "npm run build:promotional-widgets && react-router build",
     "dev": "shopify app dev",
     "config:link": "shopify app config link",
     "generate": "shopify app generate",
+    "predeploy": "npm run build:promotional-widgets",
     "deploy": "shopify app deploy",
     "config:use": "shopify app config use",
     "env": "shopify app env",
-    "start": "react-router-serve ./build/server/index.js",
+    "start": "node scripts/start-server.mjs",
     "docker-start": "npm run setup && npm run start",
     "setup": "prisma generate && prisma migrate deploy",
     "lint": "eslint --ignore-path .gitignore --cache --cache-location ./node_modules/.cache/eslint .",
@@ -18,27 +19,35 @@
     "graphql-codegen": "graphql-codegen",
     "vite": "vite",
     "typecheck": "react-router typegen && tsc --noEmit",
-    "test": "node --test"
+    "test": "node --test",
+    "worker:once": "node scripts/worker-once.mjs",
+    "build:promotional-widgets": "node scripts/build-promotional-widgets.mjs",
+    "verify:build-commit": "node scripts/verify-build-commit.mjs"
   },
   "type": "module",
   "engines": {
     "node": ">=22.12"
   },
   "dependencies": {
+    "@preact/signals": "^2.3.0",
     "@prisma/client": "^6.16.3",
-    "@react-router/dev": "7.18.2",
-    "@react-router/fs-routes": "7.18.2",
-    "@react-router/node": "7.18.2",
-    "@react-router/serve": "7.18.2",
+    "@react-router/dev": "7.18.7",
+    "@react-router/express": "7.18.7",
+    "@react-router/fs-routes": "7.18.7",
+    "@react-router/node": "7.18.7",
     "@shopify/app-bridge-react": "^4.2.4",
     "@shopify/shopify-app-react-router": "^4.0.0",
     "@shopify/shopify-app-session-storage-postgresql": "^8.0.1",
     "@shopify/shopify-app-session-storage-prisma": "^11.0.0",
+    "@shopify/ui-extensions": "2026.10.2",
+    "compression": "^1.8.2",
+    "express": "^4.22.3",
     "isbot": "^5.1.31",
+    "preact": "10.29.8",
     "prisma": "^6.16.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router": "7.18.2",
+    "react-router": "7.18.7",
     "vite-tsconfig-paths": "^5.1.4"
   },
   "devDependencies": {
@@ -51,6 +60,7 @@
     "@types/react-dom": "^18.3.7",
     "@typescript-eslint/eslint-plugin": "^8.72.2",
     "@typescript-eslint/parser": "^8.72.2",
+    "esbuild": "^0.25.12",
     "eslint": "^8.57.1",
     "eslint-import-resolver-typescript": "^3.10.1",
     "eslint-plugin-import": "^2.32.0",
@@ -70,7 +80,8 @@
   ],
   "overrides": {
     "p-map": "^4.0.0",
-    "qs": "^6.16.0"
+    "qs": "^6.16.0",
+    "cross-spawn": "7.1.0"
   },
   "resolutions": {
     "qs": "^6.16.0"

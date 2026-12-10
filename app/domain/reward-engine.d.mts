@@ -7,7 +7,9 @@ export type RewardConditionField =
   | "DISCOUNT_CODE"
   | "SHIPPING_COUNTRY"
   | "CUSTOMER_TAG"
-  | "CUSTOMER_ORDER_COUNT";
+  | "CUSTOMER_ORDER_COUNT"
+  | "CUSTOMER_PREVIOUS_ORDER_COUNT"
+  | "DAYS_SINCE_PREVIOUS_ORDER";
 
 export type RewardConditionOperator =
   | "EQUALS"
@@ -42,7 +44,43 @@ export type RewardRule = {
   maximumReward?: string | null;
   productMode?: "ALL" | "INCLUDE" | "EXCLUDE";
   productIds?: string[];
+  collectionMode?: "ALL" | "INCLUDE" | "EXCLUDE";
+  collectionIds?: string[];
 };
+
+export type RewardConditionEvaluation = {
+  logic: "AND" | "OR";
+  matches: boolean;
+  results: Array<{
+    index: number;
+    field: string;
+    operator: string;
+    value: string;
+    passed: boolean;
+  }>;
+};
+
+export function evaluateRuleConditions(input: {
+  order: {
+    tags?: string | string[];
+    discount_codes?: Array<string | { code?: string }>;
+    line_items?: Array<{ quantity?: number | string }>;
+    shipping_address?: {
+      country_code?: string;
+      country_code_v2?: string;
+    } | null;
+  };
+  conditions?: unknown;
+  orderSubtotal: string;
+  currencyCode: string;
+  paymentStatus?: "PREPAID" | "COD" | "UNKNOWN";
+  customer?: {
+    tags?: string[];
+    numberOfOrders?: number | string | null;
+    previousOrderCount?: number | string | null;
+    daysSincePreviousOrder?: number | string | null;
+  } | null;
+}): RewardConditionEvaluation;
 
 export function matchesRuleConditions(input: {
   order: {
@@ -62,7 +100,9 @@ export function matchesRuleConditions(input: {
   paymentStatus?: "PREPAID" | "COD" | "UNKNOWN";
   customer?: {
     tags?: string[];
-    numberOfOrders?: number | string;
+    numberOfOrders?: number | string | null;
+    previousOrderCount?: number | string | null;
+    daysSincePreviousOrder?: number | string | null;
   } | null;
 }): boolean;
 
@@ -86,7 +126,9 @@ export function calculateEligibleLineSubtotal(
     quantity: number;
     price: string;
     total_discount?: string;
+    collection_ids?: string[] | null;
   }>,
-  rule: Pick<RewardRule, "productMode" | "productIds">,
+  rule: Pick<RewardRule, "productMode" | "productIds" | "collectionMode" | "collectionIds">,
   currencyCode: string,
+  collectionIdsByProduct?: Record<string, string[] | null>,
 ): string;
