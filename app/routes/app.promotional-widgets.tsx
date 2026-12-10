@@ -471,18 +471,19 @@ function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
   );
 }
 
-function DesignEditor({ page, widget, draft, setDraft, onClose }: {
+function DesignEditor({ page, widget, draft, setDraft }: {
   page: typeof PAGE_CONFIGS[number];
   widget: WidgetRecord;
   draft: DesignDraft;
   setDraft: (next: DesignDraft) => void;
-  onClose: () => void;
 }) {
   const designFetcher = useFetcher<ActionResult>();
   const nativeSurface = page.placement === "CHECKOUT" || page.placement === "CUSTOMER_PROFILE";
   useEffect(() => {
-    if (designFetcher.data?.success && designFetcher.data.kind === "save") onClose();
-  }, [designFetcher.data, onClose]);
+    if (designFetcher.data?.success && designFetcher.data.kind === "save") {
+      setDraft(makeDraft(widget));
+    }
+  }, [designFetcher.data?.success, designFetcher.data?.kind, setDraft, widget]);
   const update = <K extends keyof DesignDraft>(key: K, value: DesignDraft[K]) => setDraft({ ...draft, [key]: value });
   return (
     <section className="cfpw-clean-editor" aria-label={"Customize " + page.title}>
@@ -635,7 +636,7 @@ function DesignEditor({ page, widget, draft, setDraft, onClose }: {
           )}
         </details>
         <div className="cfpw-clean-editor-actions">
-          <button className="cfpw-button cfpw-button--quiet" type="button" onClick={onClose}>Reset changes</button>
+          <button className="cfpw-button cfpw-button--quiet" type="button" onClick={() => setDraft(makeDraft(widget))}>Reset changes</button>
           <button className="cfpw-button cfpw-button--primary" type="submit" disabled={designFetcher.state !== "idle"}>
             {designFetcher.state !== "idle" ? "Saving…" : "Save changes"}
           </button>
@@ -758,13 +759,12 @@ export default function PromotionalWidgetsPage() {
               })}
             </div>
             {currentWidget && currentPage && currentDraft ? (
-              <DesignEditor page={currentPage} widget={currentWidget} draft={currentDraft} setDraft={setDraft}
-                onClose={() => setDraft(makeDraft(currentWidget))} />
+              <DesignEditor page={currentPage} widget={currentWidget} draft={currentDraft} setDraft={setDraft} />
             ) : null}
             {editingPlacement === "CHECKOUT" ? (
               <div className="cfpw-clean-plan-note" role="note">
                 <strong>Shopify plan requirement</strong>
-                <p>Checkout UI extensions on the information, shipping and payment steps require Shopify Plus. Thank-you and order-status extensions have different plan availability. This store is on a development plan; confirm the merchant&apos;s live plan before promising checkout-step placement.</p>
+                <p>This checkout block renders inside the checkout flow. Shopify requires Shopify Plus for checkout UI extensions on the information, shipping and payment steps. Thank-you and order-status page extensions have broader plan availability. Confirm the merchant&apos;s plan before enabling this placement.</p>
               </div>
             ) : null}
           </section>
