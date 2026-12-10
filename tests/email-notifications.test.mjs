@@ -320,6 +320,48 @@ test("provider rejection is terminal while a network timeout is safely retryable
   assert.equal(shouldFailNotification(7), false);
 });
 
+
+test("a paused master email setting suppresses queued expiry and refund emails", async () => {
+  const expiry = makeNotification({
+    type: "CREDIT_EXPIRING",
+    dedupeKey: "credit-expiring:email-fixture:grant-paused:7",
+    metadata: {
+      reminderDays: 7,
+      amount: "25.00",
+      currencyCode: "USD",
+      shopifyAccountGid: "gid://shopify/StoreCreditAccount/50",
+      shopifyTransactionGid: "gid://shopify/StoreCreditAccountCreditTransaction/60",
+      expiresAt: new Date(Date.now() + 2 * 86400000).toISOString(),
+    },
+  });
+  const reversed = makeNotification({
+    type: "CREDIT_REVERSED",
+    metadata: { creditReversalId: "reversal-paused", refundGid: "gid://shopify/Refund/125" },
+  });
+  const reversal = {
+    amount: { toString: () => "2.50" },
+    currencyCode: "USD",
+    shopifyTransactionGid: "gid://shopify/StoreCreditAccountDebitTransaction/79",
+  };
+  await withProvider({}, async (requests) => {
+    const settings = {
+      emailNotificationsEnabled: false,
+      issuedEmailMode: "CREDITFLOW_CUSTOM",
+      expiryReminderEnabled: true,
+      expiryReminderDays: [7, 3, 1],
+    };
+    const expiryResult = await processCreditEmailNotification({
+      db: makeDb({ settings }), admin: makeAdmin(), notification: expiry,
+    });
+    const refundResult = await processCreditEmailNotification({
+      db: makeDb({ settings, reversal }), admin: makeAdmin(), notification: reversed,
+    });
+    assert.equal(expiryResult.status, "SKIPPED");
+    assert.equal(refundResult.status, "SKIPPED");
+    assert.equal(requests.length, 0);
+  });
+});
+
 after(async () => {
   await rm(serviceBundle, { force: true });
 });

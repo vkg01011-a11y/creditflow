@@ -439,9 +439,10 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
         if (reservation.notifyCustomer) {
           const emailSettings = await tx.emailNotificationSettings.findUnique({
             where: { shop },
-            select: { issuedEmailMode: true },
+            select: { emailNotificationsEnabled: true, issuedEmailMode: true },
           });
-          if (emailSettings?.issuedEmailMode === "CREDITFLOW_CUSTOM") {
+          if (emailSettings?.emailNotificationsEnabled !== false &&
+              emailSettings?.issuedEmailMode === "CREDITFLOW_CUSTOM") {
             await tx.notification.create({
               data: {
                 shop,

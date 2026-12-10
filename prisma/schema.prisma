@@ -531,6 +531,7 @@ model EmailSuppression {
 model EmailNotificationSettings {
   id                    String                 @id @default(cuid())
   shop                  String                 @unique
+  emailNotificationsEnabled Boolean             @default(true)
   issuedEmailMode       CreditIssuedEmailMode  @default(SHOPIFY_NATIVE)
   expiryReminderEnabled Boolean                @default(false)
   expiryReminderDays    Json                   @default("[7,1]")

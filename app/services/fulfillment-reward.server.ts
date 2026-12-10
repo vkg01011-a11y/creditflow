@@ -898,9 +898,13 @@ export async function processFulfilledOrder({
 
     const emailSettings = await db.emailNotificationSettings.findUnique({
       where: { shop },
-      select: { issuedEmailMode: true },
+      select: { emailNotificationsEnabled: true, issuedEmailMode: true },
     });
-    let issuedEmailMode = emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE";
+    const emailNotificationsEnabled =
+      emailSettings?.emailNotificationsEnabled !== false && emailSettings?.issuedEmailMode !== "DISABLED";
+    let issuedEmailMode = emailNotificationsEnabled
+      ? (emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE")
+      : "DISABLED";
     if (issuedEmailMode === "CREDITFLOW_CUSTOM") {
       try {
         const billing = await getBillingStatus(admin, shop);
@@ -1024,7 +1028,7 @@ export async function processFulfilledOrder({
         currencyCode,
         expiresAt,
         notifyCustomer:
-          rule.notifyCustomer && issuedEmailMode === "SHOPIFY_NATIVE",
+          rule.notifyCustomer && emailNotificationsEnabled && issuedEmailMode === "SHOPIFY_NATIVE",
       });
 
       // Retain external transaction references in case the following DB transaction fails.
@@ -1059,7 +1063,7 @@ export async function processFulfilledOrder({
           },
         });
 
-        if (rule.notifyCustomer && issuedEmailMode === "CREDITFLOW_CUSTOM") {
+        if (rule.notifyCustomer && emailNotificationsEnabled && issuedEmailMode === "CREDITFLOW_CUSTOM") {
           await tx.notification.create({
             data: {
               shop,

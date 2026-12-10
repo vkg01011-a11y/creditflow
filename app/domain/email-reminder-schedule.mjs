@@ -15,7 +15,8 @@ export function hasExpiryReminderScheduleChanged(previous, next) {
   const previousDays = normalizeExpiryReminderDays(previous.expiryReminderDays);
   const nextDays = normalizeExpiryReminderDays(next.expiryReminderDays);
 
-  return previous.issuedEmailMode !== next.issuedEmailMode ||
+  return previous.emailNotificationsEnabled !== next.emailNotificationsEnabled ||
+    previous.issuedEmailMode !== next.issuedEmailMode ||
     previous.expiryReminderEnabled !== next.expiryReminderEnabled ||
     JSON.stringify(previousDays) !== JSON.stringify(nextDays);
 }

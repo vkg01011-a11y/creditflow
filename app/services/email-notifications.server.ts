@@ -386,6 +386,7 @@ export async function queueExpiringCreditNotifications(
   const settingsRows = await db.emailNotificationSettings.findMany({
     where: {
       ...(excludedShops.length > 0 ? { shop: { notIn: excludedShops } } : {}),
+      emailNotificationsEnabled: true,
       issuedEmailMode: "CREDITFLOW_CUSTOM",
       expiryReminderEnabled: true,
       OR: [
@@ -411,6 +412,7 @@ export async function queueExpiringCreditNotifications(
         id: settings.id,
         lastExpiryScanAt: settings.lastExpiryScanAt,
         expiryScanCursor: settings.expiryScanCursor,
+        emailNotificationsEnabled: true,
         expiryReminderEnabled: true,
         expiryScanInProgress: settings.expiryScanInProgress,
       },
@@ -575,9 +577,11 @@ export async function processCreditEmailNotification({
     where: { shop: notification.shop },
   });
 
-  // The issue-email channel is snapshotted when the grant is created:
-  // changing merchant settings later must not suppress a queued message after
-  // Shopify's native email was disabled for that particular grant.
+  // A master pause suppresses queued messages; the per-grant delivery mode
+  // remains snapshotted so Shopify-native and branded messages never overlap.
+  if ((isIssued || isExpiring || isReversed) && settings?.emailNotificationsEnabled === false) {
+    return { status: "SKIPPED" };
+  }
   if (isIssued && metadata.issuedEmailMode !== "CREDITFLOW_CUSTOM") {
     return { status: "SKIPPED" };
   }

@@ -2,12 +2,6 @@ import { Link } from "react-router";
 
 const SETTINGS_LINKS = [
   {
-    title: "Reward emails",
-    description: "Choose how reward emails and expiry reminders are sent.",
-    href: "/app/notifications",
-    label: "Email settings",
-  },
-  {
     title: "Plan & billing",
     description: "Manage your plan and view billing details.",
     href: "/app/billing",
