@@ -268,9 +268,9 @@ function scopeStatusLabel(status: string) {
   }
 }
 
-function probeStatus(status: string) {
+function probeStatus(status: string): { label: string; tone: "success" | "warning" | "neutral" } {
   switch (status) {
-    case "VERIFIED": return { label: "Verified with Shopify", tone: "good" };
+    case "VERIFIED": return { label: "Verified with Shopify", tone: "success" };
     case "NOT_YET_TESTED": return { label: "Not tested yet", tone: "neutral" };
     case "MISSING_PERMISSION": return { label: "Permission missing", tone: "warning" };
     case "NOT_FOUND": return { label: "Account not found", tone: "warning" };
@@ -290,26 +290,6 @@ type ExtensionInfo = {
   activations?: ExtensionActivation[];
 };
 type ExtensionCheckState = "checking" | "verified" | "unavailable";
-
-function scopeStatusLabel(status: string) {
-  switch (status) {
-    case "VERIFIED": return "Granted";
-    case "MISSING": return "Permission required";
-    case "NOT_CONFIGURED": return "Not configured";
-    default: return "Could not verify";
-  }
-}
-
-function probeStatus(status: string) {
-  switch (status) {
-    case "VERIFIED": return { label: "Verified with Shopify", tone: "success" };
-    case "NOT_YET_TESTED": return { label: "Not tested yet", tone: "neutral" };
-    case "MISSING_PERMISSION": return { label: "Permission missing", tone: "warning" };
-    case "NOT_FOUND": return { label: "Account not found", tone: "warning" };
-    case "FAILED": return { label: "Could not verify access", tone: "warning" };
-    default: return { label: "Could not verify", tone: "warning" };
-  }
-}
 
 function SetupStatus({ label, tone }: { label: string; tone: "success" | "warning" | "neutral" }) {
   return <span className={"pp-store-status pp-store-status--" + tone}>{label}</span>;
@@ -397,7 +377,9 @@ export default function SetupPage() {
       description: "Connect your Shopify store to sync orders and customers.",
       status: connectionReady
         ? { label: "Connected", tone: "success" as const }
-        : { label: "Action required", tone: "warning" as const },
+        : data.connectionVerified
+          ? { label: "Action required", tone: "warning" as const }
+          : { label: "Not connected", tone: "warning" as const },
       complete: connectionReady,
       kind: "shopify" as const,
     },
@@ -407,7 +389,9 @@ export default function SetupPage() {
       description: "Allow the required permissions to run your reward program.",
       status: permissionsReady
         ? { label: "Ready", tone: "success" as const }
-        : { label: "Permission required", tone: "warning" as const },
+        : data.scopeStatuses.some((scope) => scope.status === "MISSING" || scope.status === "NOT_CONFIGURED")
+          ? { label: "Permission required", tone: "warning" as const }
+          : { label: "Review required", tone: "warning" as const },
       complete: permissionsReady,
       kind: "permissions" as const,
     },
