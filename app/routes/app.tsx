@@ -15,6 +15,9 @@ import { AppProvider } from "@shopify/shopify-app-react-router/react";
 import { authenticate } from "../shopify.server";
 import { getBillingStatus, getPlanSelectionUrl } from "../services/billing.server";
 
+const STAGING_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
+const TEST_SHOP = "creditflow-dev-vivek.myshopify.com";
+
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session, redirect } = await authenticate.admin(request);
   const pathname = new URL(request.url).pathname;
@@ -37,7 +40,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }
   }
 
-  return { apiKey: process.env.SHOPIFY_API_KEY || "" };
+  return {
+    apiKey: process.env.SHOPIFY_API_KEY || "",
+    // Expose the one-off diagnostic navigation only on this staging service
+    // and the designated development shop. The route also enforces this guard.
+    showRefundDiagnostics:
+      process.env.RENDER_SERVICE_ID === STAGING_SERVICE_ID &&
+      session.shop === TEST_SHOP,
+  };
 };
 
 // The shell only provides the static Shopify API key. Each page loads its own
@@ -58,7 +68,7 @@ export const shouldRevalidate = ({
 };
 
 export default function App() {
-  const { apiKey } = useLoaderData<typeof loader>();
+  const { apiKey, showRefundDiagnostics } = useLoaderData<typeof loader>();
 
   return (
     <AppProvider apiKey={apiKey}>
@@ -77,6 +87,9 @@ export default function App() {
         <s-link href="/app/promotional-widgets">Widgets</s-link>
         <s-link href="/app/analytics">Transactions</s-link>
         <s-link href="/app/settings">Settings</s-link>
+        {showRefundDiagnostics ? (
+          <s-link href="/app/refund-reconciliation-diagnostics">Refund diagnostics</s-link>
+        ) : null}
       </s-app-nav>
 
       <Outlet />
