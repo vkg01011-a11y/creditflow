@@ -628,3 +628,17 @@ It does **not** include `read_store_credit_account_transactions`. This is distin
 The scope `read_store_credit_account_transactions` is already present in this staging repository's `shopify.app.toml` and is not a newly invented permission. However, the existing development-store installation has not yet recorded the grant. Shopify documentation states that after deployed access-scope changes, an installed merchant is prompted to approve the updated scopes when opening the app. The built-in Store Setup page lists this exact scope as “Store Credit transactions” and exposes its granted/configured status.
 
 **Required:** confirm the deployed staging app configuration requests this already-declared scope and have the development store approve the update. Then verify `shopify_sessions.scope` contains `read_store_credit_account_transactions` and retry the account-history query. No extra scope beyond the existing TOML declaration is being added. Day 1 remains BLOCKED until the transaction history is accessible and reconciled.
+
+
+### Staging diagnostic CI and deployment evidence — 11 December 2026
+
+- Staging diagnostic route commit: `6d2eabcab5faa202f231ba93caecc36ebed1df16`.
+- GitHub Actions `CreditFlow validation` run #835 (`48746315356`) completed with conclusion `success`.
+- Completed checks include Prisma schema validation/client generation, clean-database migration deployment, database-backed refund reservation concurrency/recovery, email provider-event and reversal-link DB tests, worker queue SQL tests, expiry scan pagination/recovery tests, privacy lifecycle DB tests, automated test suite, TypeScript typecheck, ESLint, production build, Shopify extension build/Theme Check and Docker container build.
+- Render automatically started staging deploy `dep-dcdree3bc2fs73bgmd5g` for commit `6d2eabc...` at `2026-12-11T08:41:28Z`, because its configured trigger is `checksPass`.
+- At last verification, Render still reported `build_in_progress`; build logs showed `npm ci` dependency deprecation warnings but no failure. The route is not yet declared live and has not been runtime-verified.
+- The Render service still tracks only `feature/pikmora-dashboard-redesign-staging`; no production service or branch was targeted.
+
+**Permission gate:** The source `shopify.app.toml` already declares `read_store_credit_account_transactions`, but the installed development-shop offline session has not yet granted it. Shopify documents `read_store_credit_accounts` for the account object and `read_store_credit_account_transactions` separately for transaction fields; the latter is needed to inspect IDs, amounts and balance-after values. The existing Shopify scope update workflow is documented at [Shopify Manage access scopes](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes). Until the development shop has approved the existing declared permission and its scope-update webhook has updated the stored session, the Native Store Credit history cannot be reconciled.
+
+**Milestone state:** Day 1 remains BLOCKED on Store Credit transaction-history permission and runtime account-history inspection. CI passing does not satisfy Day 1 acceptance.
