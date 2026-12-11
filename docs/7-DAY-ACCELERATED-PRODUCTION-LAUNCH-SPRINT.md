@@ -595,3 +595,19 @@ To avoid using the weaker connector token, a temporary read-only diagnostic rout
 - If account history shows no debit and the Shopify refund has no merchandise line items, the existing zero-amount reversal should remain a manual-review/non-debit case until an operator-approved disposition is recorded. Do not convert it to `NO_REVERSAL` or clear its webhook just to pass the test.
 - If a matching debit is found, compare its ID/amount/currency and balance-after to the app before any action. Never repeat it.
 - Day 1 remains IN PROGRESS and cannot PASS until Shopify evidence and the rest of the financial test matrix pass.
+
+
+### Shopify refund and order verified through the connected development-store Admin API
+
+The exact Shopify Refund query and linked Order query succeeded using the connected development-store integration:
+
+- Order: [#1007](https://admin.shopify.com/store/creditflow-dev-vivek/orders/19044643864610), created `2026-11-24T13:01:50Z`, status `FULFILLED`, financial status `PARTIALLY_REFUNDED`.
+- Order original/current subtotal and total: `1449.90 INR`; amount received: `1449.90 INR`; total refunded: `1449.00 INR`; shipping and tax are `0.00 INR`.
+- Order contains two merchandise line items, each still present on the order: The Complete Snowboard (`699.95 INR`) and The Hidden Snowboard (`749.95 INR`).
+- Refund `gid://shopify/Refund/1120216645666`, created and processed `2026-11-24T13:03:56Z`, total refunded `1449.00 INR`; Shopify returns **zero refund line items** and no further line-item pages.
+- Shopify payment refund transaction: `gid://shopify/OrderTransaction/20992757825570`, kind `REFUND`, status `SUCCESS`, gateway `manual`, amount `1449.00 INR`, created `2026-11-24T13:03:56Z`.
+- Original sale transaction: `gid://shopify/OrderTransaction/20992753041442`, kind `SALE`, status `SUCCESS`, amount `1449.90 INR`.
+
+This confirms a payment refund event for almost the entire order total but no item-level refund allocations. The refund webhook's lack of merchandise line items is consistent with Shopify's actual Refund object. It does not indicate a missing refund payment: Shopify shows the payment refund as successful. It also does not establish any Native Store Credit debit; payment transactions and Store Credit account transactions are separate ledgers.
+
+**Current disposition:** do not retry any debit. The original reward's calculated basis was `1449.90 INR`; deciding the intended Store Credit reversal basis for a refund with no item allocations requires explicit policy/owner disposition after reviewing the Native Store Credit transaction history. The diagnostic route remains necessary to establish the account balance and any later debit.
