@@ -77,7 +77,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     db, admin, shop: session.shop, reversalId: field("reversalId"),
     resolutionType: field("resolutionType") as "NO_REVERSAL" | "MANUAL_REVERSAL",
     amount: field("amount"), reason: field("reason"),
-    actorId: session.userId == null ? null : String(session.userId),
+    actorId: session.id,
   });
   return { status: result.status, message: result.message };
 };
