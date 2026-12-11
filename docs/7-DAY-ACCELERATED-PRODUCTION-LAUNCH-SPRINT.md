@@ -657,3 +657,26 @@ The scope `read_store_credit_account_transactions` is already present in this st
 - App list link for the exact development store: https://admin.shopify.com/store/creditflow-dev-vivek/apps
 - This requests only the scope already present in the repository TOML; no additional scope is being introduced.
 - Day 1 remains BLOCKED until the session scope update is observed and the Shopify Native Store Credit account history is fully reconciled.
+
+
+### Correction: Shopify app configuration version still needs to be deployed/released
+
+The previous instruction to simply reopen the development store app was premature. Updating Render's runtime `SCOPES` variable does not deploy the Shopify app configuration itself.
+
+Evidence:
+- Staging source `shopify.app.toml` already declares `read_store_credit_account_transactions`.
+- Staging runtime `SCOPES` was aligned to the same comma-separated scope list and Render deploy `dep-dcdrgmt9fdbs73alhl6g` is LIVE.
+- The installed development-shop offline session still lacks `read_store_credit_account_transactions`.
+- The repository includes an `npm run deploy` script that invokes `shopify app deploy`; no Shopify app configuration release/deploy has been performed or verified during this milestone.
+- Shopify official guidance: for a Shopify CLI app, changing `shopify.app.toml` scopes requires `shopify app deploy`; for a Dev Dashboard-created app, release a new app version. Only after the configuration is deployed do stores receive the new requested scope and merchant approval prompt. For managed installation, adding a required `scopes` entry triggers an approval request when an installed merchant next opens the app.
+
+**Correct next steps:**
+1. Inspect the app's active version in Shopify Dev Dashboard and confirm whether `read_store_credit_account_transactions` is included.
+2. If absent, deploy the existing staging TOML configuration using Shopify CLI (`shopify app deploy`) or create/release the corresponding app version in Dev Dashboard. Do not change unrelated scopes, app URLs, extension settings or production deployment.
+3. Once the new app configuration version is active, open Pikmora Perks in the exact development shop and approve the newly requested transaction-history permission if Shopify prompts.
+4. Verify that the app/scopes_update webhook fires and `shopify_sessions.scope` contains `read_store_credit_account_transactions`.
+5. Retry the read-only Native Store Credit account-history diagnostic and finish the refund reconciliation.
+
+**Access limitation:** no Shopify Partner/Dev Dashboard app-version deployment action is currently available through the connected tools, and the previously inventoried Render environment did not include Partner API credentials. No attempt was made to deploy an app version without the proper Shopify configuration deployment context. Do not mark this gate complete until the active Shopify app version and store grant are both evidenced.
+
+Reference: https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes
