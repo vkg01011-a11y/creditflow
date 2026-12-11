@@ -616,3 +616,15 @@ This confirms a payment refund event for almost the entire order total but no it
 ### App ledger check for the target grant
 
 A further read-only query of `CreditLedgerEntry` scoped to the target `creditGrantId` and original Shopify credit transaction returned exactly one row: `CASHBACK_CREDIT`, direction `CREDIT`, amount `1.000000 INR`, Shopify transaction `gid://shopify/StoreCreditAccountCreditTransaction/12108595234`, reason `Cashback for order #1007`, created `2026-11-24T13:03:03.128Z`. No app-ledger debit row is linked to this grant or original credit transaction. This establishes the app metadata side only; the authoritative Shopify account transaction history remains required to exclude an external debit or other account activity.
+
+
+### Additional Shopify scope verification — transaction history not yet granted
+
+The `shopify_sessions` row for the staging development store currently records:
+`read_all_orders,read_customers,read_orders,read_products,read_store_credit_accounts,write_app_proxy,write_store_credit_account_transactions`.
+
+It does **not** include `read_store_credit_account_transactions`. This is distinct from `read_store_credit_accounts`: Shopify's Admin GraphQL documentation says the `StoreCreditAccount` object requires `read_store_credit_accounts`, while the `StoreCreditAccountTransaction` interface and concrete transaction types require `read_store_credit_account_transactions`. The exact history query was schema-valid but the separate Shopify connector token was denied account reads; the app's saved session also currently lacks the transaction-history grant.
+
+The scope `read_store_credit_account_transactions` is already present in this staging repository's `shopify.app.toml` and is not a newly invented permission. However, the existing development-store installation has not yet recorded the grant. Shopify documentation states that after deployed access-scope changes, an installed merchant is prompted to approve the updated scopes when opening the app. The built-in Store Setup page lists this exact scope as “Store Credit transactions” and exposes its granted/configured status.
+
+**Required:** confirm the deployed staging app configuration requests this already-declared scope and have the development store approve the update. Then verify `shopify_sessions.scope` contains `read_store_credit_account_transactions` and retry the account-history query. No extra scope beyond the existing TOML declaration is being added. Day 1 remains BLOCKED until the transaction history is accessible and reconciled.
