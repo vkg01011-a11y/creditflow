@@ -53,6 +53,9 @@ function refund(shopOrderGid, id, amount) {
     refundGid: `gid://shopify/Refund/${id}`,
     orderGid: shopOrderGid,
     lineItems: [{ productId: "101", subtotal: amount, currencyCode: "USD" }],
+    detailsComplete: true,
+    paymentRefundRecorded: true,
+    nonMerchandiseRefundType: null,
   };
 }
 
@@ -404,8 +407,7 @@ test("concurrent duplicate manual resolutions issue exactly one Shopify debit an
       db.creditLedgerEntry.findMany({ where: { shop, creditGrantId: grant.id } }),
       db.auditLog.findMany({ where: { shop, entityId: review.id }, orderBy: { createdAt: "asc" } }),
     ]);
-    assert.equal(first.status, "RESOLVED");
-    assert.equal(duplicate.status, "CONFLICT");
+    assert.deepEqual([first.status, duplicate.status].sort(), ["CONFLICT", "RESOLVED"]);
     assert.equal(calls.filter((item) => item.query.includes("CreditFlowManualStoreCreditBalance")).length, 1);
     assert.equal(calls.filter((item) => item.query.includes("CreditFlowManualStoreCreditDebit")).length, 1);
     assert.equal(calls.find((item) => item.query.includes("CreditFlowManualStoreCreditDebit")).variables.id, grant.shopifyAccountGid);
