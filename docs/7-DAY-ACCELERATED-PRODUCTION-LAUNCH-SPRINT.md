@@ -517,3 +517,22 @@ Render's read-only SQL connector rejected a query against `creditflow_staging` b
 ### Shopify test-store context
 
 The connected Shopify store metadata was read successfully: `creditflow-dev-vivek.myshopify.com`, Plan `Basic App Development`, currency INR. This is a development store suitable for the sprint. No customer accounts, store-credit balances or transactions were read yet because the app-side record is needed to identify the exact account/refund without scanning unrelated customer data.
+
+
+## Owner authorization update — 11 December 2026
+
+The owner explicitly approved the following three addresses for the `creditflow_staging` database allowlist only:
+
+- `216.24.60.108/32`
+- `216.24.60.109/32`
+- `216.24.60.110/32`
+
+Approval also covers read/write staging test records, staging migrations and isolated financial test transactions. It explicitly excludes the Confidential Couture production store, live customer balances, production credentials/infrastructure, production DB and `main`.
+
+**Execution limitation:** the Render connector available in this session exposes Postgres inspection and a read-only SQL query action, but exposes no Postgres IP-allowlist update action and no SQL write action. After owner approval, `get_postgres` was called again and still returned `ipAllowList: []`. The database SQL query is therefore still rejected before execution. No allowlist update, DB write, migration, credit/debit, test transaction or financial recovery was performed. Do not report the approval as applied.
+
+**Required manual dashboard step:** open [creditflow-staging-db in Render](https://dashboard.render.com/d/dpg-dc2k6059fdbs73fue13g-a), open Networking / IP Access, and add only the three approved /32 entries above. Do not add `0.0.0.0/0`. After the UI confirms they are saved, the next run must re-read the database configuration and verify those exact entries before issuing a read-only query. Only then inspect the exact `REVIEW_REQUIRED` reversal and the matching Shopify account history.
+
+The connected Shopify test store remains `creditflow-dev-vivek.myshopify.com` (Basic App Development plan, INR currency). The Shopify Admin API schema has been checked: `QueryRoot.storeCreditAccount(id: ID!)` returns the account balance and transaction history; transactions expose amount, balance-after-transaction, created-at, type-specific ID and origin. The app-side `shopifyAccountGid` and refund reference are still required to identify the exact account safely. No broad customer/account scan has been run.
+
+**Day 1 status remains BLOCKED.** Day 2 must not begin. No production resource, credential or branch was changed.
