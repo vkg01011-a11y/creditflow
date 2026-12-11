@@ -129,8 +129,8 @@ export function normalizeCustomerPrivacyPayload(topic, payload) {
 }
 
 /**
- * Persist only refund/order identifiers and shop-currency line subtotals.
- * Unrelated customer and payment data is deliberately discarded.
+ * Persist only the minimum refund facts needed for safe reconciliation.
+ * Customer details, payment gateway names and merchant notes are discarded.
  */
 export function normalizeRefundPayload(payload) {
   if (!isRecord(payload)) {
@@ -156,9 +156,14 @@ export function normalizeRefundPayload(payload) {
     throw new TypeError("Refund webhook is missing a valid order ID.");
   }
 
-  const rawLines = Array.isArray(payload.refund_line_items)
-    ? payload.refund_line_items
-    : [];
+  const lineItemsPresent = Array.isArray(payload.refund_line_items);
+  const transactionsPresent = Array.isArray(payload.transactions);
+  const shippingLinesPresent = Array.isArray(payload.refund_shipping_lines);
+  const adjustmentsPresent = Array.isArray(payload.order_adjustments);
+  const rawLines = lineItemsPresent ? payload.refund_line_items : [];
+  const rawTransactions = transactionsPresent ? payload.transactions : [];
+  const rawShippingLines = shippingLinesPresent ? payload.refund_shipping_lines : [];
+  const rawAdjustments = adjustmentsPresent ? payload.order_adjustments : [];
 
   const lineItems = rawLines.filter(isRecord).map((line) => {
     const rawLineItem = isRecord(line.line_item) ? line.line_item : null;
@@ -181,5 +186,87 @@ export function normalizeRefundPayload(payload) {
     };
   });
 
-  return { refundGid, orderGid, lineItems };
+  const paymentRefundRecorded = rawTransactions.some((transaction) => {
+    if (!isRecord(transaction)) return false;
+    const kind = optionalText(transaction.kind)?.toUpperCase();
+    const status = optionalText(transaction.status)?.toUpperCase();
+    const amount = optionalText(transaction.amount);
+    return kind === "REFUND" && status === "SUCCESS" &&
+      amount !== null && /^\d+(?:\.\d+)?$/.test(amount) && Number(amount) > 0;
+  });
+
+  const hasShippingRefund = rawShippingLines.some((line) => {
+    if (!isRecord(line)) return false;
+    const subtotal = optionalText(line.subtotal);
+    const shippingMoneySet = isRecord(line.subtotal_amount_set)
+      ? line.subtotal_amount_set
+      : line.subtotal_set;
+    const shopMoney = isRecord(shippingMoneySet) && isRecord(shippingMoneySet.shop_money)
+      ? optionalText(shippingMoneySet.shop_money.amount)
+      : null;
+    const value = shopMoney ?? subtotal;
+    return value !== null && /^\d+(?:\.\d+)?$/.test(value) && Number(value) > 0;
+  });
+
+  const hasShippingTaxRefund = rawShippingLines.some((line) => {
+    if (!isRecord(line)) return false;
+    const shopMoney = isRecord(line.tax_amount_set) && isRecord(line.tax_amount_set.shop_money)
+      ? optionalText(line.tax_amount_set.shop_money.amount)
+      : null;
+    return shopMoney !== null && /^\d+(?:\.\d+)?$/.test(shopMoney) && Number(shopMoney) > 0;
+  });
+
+  const validAmount = (value) => {
+    const amount = optionalText(value);
+    return amount !== null && /^\d+(?:\.\d+)?$/.test(amount);
+  };
+  const validShopMoney = (value) =>
+    isRecord(value) && isRecord(value.shop_money) &&
+    validAmount(value.shop_money.amount) &&
+    /^[A-Z]{3}$/.test(String(value.shop_money.currency_code ?? "").toUpperCase());
+
+  const transactionsComplete = rawTransactions.every((transaction) =>
+    isRecord(transaction) &&
+    optionalText(transaction.kind) !== null &&
+    optionalText(transaction.status) !== null &&
+    validAmount(transaction.amount) &&
+    /^[A-Z]{3}$/.test(String(transaction.currency ?? transaction.currency_code ?? "").toUpperCase())
+  );
+  const shippingDetailsComplete = rawShippingLines.every((line) => {
+    if (!isRecord(line)) return false;
+    const subtotalSet = isRecord(line.subtotal_amount_set)
+      ? line.subtotal_amount_set
+      : line.subtotal_set;
+    return validShopMoney(subtotalSet) && validShopMoney(line.tax_amount_set);
+  });
+  const adjustmentDetailsComplete = rawAdjustments.every((adjustment) =>
+    isRecord(adjustment) &&
+    validShopMoney(adjustment.amount_set) &&
+    validShopMoney(adjustment.tax_amount_set)
+  );
+
+  const detailsComplete =
+    lineItemsPresent && transactionsPresent && shippingLinesPresent &&
+    adjustmentsPresent &&
+    rawLines.length === lineItems.length &&
+    rawLines.every(isRecord) &&
+    transactionsComplete &&
+    shippingDetailsComplete &&
+    adjustmentDetailsComplete &&
+    lineItems.every((line) =>
+      line.subtotal !== null && line.currencyCode !== null && line.productId !== null
+    );
+
+  return {
+    refundGid,
+    orderGid,
+    lineItems,
+    detailsComplete,
+    paymentRefundRecorded,
+    nonMerchandiseRefundType: hasShippingRefund
+      ? "SHIPPING_ONLY"
+      : rawAdjustments.length > 0 || hasShippingTaxRefund
+        ? "TAX_OR_ADJUSTMENT_ONLY"
+        : null,
+  };
 }

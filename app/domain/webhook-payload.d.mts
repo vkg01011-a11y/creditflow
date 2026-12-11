@@ -38,9 +38,12 @@ export type NormalizedRefundPayload = {
   orderGid: string;
   lineItems: Array<{
     productId: string | null;
-    subtotal: string;
+    subtotal: string | null;
     currencyCode: string | null;
   }>;
+  detailsComplete?: boolean;
+  paymentRefundRecorded?: boolean;
+  nonMerchandiseRefundType?: "SHIPPING_ONLY" | "TAX_OR_ADJUSTMENT_ONLY" | null;
 };
 
 export function normalizeRefundPayload(

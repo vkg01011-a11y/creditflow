@@ -1,164 +1,157 @@
-
-import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
+import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
+import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
-
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { resolveRefundManually } from "../services/refund-reversal.server";
+
+const MANUAL_REVIEW_CODES = new Set([
+  "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS", "SHIPPING_ONLY_REFUND_NO_LINE_ITEMS",
+  "TAX_OR_ADJUSTMENT_ONLY_REFUND_NO_LINE_ITEMS", "REFUND_NO_MERCHANDISE_LINES",
+  "REFUND_DETAILS_INCOMPLETE", "MANUAL_RESOLUTION_REJECTED",
+  "MANUAL_RESOLUTION_INSUFFICIENT_STORE_CREDIT", "MANUAL_BALANCE_LOOKUP_FAILED",
+]);
+function reviewCodeFromMessage(value: string | null | undefined) {
+  return /^([A-Z0-9_]+):/.exec(value ?? "")?.[1] ?? null;
+}
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const shop = session.shop;
-
   const [items, counts] = await Promise.all([
     db.creditReversal.findMany({
-      where: { shop },
-      orderBy: { createdAt: "desc" },
-      take: 50,
+      where: { shop }, orderBy: { createdAt: "desc" }, take: 50,
       select: {
-        id: true,
-        refundGid: true,
-        orderGid: true,
-        creditGrantId: true,
-        shopifyTransactionGid: true,
-        refundedBaseAmount: true,
-        amount: true,
-        currencyCode: true,
-        status: true,
-        errorMessage: true,
-        processedAt: true,
-        createdAt: true,
+        id: true, refundGid: true, orderGid: true, creditGrantId: true,
+        shopifyTransactionGid: true, refundedBaseAmount: true, amount: true,
+        currencyCode: true, status: true, errorMessage: true, processedAt: true, createdAt: true,
+        creditGrant: { select: { amount: true, reversedAmount: true, shopifyAccountGid: true } },
       },
     }),
-    db.creditReversal.groupBy({
-      by: ["status"],
-      where: { shop },
-      _count: { _all: true },
-    }),
+    db.creditReversal.groupBy({ by: ["status"], where: { shop }, _count: { _all: true } }),
   ]);
-
+  const ids = items.map((item) => item.id);
+  const auditRows = ids.length ? await db.auditLog.findMany({
+    where: { shop, entityType: "CREDIT_REVERSAL", entityId: { in: ids } },
+    orderBy: { createdAt: "desc" }, take: 200,
+    select: { entityId: true, action: true, actorType: true, actorId: true, reason: true, metadata: true, createdAt: true },
+  }) : [];
+  const auditById = new Map<string, typeof auditRows>();
+  for (const row of auditRows) {
+    if (row.entityId) auditById.set(row.entityId, [...(auditById.get(row.entityId) ?? []), row]);
+  }
   return {
-    items: items.map((item) => ({
-      ...item,
-      refundedBaseAmount: item.refundedBaseAmount.toString(),
-      amount: item.amount.toString(),
-      processedAt: item.processedAt?.toISOString() ?? null,
-      createdAt: item.createdAt.toISOString(),
-    })),
-    counts: Object.fromEntries(
-      counts.map((item) => [item.status, item._count._all]),
-    ),
+    items: items.map((item) => {
+      const code = reviewCodeFromMessage(item.errorMessage);
+      const remaining = Math.max(0, Number(item.creditGrant.amount) - Number(item.creditGrant.reversedAmount ?? 0));
+      return {
+        ...item,
+        refundedBaseAmount: item.refundedBaseAmount.toString(),
+        amount: item.amount.toString(),
+        grantAmount: item.creditGrant.amount.toString(),
+        grantReversedAmount: item.creditGrant.reversedAmount?.toString() ?? "0",
+        remainingRewardAmount: remaining.toFixed(3),
+        canManualResolve: item.status === "REVIEW_REQUIRED" && item.shopifyTransactionGid === null &&
+          code !== null && MANUAL_REVIEW_CODES.has(code),
+        reviewCode: code,
+        auditHistory: (auditById.get(item.id) ?? []).map((row) => ({
+          action: row.action, actorType: row.actorType, actorId: row.actorId,
+          reason: row.reason, metadata: row.metadata, createdAt: row.createdAt.toISOString(),
+        })),
+        processedAt: item.processedAt?.toISOString() ?? null,
+        createdAt: item.createdAt.toISOString(),
+      };
+    }),
+    counts: Object.fromEntries(counts.map((item) => [item.status, item._count._all])),
   };
 };
 
-function shortReference(value: string) {
-  return value.split("/").pop()?.slice(-8) ?? value.slice(-8);
-}
+export const action = async ({ request }: ActionFunctionArgs) => {
+  const { admin, session } = await authenticate.admin(request);
+  const form = await request.formData();
+  const field = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const result = await resolveRefundManually({
+    db, admin, shop: session.shop, reversalId: field("reversalId"),
+    resolutionType: field("resolutionType") as "NO_REVERSAL" | "MANUAL_REVERSAL",
+    amount: field("amount"), reason: field("reason"),
+    actorId: session.userId == null ? null : String(session.userId),
+  });
+  return { status: result.status, message: result.message };
+};
 
+function shortReference(value: string) { return value.split("/").pop()?.slice(-8) ?? value.slice(-8); }
 function formatMoney(value: string, currencyCode: string) {
-  const amount = Number(value);
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: currencyCode,
-      maximumFractionDigits: 3,
-    }).format(amount);
-  } catch {
-    return currencyCode + " " + amount.toLocaleString();
-  }
+  try { return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode, maximumFractionDigits: 3 }).format(Number(value)); }
+  catch { return currencyCode + " " + Number(value).toLocaleString(); }
 }
-
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+function paymentOnlyMessage() {
+  return "Shopify has recorded a payment refund but has not provided merchandise refund line items. The payment amount cannot be used to calculate a reward reversal. No Store Credit was automatically debited. Review the order and refund details before choosing a resolution.";
 }
 
 export default function ReversalsPage() {
   const { items, counts } = useLoaderData<typeof loader>();
+  const actionData = useActionData<typeof action>();
+  const submitting = useNavigation().state !== "idle";
   const needsReview = (counts.REVIEW_REQUIRED ?? 0) + (counts.PROCESSING ?? 0);
-
   return (
-    <s-page heading="Refunds">
+    <s-page heading="Refunds" inlineSize="large">
       <div className="cfr-page">
-        <style>{".cfr-intro{color:#68736c;font-size:13px;line-height:1.6;max-width:820px;margin:0}.cfr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cfr-stat{border:1px solid #e3e8e5;border-radius:12px;background:#fff;padding:15px}.cfr-label{color:#78827b;font-size:11px}.cfr-value{font-size:24px;font-weight:700;margin-top:7px;font-variant-numeric:tabular-nums}.cfr-alert{border:1px solid #ecd9b0;background:#fffaf0;border-radius:11px;padding:13px 15px;color:#654d1c;font-size:12px;line-height:1.55}.cfr-table-wrap{overflow-x:auto;border:1px solid #e3e8e5;border-radius:12px;background:#fff}.cfr-table{width:100%;min-width:920px;border-collapse:collapse;font-size:12px}.cfr-table th{text-align:left;color:#78827b;font-size:10px;text-transform:uppercase;letter-spacing:.05em;background:#fafbfa;padding:12px 14px}.cfr-table td{border-top:1px solid #edf0ed;padding:13px 14px;vertical-align:top}.cfr-id{font-weight:650;color:#27352d}.cfr-muted{color:#78827b;margin-top:4px;font-size:11px}.cfr-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#f0f3f0;font-size:10px;font-weight:650;white-space:nowrap}.cfr-review{background:#fff1d7;color:#805515}.cfr-reversed{background:#e9f4ed;color:#256343}.cfr-empty{border:1px dashed #d9e0db;border-radius:12px;padding:30px;text-align:center;color:#78827b;background:#fff;font-size:13px}@media(max-width:850px){.cfr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}"}
+        <style>{".cfr-intro{color:#68736c;font-size:13px;line-height:1.6;max-width:920px;margin:0}.cfr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cfr-stat{border:1px solid #e3e8e5;border-radius:12px;background:#fff;padding:15px}.cfr-label{color:#78827b;font-size:11px}.cfr-value{font-size:24px;font-weight:700;margin-top:7px;font-variant-numeric:tabular-nums}.cfr-alert{border:1px solid #ecd9b0;background:#fffaf0;border-radius:11px;padding:13px 15px;color:#654d1c;font-size:12px;line-height:1.55}.cfr-action-result{border:1px solid #d5e6da;background:#f4faf5;border-radius:10px;padding:12px 14px;color:#245d39;font-size:13px}.cfr-table-wrap{overflow-x:auto;border:1px solid #e3e8e5;border-radius:12px;background:#fff}.cfr-table{width:100%;min-width:1080px;border-collapse:collapse;font-size:12px}.cfr-table th{text-align:left;color:#78827b;font-size:10px;text-transform:uppercase;letter-spacing:.05em;background:#fafbfa;padding:12px 14px}.cfr-table td{border-top:1px solid #edf0ed;padding:13px 14px;vertical-align:top}.cfr-id{font-weight:650;color:#27352d}.cfr-muted{color:#78827b;margin-top:4px;font-size:11px}.cfr-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#f0f3f0;font-size:10px;font-weight:650;white-space:nowrap}.cfr-review{background:#fff1d7;color:#805515}.cfr-reversed{background:#e9f4ed;color:#256343}.cfr-empty{border:1px dashed #d9e0db;border-radius:12px;padding:30px;text-align:center;color:#78827b;background:#fff;font-size:13px}.cfr-review-copy{max-width:360px;white-space:normal;line-height:1.55;margin-top:7px;color:#654d1c}.cfr-review-form{display:grid;gap:8px;min-width:250px;max-width:340px;margin-top:10px}.cfr-review-form label{display:grid;gap:4px;color:#465149;font-size:11px;font-weight:600}.cfr-review-form input,.cfr-review-form textarea{width:100%;padding:8px 9px;border:1px solid #cfd8d1;border-radius:7px;font:inherit;font-size:12px}.cfr-review-form textarea{min-height:62px;resize:vertical}.cfr-review-form button{justify-self:start;border:0;border-radius:7px;background:#5b35a6;color:#fff;padding:8px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.cfr-review-form button:disabled{opacity:.55;cursor:wait}.cfr-audit{margin-top:8px;border-top:1px solid #edf0ed;padding-top:7px;color:#78827b;font-size:10px;line-height:1.5}@media(max-width:850px){.cfr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}"}
         </style>
         <p className="cfr-intro">
-          Refund reversals track cashback debits made against Shopify&apos;s native
-          store-credit account. Partial refunds are calculated against the
-          original reward basis and the cumulative amount already refunded.
+          Refund reversals track cashback debits against Shopify&apos;s native Store Credit account. Eligible merchandise refunds use the immutable reward settings saved when the credit was issued. Payment-only, shipping-only and incomplete refunds are held for review instead of automatically reducing Store Credit.
         </p>
-
         <section className="cfr-stats">
           <article className="cfr-stat"><div className="cfr-label">Reversed</div><div className="cfr-value">{counts.REVERSED ?? 0}</div></article>
-          <article className="cfr-stat"><div className="cfr-label">No debit required</div><div className="cfr-value">{counts.NO_REVERSAL ?? 0}</div></article>
+          <article className="cfr-stat"><div className="cfr-label">No reversal</div><div className="cfr-value">{counts.NO_REVERSAL ?? 0}</div></article>
           <article className="cfr-stat"><div className="cfr-label">In progress</div><div className="cfr-value">{counts.PROCESSING ?? 0}</div></article>
           <article className="cfr-stat"><div className="cfr-label">Needs review</div><div className="cfr-value">{counts.REVIEW_REQUIRED ?? 0}</div></article>
         </section>
-
-        {needsReview > 0 ? (
-          <div className="cfr-alert">
-            <strong>{needsReview} reversal(s) need reconciliation.</strong>
-            Pikmora Perks will not automatically repeat a Shopify debit when its
-            outcome is uncertain or the customer has insufficient store credit.
-            Check the customer&apos;s Shopify store-credit transactions before
-            deciding on a manual adjustment.
-          </div>
-        ) : null}
-
-        {items.length === 0 ? (
-          <div className="cfr-empty">No refund reversals have been recorded yet.</div>
-        ) : (
-          <div className="cfr-table-wrap">
-            <table className="cfr-table">
-              <thead>
-                <tr>
-                  <th>Refund</th>
-                  <th>Order</th>
-                  <th>Credit grant reference</th>
-                  <th>Shopify debit transaction</th>
-                  <th>Refunded reward basis</th>
-                  <th>Credit debit</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.id}>
-                    <td><span className="cfr-id">…{shortReference(item.refundGid)}</span></td>
-                    <td><span className="cfr-id" title={item.orderGid}>…{shortReference(item.orderGid)}</span></td>
-                    <td>
-                      {item.creditGrantId ? (
-                        <span className="cfr-id" title={item.creditGrantId}>…{shortReference(item.creditGrantId)}</span>
-                      ) : <span className="cfr-muted">Not linked</span>}
-                    </td>
-                    <td>
-                      {item.shopifyTransactionGid ? (
-                        <span className="cfr-id" title={item.shopifyTransactionGid}>…{shortReference(item.shopifyTransactionGid)}</span>
-                      ) : <span className="cfr-muted">Not recorded</span>}
-                    </td>
-                    <td>{formatMoney(item.refundedBaseAmount, item.currencyCode)}</td>
-                    <td>{formatMoney(item.amount, item.currencyCode)}</td>
-                    <td>
-                      <span className={"cfr-status " + (item.status === "REVIEW_REQUIRED" || item.status === "PROCESSING" ? "cfr-review" : item.status === "REVERSED" ? "cfr-reversed" : "")}>
-                        {item.status.replaceAll("_", " ")}
-                      </span>
-                      {item.errorMessage ? <div className="cfr-muted">{item.errorMessage}</div> : null}
-                    </td>
-                    <td>{formatDate(item.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {needsReview > 0 ? <div className="cfr-alert"><strong>{needsReview} refund reversal(s) need review.</strong>{" "}Pikmora Perks does not automatically retry an uncertain debit. Review Shopify Store Credit history before any manual resolution.</div> : null}
+        {actionData ? <div className="cfr-action-result" role="status">{actionData.message}</div> : null}
+        {items.length === 0 ? <div className="cfr-empty">No refund reversals have been recorded yet.</div> : (
+          <div className="cfr-table-wrap"><table className="cfr-table">
+            <thead><tr>
+              <th>Refund</th><th>Order</th><th>Reward reference</th><th>Shopify debit transaction</th>
+              <th>Refunded reward basis</th><th>Credit debit</th><th>Status and review details</th><th>Merchant resolution</th><th>Created</th>
+            </tr></thead>
+            <tbody>{items.map((item) => <tr key={item.id}>
+              <td><span className="cfr-id">…{shortReference(item.refundGid)}</span></td>
+              <td><span className="cfr-id" title={item.orderGid}>…{shortReference(item.orderGid)}</span></td>
+              <td><span className="cfr-id" title={item.creditGrantId}>…{shortReference(item.creditGrantId)}</span><div className="cfr-muted">Original reward {formatMoney(item.grantAmount, item.currencyCode)}</div></td>
+              <td>{item.shopifyTransactionGid ? <span className="cfr-id" title={item.shopifyTransactionGid}>…{shortReference(item.shopifyTransactionGid)}</span> : <span className="cfr-muted">Not recorded</span>}</td>
+              <td>{formatMoney(item.refundedBaseAmount, item.currencyCode)}</td><td>{formatMoney(item.amount, item.currencyCode)}</td>
+              <td>
+                <span className={"cfr-status " + (item.status === "REVIEW_REQUIRED" || item.status === "PROCESSING" ? "cfr-review" : item.status === "REVERSED" ? "cfr-reversed" : "")}>{item.status.replaceAll("_", " ")}</span>
+                {item.reviewCode === "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS" ? <div className="cfr-review-copy">{paymentOnlyMessage()}</div> : item.errorMessage ? <div className="cfr-muted">{item.errorMessage}</div> : null}
+                {item.auditHistory.length > 0 ? <div className="cfr-audit">{item.auditHistory.map((entry, index) => <div key={entry.action + entry.createdAt + index}><strong>{entry.action.replaceAll("_", " ")}</strong>{entry.reason ? ": " + entry.reason : ""}{" · "}{formatDate(entry.createdAt)}{entry.actorId ? " · " + entry.actorId : ""}</div>)}</div> : null}
+              </td>
+              <td>{item.canManualResolve ? <div>
+                <div className="cfr-muted">Remaining unreversed reward: {formatMoney(item.remainingRewardAmount, item.currencyCode)}</div>
+                <Form method="post" className="cfr-review-form">
+                  <input type="hidden" name="reversalId" value={item.id}/><input type="hidden" name="resolutionType" value="NO_REVERSAL"/>
+                  <label>Reason for no reversal<textarea name="reason" minLength={8} required placeholder="Explain why no reward credit should be reversed."/></label>
+                  <button type="submit" disabled={submitting}>Confirm no reversal</button>
+                </Form>
+                <Form method="post" className="cfr-review-form">
+                  <input type="hidden" name="reversalId" value={item.id}/><input type="hidden" name="resolutionType" value="MANUAL_REVERSAL"/>
+                  <label>Exact reversal amount ({item.currencyCode})<input name="amount" type="number" min="0" step="any" max={item.remainingRewardAmount} required placeholder="Enter exact amount"/></label>
+                  <label>Merchant reason<textarea name="reason" minLength={8} required placeholder="Explain the reviewed merchandise/refund basis."/></label>
+                  <button type="submit" disabled={submitting}>Apply manual reversal</button>
+                </Form>
+              </div> : item.status === "REVIEW_REQUIRED" ? <span className="cfr-muted">No manual action is available until this record is independently classified and safe to resolve.</span> : <span className="cfr-muted">—</span>}</td>
+              <td>{formatDate(item.createdAt)}</td>
+            </tr>)}</tbody>
+          </table></div>
         )}
       </div>
     </s-page>
   );
 }
-
-export const headers: HeadersFunction = (headersArgs) => {
-  return boundary.headers(headersArgs);
-};
+export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);

@@ -86,6 +86,7 @@ export default function App() {
         <s-link href="/app/notifications">Reward Emails</s-link>
         <s-link href="/app/promotional-widgets">Widgets</s-link>
         <s-link href="/app/analytics">Transactions</s-link>
+        <s-link href="/app/reversals">Refunds</s-link>
         <s-link href="/app/settings">Settings</s-link>
         {showRefundDiagnostics ? (
           <s-link href="/app/refund-reconciliation-diagnostics">Refund diagnostics</s-link>

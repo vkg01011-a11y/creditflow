@@ -100,7 +100,13 @@ test("normalizes refund line items and removes unrelated refund/customer data", 
     id: 900,
     order_id: 123,
     note: "Sensitive merchant note",
-    transactions: [{ amount: "50.00", gateway: "private gateway" }],
+    transactions: [{
+      amount: "50.00",
+      gateway: "private gateway",
+      kind: "SALE",
+      status: "SUCCESS",
+      currency: "USD",
+    }],
     refund_line_items: [
       {
         id: 901,
@@ -117,6 +123,8 @@ test("normalizes refund line items and removes unrelated refund/customer data", 
         },
       },
     ],
+    refund_shipping_lines: [],
+    order_adjustments: [],
   });
 
   assert.deepEqual(result, {
@@ -127,6 +135,9 @@ test("normalizes refund line items and removes unrelated refund/customer data", 
       subtotal: "25.00",
       currencyCode: "USD",
     }],
+    detailsComplete: true,
+    paymentRefundRecorded: false,
+    nonMerchandiseRefundType: null,
   });
   assert.equal("transactions" in result, false);
   assert.equal("note" in result, false);
@@ -158,4 +169,27 @@ test("retains invalid refund line amounts as reviewable nulls instead of droppin
     subtotal: null,
     currencyCode: null,
   }]);
+});
+
+
+test("refund webhook payload without all refund connections remains incomplete", () => {
+  const result = normalizeRefundPayload({
+    id: 901, order_id: 123, refund_line_items: [],
+    transactions: [{ kind: "refund", status: "success", amount: "12.00" }],
+  });
+  assert.equal(result.detailsComplete, false);
+  assert.equal(result.paymentRefundRecorded, true);
+});
+
+test("shipping-only refund payload is distinguished from merchandise", () => {
+  const result = normalizeRefundPayload({
+    id: 902, order_id: 123, refund_line_items: [], transactions: [],
+    refund_shipping_lines: [{
+      subtotal_amount_set: { shop_money: { amount: "5.00", currency_code: "USD" } },
+      tax_amount_set: { shop_money: { amount: "0.50", currency_code: "USD" } },
+    }],
+    order_adjustments: [],
+  });
+  assert.equal(result.detailsComplete, true);
+  assert.equal(result.nonMerchandiseRefundType, "SHIPPING_ONLY");
 });

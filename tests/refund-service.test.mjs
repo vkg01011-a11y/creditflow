@@ -229,10 +229,10 @@ function createHarness({ grant = makeGrant(), fulfillmentProcessed = false, admi
   };
 
   const admin = {
-    graphql: async (_query, options = {}) => {
+    graphql: async (query, options = {}) => {
       calls.graphql += 1;
       calls.variables.push(options.variables);
-      if (adminBehavior) return adminBehavior(calls.graphql, options);
+      if (adminBehavior) return adminBehavior(calls.graphql, options, query);
       await new Promise((resolve) => setTimeout(resolve, 5));
       return {
         ok: true,
@@ -257,6 +257,9 @@ function refund(id, lineItems) {
     refundGid: `gid://shopify/Refund/${id}`,
     orderGid,
     lineItems,
+    detailsComplete: true,
+    paymentRefundRecorded: false,
+    nonMerchandiseRefundType: null,
   };
 }
 
@@ -367,6 +370,86 @@ test("missing currency, product, subtotal, or line details become review work wi
     assert.equal(harness.calls.graphql, 0);
     assert.equal(harness.state.reversals[0].status, "REVIEW_REQUIRED");
   }
+});
+
+test("payment-only refund with complete details is review-only and never debits Store Credit", async () => {
+  const harness = createHarness();
+  const result = await process(harness, { ...refund("payment-only", []), paymentRefundRecorded: true });
+  assert.equal(result.status, "REVIEW_REQUIRED");
+  assert.match(result.reason, /^PAYMENT_ONLY_REFUND_NO_LINE_ITEMS:/);
+  assert.equal(harness.calls.graphql, 0);
+  assert.equal(harness.state.reversals[0].amount, "0");
+  assert.equal(harness.state.ledger.length, 0);
+});
+
+test("shipping-only and tax/adjustment-only refunds remain review-only", async () => {
+  for (const [id, category, code] of [
+    ["shipping-only", "SHIPPING_ONLY", "SHIPPING_ONLY_REFUND_NO_LINE_ITEMS"],
+    ["tax-only", "TAX_OR_ADJUSTMENT_ONLY", "TAX_OR_ADJUSTMENT_ONLY_REFUND_NO_LINE_ITEMS"],
+  ]) {
+    const harness = createHarness();
+    const result = await process(harness, { ...refund(id, []), nonMerchandiseRefundType: category });
+    assert.equal(result.status, "REVIEW_REQUIRED");
+    assert.match(result.reason, new RegExp("^" + code + ":"));
+    assert.equal(harness.calls.graphql, 0);
+    assert.equal(harness.state.ledger.length, 0);
+  }
+});
+
+test("incomplete webhook payload fetches complete Shopify refund details before calculation", async () => {
+  const calls = [];
+  const harness = createHarness({
+    adminBehavior: async (_count, options, query) => {
+      calls.push({ query, variables: options.variables });
+      if (query.includes("CreditFlowCompleteRefund")) {
+        return { ok: true, status: 200, json: async () => ({ data: { node: {
+          __typename: "Refund",
+          id: "gid://shopify/Refund/api-fallback",
+          refundLineItems: {
+            edges: [{ node: {
+              subtotalSet: { shopMoney: { amount: "25.00", currencyCode: "USD" } },
+              lineItem: { product: { id: "gid://shopify/Product/101" } },
+            } }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+          refundShippingLines: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } },
+          orderAdjustments: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } },
+          transactions: {
+            edges: [{ node: {
+              kind: "REFUND", status: "SUCCESS",
+              amountSet: { shopMoney: { amount: "1449.00", currencyCode: "USD" } },
+            } }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        } } }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ data: {
+        storeCreditAccountDebit: {
+          storeCreditAccountTransaction: { id: "gid://shopify/StoreCreditAccountDebitTransaction/api-fallback" },
+          userErrors: [],
+        },
+      } }) };
+    },
+  });
+  const result = await process(harness, { ...refund("api-fallback", []), detailsComplete: false });
+  assert.equal(result.status, "PROCESSED");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].query, /CreditFlowCompleteRefund/);
+  assert.equal(calls[0].variables.id, "gid://shopify/Refund/api-fallback");
+  assert.equal(calls[1].variables.id, "gid://shopify/StoreCreditAccount/51");
+  assert.equal(calls[1].variables.debitInput.debitAmount.amount, "2.50");
+  assert.equal(harness.state.reversals[0].refundedBaseAmount, "25.00");
+});
+
+test("incomplete Shopify refund lookup stays in manual review without debit", async () => {
+  const harness = createHarness({
+    adminBehavior: async () => ({ ok: true, status: 200, json: async () => ({ data: { node: null } }) }),
+  });
+  const result = await process(harness, { ...refund("incomplete-lookup", []), detailsComplete: false });
+  assert.equal(result.status, "REVIEW_REQUIRED");
+  assert.match(result.reason, /^REFUND_DETAILS_INCOMPLETE:/);
+  assert.equal(harness.calls.graphql, 1);
+  assert.equal(harness.state.ledger.length, 0);
 });
 
 test("refund debits target the exact Shopify account saved with the issued grant", async () => {

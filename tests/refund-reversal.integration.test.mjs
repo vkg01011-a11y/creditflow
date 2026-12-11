@@ -19,7 +19,7 @@ await build({
   format: "esm",
   packages: "external",
 });
-const { processRefund } = await import(pathToFileURL(serviceBundle).href);
+const { processRefund, resolveRefundManually } = await import(pathToFileURL(serviceBundle).href);
 
 function fixtureAdmin() {
   const calls = [];
@@ -240,4 +240,190 @@ test("a worker interruption after reservation becomes review-only and never repl
 
 test.after(async () => {
   await rm(serviceBundle, { force: true });
+});
+
+
+async function createReviewReversal(db, { shop, grant, suffix, code = "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS" }) {
+  return db.creditReversal.create({ data: {
+    shop, refundGid: `gid://shopify/Refund/${suffix}`,
+    webhookId: `manual-review-webhook-${suffix}`, orderGid: grant.orderGid,
+    creditGrantId: grant.id, refundedBaseAmount: "0", amount: "0",
+    currencyCode: grant.currencyCode, status: "REVIEW_REQUIRED",
+    errorMessage: code + ": Shopify refund has no merchandise refund line items.",
+  } });
+}
+function manualAdmin({ balance = "10.00", currencyCode = "USD", debitDelayMs = 15 } = {}) {
+  const calls = [];
+  const admin = { graphql: async (query, options = {}) => {
+    calls.push({ query, variables: options.variables });
+    if (query.includes("CreditFlowManualStoreCreditBalance")) {
+      return { ok: true, status: 200, json: async () => ({ data: { storeCreditAccount: {
+        id: options.variables.id, balance: { amount: balance, currencyCode },
+      } } }) };
+    }
+    await new Promise((resolve) => setTimeout(resolve, debitDelayMs));
+    return { ok: true, status: 200, json: async () => ({ data: { storeCreditAccountDebit: {
+      storeCreditAccountTransaction: { id: "gid://shopify/StoreCreditAccountDebitTransaction/manual-test" },
+      userErrors: [],
+    } } }) };
+  } };
+  return { admin, calls };
+}
+
+test("manual zero resolution records merchant reason and does not call Shopify debit", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID().replaceAll("-", "");
+  const shop = `refund-manual-zero-${suffix}.myshopify.com`;
+  const orderGid = `gid://shopify/Order/${suffix}`;
+  try {
+    await db.merchant.create({ data: { shop } });
+    const grant = await createGrant(db, { shop, orderGid, suffix });
+    const reversal = await createReviewReversal(db, { shop, grant, suffix });
+    const { admin, calls } = manualAdmin();
+    const result = await resolveRefundManually({
+      db, admin, shop, reversalId: reversal.id, resolutionType: "NO_REVERSAL",
+      reason: "Reviewed payment-only refund; no merchandise reward basis was refunded.",
+      actorId: "test-merchant-100",
+    });
+    const [saved, audit, updatedGrant] = await Promise.all([
+      db.creditReversal.findUnique({ where: { id: reversal.id } }),
+      db.auditLog.findMany({ where: { shop, entityId: reversal.id }, orderBy: { createdAt: "asc" } }),
+      db.creditGrant.findUnique({ where: { id: grant.id } }),
+    ]);
+    assert.equal(result.status, "RESOLVED");
+    assert.equal(saved.status, "NO_REVERSAL");
+    assert.equal(saved.amount.toString(), "0");
+    assert.equal(saved.shopifyTransactionGid, null);
+    assert.equal(calls.length, 0);
+    assert.equal(updatedGrant.reversedAmount.toString(), "0");
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].action, "MANUAL_REFUND_RESOLUTION_ZERO");
+    assert.equal(audit[0].reason, "Reviewed payment-only refund; no merchandise reward basis was refunded.");
+    assert.equal(audit[0].actorId, "test-merchant-100");
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
+});
+
+test("manual amount above remaining grant is rejected before Shopify access", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID().replaceAll("-", "");
+  const shop = `refund-manual-cap-${suffix}.myshopify.com`;
+  const orderGid = `gid://shopify/Order/${suffix}`;
+  try {
+    await db.merchant.create({ data: { shop } });
+    const grant = await createGrant(db, { shop, orderGid, suffix });
+    await db.creditGrant.update({ where: { id: grant.id }, data: { reversedAmount: "8.00", status: "PARTIALLY_REVERSED" } });
+    await db.creditReversal.create({ data: {
+      shop, refundGid: `gid://shopify/Refund/prior-${suffix}`,
+      webhookId: `prior-webhook-${suffix}`, orderGid, creditGrantId: grant.id,
+      refundedBaseAmount: "80", amount: "8", currencyCode: "USD", status: "REVERSED",
+      shopifyTransactionGid: `gid://shopify/StoreCreditAccountDebitTransaction/prior-${suffix}`, processedAt: new Date(),
+    } });
+    const review = await createReviewReversal(db, { shop, grant, suffix });
+    const { admin, calls } = manualAdmin();
+    const result = await resolveRefundManually({
+      db, admin, shop, reversalId: review.id, resolutionType: "MANUAL_REVERSAL",
+      amount: "3.00", reason: "Reviewed refund lines and determined the exact remaining amount.",
+      actorId: "test-merchant-101",
+    });
+    const saved = await db.creditReversal.findUnique({ where: { id: review.id } });
+    assert.equal(result.status, "REJECTED");
+    assert.match(result.message, /remaining unreversed reward of 2\.00 USD/);
+    assert.equal(saved.status, "REVIEW_REQUIRED");
+    assert.equal(calls.length, 0);
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
+});
+
+test("manual reversal leaves insufficient available Store Credit in review", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID().replaceAll("-", "");
+  const shop = `refund-manual-insufficient-${suffix}.myshopify.com`;
+  const orderGid = `gid://shopify/Order/${suffix}`;
+  try {
+    await db.merchant.create({ data: { shop } });
+    const grant = await createGrant(db, { shop, orderGid, suffix });
+    const review = await createReviewReversal(db, { shop, grant, suffix });
+    const { admin, calls } = manualAdmin({ balance: "1.00" });
+    const result = await resolveRefundManually({
+      db, admin, shop, reversalId: review.id, resolutionType: "MANUAL_REVERSAL",
+      amount: "2.00", reason: "Order review confirms the manually selected reversal amount.",
+      actorId: "test-merchant-102",
+    });
+    const [saved, updatedGrant] = await Promise.all([
+      db.creditReversal.findUnique({ where: { id: review.id } }),
+      db.creditGrant.findUnique({ where: { id: grant.id } }),
+    ]);
+    assert.equal(result.status, "REVIEW_REQUIRED");
+    assert.match(result.message, /below the requested reversal amount/);
+    assert.equal(saved.status, "REVIEW_REQUIRED");
+    assert.match(saved.errorMessage, /^MANUAL_RESOLUTION_INSUFFICIENT_STORE_CREDIT:/);
+    assert.equal(calls.filter((item) => item.query.includes("CreditFlowManualStoreCreditBalance")).length, 1);
+    assert.equal(calls.filter((item) => item.query.includes("CreditFlowManualStoreCreditDebit")).length, 0);
+    assert.equal(updatedGrant.reversedAmount.toString(), "0");
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
+});
+
+test("concurrent duplicate manual resolutions issue exactly one Shopify debit and keep full audit trail", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID().replaceAll("-", "");
+  const shop = `refund-manual-concurrent-${suffix}.myshopify.com`;
+  const orderGid = `gid://shopify/Order/${suffix}`;
+  try {
+    await db.merchant.create({ data: { shop } });
+    const grant = await createGrant(db, { shop, orderGid, suffix });
+    const review = await createReviewReversal(db, { shop, grant, suffix });
+    const { admin, calls } = manualAdmin({ debitDelayMs: 50 });
+    const input = {
+      db, admin, shop, reversalId: review.id, resolutionType: "MANUAL_REVERSAL",
+      amount: "4.00",
+      reason: "Reviewed the order and refund lines; exact eligible reward reversal is four dollars.",
+      actorId: "test-merchant-103",
+    };
+    const [first, duplicate] = await Promise.all([
+      resolveRefundManually(input), resolveRefundManually(input),
+    ]);
+    const [saved, updatedGrant, ledger, audit] = await Promise.all([
+      db.creditReversal.findUnique({ where: { id: review.id } }),
+      db.creditGrant.findUnique({ where: { id: grant.id } }),
+      db.creditLedgerEntry.findMany({ where: { shop, creditGrantId: grant.id } }),
+      db.auditLog.findMany({ where: { shop, entityId: review.id }, orderBy: { createdAt: "asc" } }),
+    ]);
+    assert.equal(first.status, "RESOLVED");
+    assert.equal(duplicate.status, "CONFLICT");
+    assert.equal(calls.filter((item) => item.query.includes("CreditFlowManualStoreCreditBalance")).length, 1);
+    assert.equal(calls.filter((item) => item.query.includes("CreditFlowManualStoreCreditDebit")).length, 1);
+    assert.equal(calls.find((item) => item.query.includes("CreditFlowManualStoreCreditDebit")).variables.id, grant.shopifyAccountGid);
+    assert.equal(saved.status, "REVERSED");
+    assert.equal(saved.amount.toString(), "4");
+    assert.equal(saved.shopifyTransactionGid, "gid://shopify/StoreCreditAccountDebitTransaction/manual-test");
+    assert.equal(updatedGrant.reversedAmount.toString(), "4");
+    assert.equal(ledger.length, 1);
+    assert.equal(ledger[0].direction, "DEBIT");
+    assert.equal(ledger[0].shopifyTransactionGid, saved.shopifyTransactionGid);
+    assert.equal(ledger[0].actorId, "test-merchant-103");
+    assert.deepEqual(audit.map((row) => row.action), [
+      "MANUAL_REFUND_RESOLUTION_STARTED", "MANUAL_REFUND_RESOLUTION_COMPLETED",
+    ]);
+    assert.equal(audit[1].reason, input.reason);
+    assert.equal(audit[1].actorId, "test-merchant-103");
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
 });
