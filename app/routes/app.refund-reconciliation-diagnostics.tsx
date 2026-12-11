@@ -82,7 +82,20 @@ type RefundResponse = {
   errors?: GraphqlError[];
 };
 
-function normalizeCreditTransaction(node: AccountPage["data"] extends infer _T ? any : never): CreditTransaction {
+type CreditTransactionNode = {
+  __typename: string;
+  amount: Money;
+  balanceAfterTransaction: Money;
+  createdAt: string;
+  event: string;
+  origin: { __typename: string; order?: { id: string; name: string } | null } | null;
+  id?: string;
+  debitTransaction?: { id: string } | null;
+  remainingAmount?: Money;
+  expiresAt?: string | null;
+};
+
+function normalizeCreditTransaction(node: CreditTransactionNode): CreditTransaction {
   return {
     type: String(node.__typename ?? "UNKNOWN"),
     id: typeof node.id === "string" ? node.id : null,
