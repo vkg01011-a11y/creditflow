@@ -512,3 +512,8 @@ Render's read-only SQL connector rejected a query against `creditflow_staging` b
 - Regression tests: not run in this sprint.
 - Git commit for this documentation update: recorded in GitHub commit history; application branch/deployment unchanged.
 - Next milestone: Day 2 cannot begin until Day 1 passes its financial reconciliation and runtime test acceptance criteria.
+
+
+### Shopify test-store context
+
+The connected Shopify store metadata was read successfully: `creditflow-dev-vivek.myshopify.com`, Plan `Basic App Development`, currency INR. This is a development store suitable for the sprint. No customer accounts, store-credit balances or transactions were read yet because the app-side record is needed to identify the exact account/refund without scanning unrelated customer data.
