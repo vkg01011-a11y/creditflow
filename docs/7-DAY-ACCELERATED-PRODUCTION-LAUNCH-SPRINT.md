@@ -536,3 +536,62 @@ Approval also covers read/write staging test records, staging migrations and iso
 The connected Shopify test store remains `creditflow-dev-vivek.myshopify.com` (Basic App Development plan, INR currency). The Shopify Admin API schema has been checked: `QueryRoot.storeCreditAccount(id: ID!)` returns the account balance and transaction history; transactions expose amount, balance-after-transaction, created-at, type-specific ID and origin. The app-side `shopifyAccountGid` and refund reference are still required to identify the exact account safely. No broad customer/account scan has been run.
 
 **Day 1 status remains BLOCKED.** Day 2 must not begin. No production resource, credential or branch was changed.
+
+
+## Day 1 update — allowlist verified and target refund identified (11 Dec 2026)
+
+**Status: IN PROGRESS — reconciliation is not complete; no financial mutation made.**
+
+### Database access verified
+
+Render `get_postgres` now reports exactly these entries on `creditflow-staging-db`:
+
+- `216.24.60.108/32`
+- `216.24.60.109/32`
+- `216.24.60.110/32`
+
+The database remains `creditflow_staging`, status `available`. A read-only SQL query succeeded using the database's restricted application user and confirmed the relevant tables `CreditReversal`, `CreditGrant`, `CreditLedgerEntry`, `Merchant` and `WebhookEvent`.
+
+### Exact application-side record
+
+A read-only join of the review reversals, grant and webhook inbox found one `REVIEW_REQUIRED` entry for the development store:
+
+| Field | Value |
+|---|---|
+| Shop | `creditflow-dev-vivek.myshopify.com` |
+| Reversal ID | `cmwuphpdi001oqc0jn7v9w3ky` |
+| Status | `REVIEW_REQUIRED` |
+| Created | `2026-11-24T13:04:06.583Z` |
+| Refund GID | `gid://shopify/Refund/1120216645666` |
+| Order GID | `gid://shopify/Order/19044643864610` |
+| Webhook ID | `80e1975b-6803-5cd6-bf31-c02bcde77e80` |
+| Credit grant ID | `cmwupgc3z001iqc0j1weojjs6` |
+| Refund base / reversal amount | `0.000000 INR / 0.000000 INR` |
+| App reversal Shopify debit reference | `NULL` |
+| Review reason | `The refund contains no merchandise line items. Review it manually before changing store credit.` |
+| Refund webhook status / attempts | `REVIEW_REQUIRED / 1` |
+| Stored normalized webhook data | `lineItems: []` |
+
+The linked original grant is `ISSUED` for `1.000000 INR`, with reward basis `1449.900000 INR`, `reversedAmount = NULL`, saved Shopify account `gid://shopify/StoreCreditAccount/9301229602`, and original credit transaction `gid://shopify/StoreCreditAccountCreditTransaction/12108595234`. Its immutable rule snapshot records a fixed INR 1 reward, order-subtotal basis, fulfilment trigger and 30-day expiry. The linked customer identifier is `gid://shopify/Customer/31589395169314`; it is a development-store test customer.
+
+This database evidence shows why the refund was routed to manual review: the normalized refund event had no merchandise lines, so the service correctly refused to guess the refund basis. It does not prove whether a later debit exists in Shopify.
+
+### Shopify authorization and next verification
+
+The stored offline Shopify app session for the exact test shop reports these granted scopes: `read_store_credit_accounts`, `write_store_credit_account_transactions`, `read_orders`, `read_all_orders`, `read_customers`, `read_products`, `write_app_proxy`. The separate Shopify connector token was denied `read_store_credit_accounts`; this does not establish that the app's stored offline session lacks the scope.
+
+To avoid using the weaker connector token, a temporary read-only diagnostic route was added to the staging feature branch, restricted by both the exact Render staging service ID and the exact development shop. It retrieves the exact Shopify Refund and the linked Store Credit account/transaction history using the app's authenticated offline session. It performs no mutation and cannot run on production or another shop.
+
+- Diagnostic route file: `app/routes/app.refund-reconciliation-diagnostics.tsx`
+- Current staging branch commit: `6d2eabcab5faa202f231ba93caecc36ebed1df16`
+- GitHub Actions validation run: `48746315356`, run #835, observed in progress at last check.
+- The prior run #834 was cancelled because a newer staging commit superseded it.
+- Render remains on the previous live commit until the current validation succeeds and the new staging deployment completes.
+
+### Financial safety and remaining checks
+
+- No Store Credit debit, credit, redemption, refund replay, status change, DB write, migration, or test financial mutation has been performed in this update.
+- Still required: diagnostic route validation/deploy; exact Shopify refund line-item and payment-refund record; complete Shopify Store Credit history for account `9301229602`; original credit transaction presence and balance-after; candidate debit inspection by transaction ID/type/amount/currency/date; reconciliation conclusion.
+- If account history shows no debit and the Shopify refund has no merchandise line items, the existing zero-amount reversal should remain a manual-review/non-debit case until an operator-approved disposition is recorded. Do not convert it to `NO_REVERSAL` or clear its webhook just to pass the test.
+- If a matching debit is found, compare its ID/amount/currency and balance-after to the app before any action. Never repeat it.
+- Day 1 remains IN PROGRESS and cannot PASS until Shopify evidence and the rest of the financial test matrix pass.
