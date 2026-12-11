@@ -475,3 +475,40 @@ Do not include customer PII, authentication tokens, API keys, database URLs or o
 ## Shortest safe path if seven days is not achievable
 
 Do not waive acceptance criteria. Keep the failing milestone BLOCKED, retain the evidence and defect, resolve the exact dependency, redeploy staging, rerun the full affected test matrix and regression suite, then resume with the next dedicated day. A delayed safe launch is preferable to an unverified launch involving customer balances, refunds, privacy or billing.
+
+
+## Day 1 investigation update — 11 December 2026
+
+**Status remains: BLOCKED. No financial runtime test has been marked PASS.**
+
+### Source review completed
+
+Reviewed the staging branch source at `feature/pikmora-dashboard-redesign-staging`:
+
+- `app/services/refund-reversal.server.ts`: refund calculation uses the immutable grant rule snapshot; the exact Shopify Store Credit account ID saved on the grant is the debit target; a unique reversal reservation is committed before the external debit; Shopify's returned transaction ID is saved before final aggregate/ledger updates; ambiguous outcomes are moved to `REVIEW_REQUIRED` rather than blindly retried.
+- `app/routes/webhooks.refunds.create.tsx`: authenticated Shopify refund webhooks are persisted idempotently using the shop + webhook ID key and normalized payload hash.
+- `app/routes/internal.webhook-worker.ts`: refund jobs are processed through the durable webhook queue and reflected in worker counters; review-required work is not treated as successful.
+- `app/routes/app.developer-diagnostics.tsx`: the existing developer diagnostics page is limited to staging build verification; it does not provide a refund/account transaction reconciliation view.
+
+### Existing test coverage discovered (not a runtime PASS)
+
+- `tests/refund-reversal.test.mjs` covers proportional partial reversal, cumulative partial refunds, caps, JPY/KWD precision and invalid/negative monetary values.
+- `tests/refund-service.test.mjs` covers immutable snapshot use, duplicate/concurrent processing with a mock, refund-before-fulfillment, missing line/currency data, account targeting, missing account IDs, ambiguous debit timeout, insufficient balance, persistence failure after a confirmed Shopify transaction ID and notification idempotency.
+- `tests/refund-reversal.integration.test.mjs` contains PostgreSQL-backed concurrency, cumulative partial/full refund, refund-before-fulfillment and worker-interruption tests. It is skipped unless `CREDITFLOW_RUN_DB_TESTS=1`; the staging database access blocker currently prevents executing it through the existing read-only Render connector.
+
+These tests demonstrate intended behaviour in code and mocks, but do not establish the actual state of the outstanding staging refund or prove the deployed service passes the full financial acceptance matrix.
+
+### Exact blocker / next permitted step
+
+Render's read-only SQL connector rejected a query against `creditflow_staging` because the database IP allowlist is empty. It named the following connector egress addresses: `216.24.60.108/32`, `216.24.60.109/32`, `216.24.60.110/32`. No allowlist change has been made. The secure next step is an owner-approved least-exposure read-only inspection path, followed by a separate read of the matching Shopify Native Store Credit transaction history. Do not issue a debit, rerun the refund worker for this item, or clear the review state as a workaround.
+
+### Day 1 run record
+
+- Features reviewed: refund webhook persistence, reversal reservation and mutation flow, worker review handling, unit/integration test definitions.
+- Runtime tests passed: none recorded in this sprint.
+- Runtime tests failed: none recorded; the required reconciliation test is blocked before execution.
+- Blocked test: D1-01 (exact app record ↔ Shopify Store Credit transaction reconciliation).
+- Fixes made: none; no application code or infrastructure configuration was changed.
+- Regression tests: not run in this sprint.
+- Git commit for this documentation update: recorded in GitHub commit history; application branch/deployment unchanged.
+- Next milestone: Day 2 cannot begin until Day 1 passes its financial reconciliation and runtime test acceptance criteria.
