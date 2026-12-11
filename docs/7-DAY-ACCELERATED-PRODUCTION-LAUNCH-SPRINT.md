@@ -611,3 +611,8 @@ The exact Shopify Refund query and linked Order query succeeded using the connec
 This confirms a payment refund event for almost the entire order total but no item-level refund allocations. The refund webhook's lack of merchandise line items is consistent with Shopify's actual Refund object. It does not indicate a missing refund payment: Shopify shows the payment refund as successful. It also does not establish any Native Store Credit debit; payment transactions and Store Credit account transactions are separate ledgers.
 
 **Current disposition:** do not retry any debit. The original reward's calculated basis was `1449.90 INR`; deciding the intended Store Credit reversal basis for a refund with no item allocations requires explicit policy/owner disposition after reviewing the Native Store Credit transaction history. The diagnostic route remains necessary to establish the account balance and any later debit.
+
+
+### App ledger check for the target grant
+
+A further read-only query of `CreditLedgerEntry` scoped to the target `creditGrantId` and original Shopify credit transaction returned exactly one row: `CASHBACK_CREDIT`, direction `CREDIT`, amount `1.000000 INR`, Shopify transaction `gid://shopify/StoreCreditAccountCreditTransaction/12108595234`, reason `Cashback for order #1007`, created `2026-11-24T13:03:03.128Z`. No app-ledger debit row is linked to this grant or original credit transaction. This establishes the app metadata side only; the authoritative Shopify account transaction history remains required to exclude an external debit or other account activity.
