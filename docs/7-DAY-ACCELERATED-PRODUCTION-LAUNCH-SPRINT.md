@@ -642,3 +642,18 @@ The scope `read_store_credit_account_transactions` is already present in this st
 **Permission gate:** The source `shopify.app.toml` already declares `read_store_credit_account_transactions`, but the installed development-shop offline session has not yet granted it. Shopify documents `read_store_credit_accounts` for the account object and `read_store_credit_account_transactions` separately for transaction fields; the latter is needed to inspect IDs, amounts and balance-after values. The existing Shopify scope update workflow is documented at [Shopify Manage access scopes](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes). Until the development shop has approved the existing declared permission and its scope-update webhook has updated the stored session, the Native Store Credit history cannot be reconciled.
 
 **Milestone state:** Day 1 remains BLOCKED on Store Credit transaction-history permission and runtime account-history inspection. CI passing does not satisfy Day 1 acceptance.
+
+
+### Runtime scope alignment deploy completed — 11 December 2026
+
+- The staging web service's `SCOPES` environment variable was updated (merge, not replace) to the exact existing `shopify.app.toml` required-scope list, including `read_store_credit_account_transactions`.
+- Render deploy `dep-dcdrgmt9fdbs73alhl6g` completed with status `live` at `2026-12-11T08:47:31Z`, for app code commit `6d2eabcab5faa202f231ba93caecc36ebed1df16`.
+- Render pre-deploy setup succeeded; Prisma Client generated and no pending migrations were found. New app instance started on port 3000 and `/readyz` returned HTTP 200.
+- Only the staging web service environment was changed. No secrets or production settings were read or modified.
+- A fresh read of `shopify_sessions.scope` immediately after deployment still showed the old stored session without `read_store_credit_account_transactions`. That is expected until Shopify grants the scope and sends the `app/scopes_update` webhook.
+
+**Owner action still needed:** open the Pikmora Perks app from the Shopify development store Admin. Since the staging runtime now declares the existing required scope, Shopify should show the updated access approval when the app authenticates. Approve the request. Then the app's existing `app/scopes_update` webhook updates the saved session. Re-check `shopify_sessions.scope` to prove the grant before attempting to read Store Credit transaction history.
+
+- App list link for the exact development store: https://admin.shopify.com/store/creditflow-dev-vivek/apps
+- This requests only the scope already present in the repository TOML; no additional scope is being introduced.
+- Day 1 remains BLOCKED until the session scope update is observed and the Shopify Native Store Credit account history is fully reconciled.
