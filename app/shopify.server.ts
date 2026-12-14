@@ -12,6 +12,15 @@ import { activateMerchant } from "./services/merchant.server";
 
 const databaseUrl = process.env.DATABASE_URL;
 
+// App proxy access is required by the storefront promotional widget blocks.
+// Keep this mandatory even when an older Render SCOPES value is still set.
+const scopes = [
+  ...new Set([
+    ...(process.env.SCOPES || "").split(",").map((scope) => scope.trim()).filter(Boolean),
+    "write_app_proxy",
+  ]),
+];
+
 if (!databaseUrl) {
   throw new Error("DATABASE_URL is not configured");
 }
@@ -22,7 +31,7 @@ const shopify = shopifyApp({
 
   apiVersion: ApiVersion.October26,
 
-  scopes: process.env.SCOPES?.split(","),
+  scopes,
 
   appUrl: process.env.SHOPIFY_APP_URL || "",
   authPathPrefix: "/auth",

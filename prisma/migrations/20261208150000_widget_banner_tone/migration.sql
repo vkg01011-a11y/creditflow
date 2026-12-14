@@ -1,0 +1,2 @@
+ALTER TABLE "PromotionalWidget"
+  ADD COLUMN "bannerTone" VARCHAR(12) NOT NULL DEFAULT 'INFO';

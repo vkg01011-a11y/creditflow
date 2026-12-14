@@ -1,0 +1,73 @@
+.pkw-root{display:block;width:100%;margin:7px 0}
+.pkw-root[hidden]{display:none}
+.pkw-strip{
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:var(--pkw-width,100%);
+  max-width:100%;
+  margin:6px auto;
+  padding:clamp(4px,var(--pkw-pad-y,6px),8px) clamp(8px,var(--pkw-pad-x,10px),14px);
+  border:var(--pkw-border-width,1px) solid color-mix(in srgb,var(--pkw-accent,#287a5a) 30%,transparent);
+  border-left:3px solid var(--pkw-accent,#287a5a);
+  border-radius:min(var(--pkw-radius,7px),8px);
+  background:var(--pkw-background,#f2faf5);
+  color:var(--pkw-text,#183b2d);
+  font-family:var(--pkw-font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
+  font-size:clamp(12px,var(--pkw-font-size,13px),14px);
+  font-weight:var(--pkw-font-weight,500);
+  line-height:1.35;
+  text-align:var(--pkw-text-align,left);
+  box-shadow:var(--pkw-shadow,none);
+}
+.pkw-strip__icon{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 17px;
+  width:17px;
+  height:17px;
+  color:var(--pkw-accent,#287a5a);
+  font-size:13px;
+  line-height:1;
+}
+.pkw-strip__copy{
+  display:-webkit-box;
+  flex:1 1 auto;
+  min-width:0;
+  overflow:hidden;
+  color:var(--pkw-text,#183b2d);
+  line-height:1.35;
+  font-size:inherit;
+  font-weight:inherit;
+  text-align:inherit;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  line-clamp:2;
+}
+.pkw-strip__amount{
+  display:inline;
+  padding:1px 4px;
+  border-radius:4px;
+  background:color-mix(in srgb,var(--pkw-accent,#287a5a) 12%,transparent);
+  color:var(--pkw-accent,#287a5a);
+  font-weight:800;
+  letter-spacing:-.015em;
+  white-space:nowrap;
+}
+@media(max-width:600px){
+  .pkw-root{margin:6px 0}
+  .pkw-strip{
+    gap:6px;
+    padding:5px 8px;
+    font-size:12px;
+    line-height:1.3;
+  }
+  .pkw-strip__icon{flex-basis:15px;width:15px;height:15px;font-size:12px}
+  .pkw-strip__copy{line-height:1.3;-webkit-line-clamp:2;line-clamp:2}
+}
+@media(prefers-reduced-motion:no-preference){
+  .pkw-strip{animation:pkw-strip-in .16s ease-out both}
+  @keyframes pkw-strip-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+}

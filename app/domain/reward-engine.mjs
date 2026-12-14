@@ -146,9 +146,37 @@ function evaluateCondition(condition, context) {
     if (!customer || !/^\d+$/.test(expected)) return false;
 
     try {
+      // Preserve the original condition's meaning for existing saved rules:
+      // Shopify's total order count includes the order being evaluated.
       const actual = BigInt(String(customer.numberOfOrders ?? ""));
       const target = BigInt(expected);
 
+      return compareBigInt(actual, target, operator);
+    } catch {
+      return false;
+    }
+  }
+
+  if (field === "CUSTOMER_PREVIOUS_ORDER_COUNT") {
+    if (!NUMERIC_OPERATORS.has(operator)) return false;
+    if (!customer || !/^\d+$/.test(expected)) return false;
+
+    try {
+      const actual = BigInt(String(customer.previousOrderCount ?? ""));
+      const target = BigInt(expected);
+      return compareBigInt(actual, target, operator);
+    } catch {
+      return false;
+    }
+  }
+
+  if (field === "DAYS_SINCE_PREVIOUS_ORDER") {
+    if (!NUMERIC_OPERATORS.has(operator)) return false;
+    if (!customer || !/^\d+$/.test(expected)) return false;
+
+    try {
+      const actual = BigInt(String(customer.daysSincePreviousOrder ?? ""));
+      const target = BigInt(expected);
       return compareBigInt(actual, target, operator);
     } catch {
       return false;
@@ -243,11 +271,13 @@ function compareTextList(values, expected, operator) {
  * SHIPPING_COUNTRY
  * CUSTOMER_TAG
  * CUSTOMER_ORDER_COUNT
+ * CUSTOMER_PREVIOUS_ORDER_COUNT
+ * DAYS_SINCE_PREVIOUS_ORDER
  *
  * An absent or empty condition group imposes no additional restriction.
  * Invalid or unavailable customer data fails closed for customer conditions.
  */
-export function matchesRuleConditions({
+export function evaluateRuleConditions({
   order,
   conditions,
   orderSubtotal,
@@ -255,26 +285,28 @@ export function matchesRuleConditions({
   paymentStatus = "UNKNOWN",
   customer = null,
 }) {
-  if (conditions == null) return true;
+  if (conditions == null) {
+    return { logic: "AND", matches: true, results: [] };
+  }
 
   if (
     typeof conditions !== "object" ||
     Array.isArray(conditions)
   ) {
-    return false;
+    return { logic: "AND", matches: false, results: [] };
   }
 
   const logic = conditions.logic ?? "AND";
-  const rules = conditions.rules ?? [];
+  const groups = Array.isArray(conditions.groups)
+    ? conditions.groups
+    : [{ logic, rules: conditions.rules ?? [] }];
 
-  if (
-    !["AND", "OR"].includes(logic) ||
-    !Array.isArray(rules)
-  ) {
-    return false;
+  if (![
+    "AND",
+    "OR",
+  ].includes(logic) || !Array.isArray(groups) || groups.length === 0) {
+    return { logic: "AND", matches: false, results: [] };
   }
-
-  if (rules.length === 0) return true;
 
   const context = {
     order,
@@ -284,13 +316,46 @@ export function matchesRuleConditions({
     customer,
   };
 
-  const results = rules.map((condition) =>
-    evaluateCondition(condition, context),
-  );
+  const results = [];
+  const groupResults = [];
+  for (const [groupIndex, group] of groups.entries()) {
+    if (
+      typeof group !== "object" || group === null ||
+      !["AND", "OR"].includes(group.logic ?? "AND") ||
+      !Array.isArray(group.rules)
+    ) {
+      return { logic: "AND", matches: false, results: [] };
+    }
+    const groupLogic = group.logic ?? "AND";
+    if (group.rules.length === 0 && groups.length > 1) {
+      return { logic, matches: false, results: [] };
+    }
+    const conditionResults = group.rules.map((condition, index) => ({
+      index,
+      groupIndex,
+      field: String(condition?.field ?? "UNKNOWN"),
+      operator: String(condition?.operator ?? "UNKNOWN"),
+      value: String(condition?.value ?? ""),
+      passed: evaluateCondition(condition, context),
+    }));
+    results.push(...conditionResults);
+    const groupMatches = conditionResults.length === 0 || (
+      groupLogic === "OR"
+        ? conditionResults.some((item) => item.passed)
+        : conditionResults.every((item) => item.passed)
+    );
+    groupResults.push({ logic: groupLogic, matches: groupMatches, results: conditionResults });
+  }
 
-  return logic === "OR"
-    ? results.some(Boolean)
-    : results.every(Boolean);
+  const matches = logic === "OR"
+    ? groupResults.some((item) => item.matches)
+    : groupResults.every((item) => item.matches);
+
+  return { logic, matches, results, groups: groupResults };
+}
+
+export function matchesRuleConditions(input) {
+  return evaluateRuleConditions(input).matches;
 }
 
 /**
@@ -401,11 +466,14 @@ export function calculateEligibleLineSubtotal(
   lineItems,
   rule,
   currencyCode,
+  collectionIdsByProduct = {},
 ) {
   const mode = rule.productMode || "ALL";
   const productIds = new Set(
     (rule.productIds || []).map(String),
   );
+  const collectionMode = rule.collectionMode || "ALL";
+  const collectionIds = new Set((rule.collectionIds || []).map(String));
 
   let total = 0n;
 
@@ -417,7 +485,16 @@ export function calculateEligibleLineSubtotal(
       (mode === "INCLUDE" && productIds.has(productId)) ||
       (mode === "EXCLUDE" && !productIds.has(productId));
 
-    if (!included) continue;
+    const rawProductCollections = collectionIdsByProduct[productId] ?? line.collection_ids;
+    const hasKnownCollections = Array.isArray(rawProductCollections);
+    const productCollections = new Set((rawProductCollections ?? []).map(String));
+    const collectionIncluded =
+      collectionMode === "ALL" ||
+      collectionIds.size === 0 ||
+      (hasKnownCollections && collectionMode === "INCLUDE" && [...collectionIds].some((id) => productCollections.has(id))) ||
+      (hasKnownCollections && collectionMode === "EXCLUDE" && ![...collectionIds].some((id) => productCollections.has(id)));
+
+    if (!included || !collectionIncluded) continue;
 
     const quantity = BigInt(line.quantity ?? 0);
 

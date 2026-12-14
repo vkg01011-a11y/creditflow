@@ -1,0 +1,325 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const cacheDirectory = path.resolve("node_modules/.cache/creditflow-tests");
+await mkdir(cacheDirectory, { recursive: true });
+const serviceBundle = path.join(cacheDirectory, `email-notifications-${process.pid}.mjs`);
+await build({
+  entryPoints: [path.resolve("app/services/email-notifications.server.ts")],
+  outfile: serviceBundle,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  packages: "external",
+});
+const {
+  formatMoney,
+  getNotificationRetryAt,
+  isRetryableEmailFailure,
+  processCreditEmailNotification,
+  shouldFailNotification,
+} = await import(pathToFileURL(serviceBundle).href);
+
+const environmentKeys = [
+  "SHOPIFY_PARTNER_ID", "SHOPIFY_PARTNER_API_ACCESS_TOKEN", "SHOPIFY_APP_GID",
+  "SHOPIFY_API_KEY", "SHOPIFY_API_SECRET", "RESEND_API_KEY", "CREDITFLOW_EMAIL_FROM",
+];
+
+function makeNotification(overrides = {}) {
+  return {
+    id: "notification-1",
+    shop: "email-fixture.myshopify.com",
+    customerGid: "gid://shopify/Customer/42",
+    dedupeKey: "credit-issued:email-fixture.myshopify.com:grant-1",
+    type: "CREDIT_ISSUED",
+    templateKey: "CREDIT_ISSUED",
+    attemptCount: 0,
+    metadata: {
+      issuedEmailMode: "CREDITFLOW_CUSTOM",
+      amount: "25.00",
+      currencyCode: "USD",
+      shopifyAccountGid: "gid://shopify/StoreCreditAccount/50",
+      shopifyTransactionGid: "gid://shopify/StoreCreditAccountCreditTransaction/60",
+      orderName: "#1001",
+    },
+    ...overrides,
+  };
+}
+
+function makeAdmin({ remainingAmount = "8.00", expiresAt = "2027-02-01T00:00:00.000Z" } = {}) {
+  return {
+    graphql: async (query) => {
+      if (query.includes("CreditFlowShopId")) {
+        return Response.json({ data: { shop: { id: "gid://shopify/Shop/99" } } });
+      }
+      if (query.includes("CreditFlowRefundEmailContext")) {
+        return Response.json({ data: {
+          customer: { email: "customer@example.com", firstName: "Ava" },
+          shop: {
+            name: "North & Co",
+            ianaTimezone: "UTC",
+            myshopifyDomain: "email-fixture.myshopify.com",
+            primaryDomain: { url: "https://north.example.com" },
+          },
+        } });
+      }
+      return Response.json({ data: {
+        customer: { email: "customer@example.com", firstName: "Ava" },
+        storeCreditAccount: {
+          id: "gid://shopify/StoreCreditAccount/50",
+          balance: { amount: remainingAmount, currencyCode: "USD" },
+          transactions: { edges: [{ node: {
+            id: "gid://shopify/StoreCreditAccountCreditTransaction/60",
+            expiresAt,
+            remainingAmount: { amount: remainingAmount, currencyCode: "USD" },
+          } }] },
+        },
+        shop: {
+          name: "North & Co",
+          ianaTimezone: "UTC",
+          myshopifyDomain: "email-fixture.myshopify.com",
+          primaryDomain: { url: "https://north.example.com" },
+        },
+      } });
+    },
+  };
+}
+
+function makeDb({ settings = {}, suppression = null, reversal = null } = {}) {
+  return {
+    emailNotificationSettings: { findUnique: async () => settings },
+    emailSuppression: { findFirst: async () => suppression },
+    creditReversal: { findFirst: async () => reversal },
+  };
+}
+
+async function withProvider({ resendResponse, resendError, resendStatus } = {}, callback) {
+  const previousEnv = Object.fromEntries(environmentKeys.map((key) => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  Object.assign(process.env, {
+    SHOPIFY_PARTNER_ID: "123456",
+    SHOPIFY_PARTNER_API_ACCESS_TOKEN: "test-token",
+    SHOPIFY_APP_GID: "gid://shopify/App/1",
+    SHOPIFY_API_KEY: "test-key",
+    SHOPIFY_API_SECRET: "test-secret",
+    RESEND_API_KEY: "test-resend-key",
+    CREDITFLOW_EMAIL_FROM: "Pikmora Perks <rewards@example.com>",
+  });
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("partners.shopify.com")) {
+      return Response.json({ data: { activeSubscription: {
+        trialEndsAt: null,
+        items: [{ handle: "business_plan" }],
+      } } });
+    }
+    if (url === "https://api.resend.com/emails") {
+      requests.push({ headers: init.headers, body: JSON.parse(String(init.body)) });
+      if (resendError) throw resendError;
+      return Response.json(resendResponse ?? { id: "resend-email-1" }, { status: resendStatus ?? 200 });
+    }
+    throw new Error("Unexpected provider request: " + url);
+  };
+
+  try {
+    return await callback(requests);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of environmentKeys) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+  }
+}
+
+test("formats large and zero/three-decimal reward amounts without floating-point loss", () => {
+  const large = formatMoney("9007199254740993.37", "USD");
+  assert.match(large.replaceAll(",", ""), /9007199254740993\.37/);
+  assert.match(formatMoney("123456", "JPY").replaceAll(",", ""), /123456/);
+  assert.match(formatMoney("123.456", "KWD"), /123\.456/);
+});
+
+test("credit-issued notification is provider-accepted with a stable key and event correlation tag", async () => {
+  const notification = makeNotification();
+  const settings = { issuedEmailMode: "CREDITFLOW_CUSTOM", accentColor: "#5B21B6" };
+  await withProvider({}, async (requests) => {
+    const result = await processCreditEmailNotification({
+      db: makeDb({ settings }), admin: makeAdmin(), notification,
+    });
+    assert.equal(result.status, "ACCEPTED");
+    assert.equal(result.providerMessageId, "resend-email-1");
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].headers["Idempotency-Key"], notification.dedupeKey);
+    assert.deepEqual(requests[0].body.tags, [{ name: "pikmora_notification_id", value: notification.id }]);
+    assert.match(requests[0].body.text, /added \$25\.00 to your store credit/);
+    assert.match(requests[0].body.html, /Pikmora Perks/);
+  });
+});
+
+test("Shopify-native and disabled issue preferences never send a second branded email", async () => {
+  await withProvider({}, async (requests) => {
+    for (const mode of ["SHOPIFY_NATIVE", "DISABLED"]) {
+      const result = await processCreditEmailNotification({
+        db: makeDb({ settings: { issuedEmailMode: mode } }),
+        admin: makeAdmin(),
+        notification: makeNotification({ metadata: { issuedEmailMode: mode } }),
+      });
+      assert.equal(result.status, "SKIPPED");
+    }
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("expiry reminders are suppressed when Shopify reports spent credit or an expiry outside the queued window", async () => {
+  const settings = {
+    issuedEmailMode: "CREDITFLOW_CUSTOM",
+    expiryReminderEnabled: true,
+    expiryReminderDays: [7, 3, 1],
+  };
+  const notification = makeNotification({
+    type: "CREDIT_EXPIRING",
+    dedupeKey: "credit-expiring:email-fixture:grant-1:7",
+    metadata: {
+      reminderDays: 7,
+      amount: "25.00",
+      currencyCode: "USD",
+      shopifyAccountGid: "gid://shopify/StoreCreditAccount/50",
+      shopifyTransactionGid: "gid://shopify/StoreCreditAccountCreditTransaction/60",
+      expiresAt: "2027-01-05T00:00:00.000Z",
+    },
+  });
+  const now = new Date();
+  const spentAdmin = makeAdmin({ remainingAmount: "0.00", expiresAt: new Date(now.getTime() + 3 * 86400000).toISOString() });
+  const extendedAdmin = makeAdmin({ remainingAmount: "5.00", expiresAt: new Date(now.getTime() + 20 * 86400000).toISOString() });
+  const removedAdmin = makeAdmin({ remainingAmount: "5.00", expiresAt: null });
+  await withProvider({}, async (requests) => {
+    assert.equal((await processCreditEmailNotification({ db: makeDb({ settings }), admin: spentAdmin, notification })).status, "SKIPPED");
+    assert.equal((await processCreditEmailNotification({ db: makeDb({ settings }), admin: extendedAdmin, notification })).status, "SKIPPED");
+    assert.equal((await processCreditEmailNotification({ db: makeDb({ settings }), admin: removedAdmin, notification })).status, "SKIPPED");
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("due expiry reminder uses Shopify's current amount, currency and expiry date", async () => {
+  const settings = {
+    issuedEmailMode: "CREDITFLOW_CUSTOM",
+    expiryReminderEnabled: true,
+    expiryReminderDays: [7, 3, 1],
+  };
+  const currentExpiry = new Date(Date.now() + 2 * 86400000).toISOString();
+  const notification = makeNotification({
+    type: "CREDIT_EXPIRING",
+    dedupeKey: "credit-expiring:email-fixture:grant-1:3",
+    metadata: {
+      reminderDays: 3,
+      amount: "25.00",
+      currencyCode: "USD",
+      shopifyAccountGid: "gid://shopify/StoreCreditAccount/50",
+      shopifyTransactionGid: "gid://shopify/StoreCreditAccountCreditTransaction/60",
+      expiresAt: "2027-01-05T00:00:00.000Z",
+    },
+  });
+  await withProvider({}, async (requests) => {
+    const result = await processCreditEmailNotification({
+      db: makeDb({ settings }),
+      admin: makeAdmin({ remainingAmount: "6.75", expiresAt: currentExpiry }),
+      notification,
+    });
+    assert.equal(result.status, "ACCEPTED");
+    assert.match(requests[0].body.text, /\$6\.75/);
+    assert.match(requests[0].body.text, new RegExp(new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeZone: "UTC" }).format(new Date(currentExpiry))));
+  });
+});
+
+test("confirmed partial refund reversal email uses the persisted reversal amount and refund link", async () => {
+  const notification = makeNotification({
+    type: "CREDIT_REVERSED",
+    dedupeKey: "credit-reversed:email-fixture:reversal-1",
+    metadata: { creditReversalId: "reversal-1", refundGid: "gid://shopify/Refund/123" },
+  });
+  const reversal = {
+    amount: { toString: () => "2.50" },
+    currencyCode: "USD",
+    shopifyTransactionGid: "gid://shopify/StoreCreditAccountDebitTransaction/77",
+  };
+  await withProvider({}, async (requests) => {
+    const result = await processCreditEmailNotification({
+      db: makeDb({ settings: { issuedEmailMode: "CREDITFLOW_CUSTOM" }, reversal }),
+      admin: makeAdmin(),
+      notification,
+    });
+    assert.equal(result.status, "ACCEPTED");
+    assert.match(requests[0].body.text, /adjusted \$2\.50/);
+    assert.match(requests[0].body.text, /refund #123/);
+  });
+});
+
+test("an unconfirmed reversal and a suppressed address never reach Resend", async () => {
+  const notification = makeNotification({
+    type: "CREDIT_REVERSED",
+    metadata: { creditReversalId: "reversal-2", refundGid: "gid://shopify/Refund/124" },
+  });
+  await withProvider({}, async (requests) => {
+    const settings = { issuedEmailMode: "CREDITFLOW_CUSTOM" };
+    const pending = await processCreditEmailNotification({
+      db: makeDb({ settings, reversal: null }), admin: makeAdmin(), notification,
+    });
+    assert.equal(pending.status, "SKIPPED");
+
+    const suppressed = await processCreditEmailNotification({
+      db: makeDb({ settings, suppression: { id: "suppression-1" }, reversal: {
+        amount: { toString: () => "1.00" }, currencyCode: "USD",
+        shopifyTransactionGid: "gid://shopify/StoreCreditAccountDebitTransaction/78",
+      } }),
+      admin: makeAdmin(), notification,
+    });
+    assert.equal(suppressed.status, "SUPPRESSED");
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("provider rejection is terminal while a network timeout is safely retryable with bounded backoff", async () => {
+  const notification = makeNotification();
+  await withProvider({ resendResponse: { error: { message: "invalid sender" } }, resendStatus: 400 }, async () => {
+    await assert.rejects(
+      processCreditEmailNotification({ db: makeDb({ settings: { issuedEmailMode: "CREDITFLOW_CUSTOM" } }), admin: makeAdmin(), notification }),
+      (error) => isRetryableEmailFailure(error) === false,
+    );
+  });
+
+  const timeout = Object.assign(new Error("request timed out"), { name: "AbortError" });
+  await withProvider({ resendError: timeout }, async () => {
+    await assert.rejects(
+      processCreditEmailNotification({ db: makeDb({ settings: { issuedEmailMode: "CREDITFLOW_CUSTOM" } }), admin: makeAdmin(), notification }),
+      (error) => isRetryableEmailFailure(error) === true,
+    );
+  });
+  await withProvider({}, async (requests) => {
+    const expiredWindow = makeNotification({
+      attemptCount: 2,
+      firstAttemptAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+    });
+    await assert.rejects(
+      processCreditEmailNotification({
+        db: makeDb({ settings: { issuedEmailMode: "CREDITFLOW_CUSTOM" } }),
+        admin: makeAdmin(),
+        notification: expiredWindow,
+      }),
+      (error) => isRetryableEmailFailure(error) === false && /idempotency window may have expired/.test(error.message),
+    );
+    assert.equal(requests.length, 0);
+  });
+  const base = 1_800_000_000_000;
+  assert.equal(getNotificationRetryAt(1, base).getTime() - base, 30_000);
+  assert.equal(shouldFailNotification(8), true);
+  assert.equal(shouldFailNotification(7), false);
+});
+
+after(async () => {
+  await rm(serviceBundle, { force: true });
+});
