@@ -853,6 +853,40 @@ test("simulator API evaluates a saved rule without touching reward or Shopify mu
   assert.equal(shopifyMutationCalls, 0);
 });
 
+test("service-boundary fixture: a paid COD gateway is excluded from prepaid-only rewards", async () => {
+  const cod = makeFulfillmentHarness({
+    rules: [makeRule({ rewardBase: "ORDER_SUBTOTAL", requirePrepaid: true })],
+  });
+  const codResult = await processFulfilledOrder({
+    ...cod,
+    shop,
+    order: { ...order, payment_gateway_names: ["Cash on Delivery"] },
+    evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+  });
+
+  assert.equal(codResult.status, "SKIPPED");
+  assert.equal(cod.calls.mutations.length, 0);
+  assert.equal(cod.calls.grants.length, 0);
+  assert.ok(cod.calls.executionUpdates.some(
+    (update) => update.reason === "PREPAID_PAYMENT_REQUIRED",
+  ));
+
+  const prepaid = makeFulfillmentHarness({
+    rules: [makeRule({ rewardBase: "ORDER_SUBTOTAL", requirePrepaid: true })],
+  });
+  const prepaidResult = await processFulfilledOrder({
+    ...prepaid,
+    shop,
+    order: { ...order, payment_gateway_names: ["Shopify Payments"] },
+    evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+  });
+
+  assert.equal(prepaidResult.status, "ISSUED");
+  assert.equal(prepaidResult.amount, "6.00");
+  assert.equal(prepaid.calls.mutations.length, 1);
+  assert.equal(prepaid.calls.grants.length, 1);
+});
+
 test.after(async () => {
   await Promise.all([
     rm(fulfillmentBundle, { force: true }),
