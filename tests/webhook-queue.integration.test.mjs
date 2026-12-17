@@ -182,7 +182,18 @@ test("fulfillment queue preserves original event times and recovers stale worker
     assert.equal(retryClaim.length, 1);
     assert.equal(retryClaim[0].id, stale.id);
     assert.equal(retryClaim[0].attemptCount, 3);
-    assert.equal(retryClaim[0].lockedBy, workerTwo);
+
+    // lockedBy is not selected into the worker payload; verify lease ownership
+    // from the persisted queue row after the second worker's claim.
+    const reclaimedRow = await db.webhookEvent.findUnique({
+      where: { shop_webhookId: { shop, webhookId: ids.stale } },
+      select: { status: true, lockedBy: true, lockedAt: true, attemptCount: true },
+    });
+    assert.ok(reclaimedRow);
+    assert.equal(reclaimedRow.status, "PROCESSING");
+    assert.equal(reclaimedRow.lockedBy, workerTwo);
+    assert.ok(reclaimedRow.lockedAt instanceof Date);
+    assert.equal(reclaimedRow.attemptCount, 3);
   } finally {
     await db.webhookEvent.deleteMany({ where: { shop } });
     await db.merchant.deleteMany({ where: { shop } });
