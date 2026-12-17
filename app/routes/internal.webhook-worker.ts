@@ -29,6 +29,7 @@ import {
 } from "../services/privacy.server";
 import { allocateWorkerQueueLimits } from "../domain/worker-batch.mjs";
 import { buildNotificationJobClaimSql, buildPrivacyJobClaimSql } from "../domain/worker-claim-sql.mjs";
+import { buildWebhookJobClaimSql } from "../domain/webhook-claim-sql.mjs";
 
 type WebhookJob = {
   id: string;
@@ -106,36 +107,11 @@ function isAuthorized(request: Request, secret: string) {
 }
 
 async function claimWebhookJobs(limit: number, workerId: string) {
-  const sql = [
-    'WITH picked AS (',
-    '  SELECT "id"',
-    '  FROM "WebhookEvent"',
-    '  WHERE (',
-    '    "status" = \'RECEIVED\'::"WebhookEventStatus"',
-    '    AND ("nextAttemptAt" IS NULL OR "nextAttemptAt" <= NOW())',
-    '  ) OR (',
-    '    "status" = \'PROCESSING\'::"WebhookEventStatus"',
-    '    AND ("lockedAt" IS NULL OR "lockedAt" <= NOW() - INTERVAL \'15 minutes\')',
-    '  )',
-    '  ORDER BY "receivedAt" ASC',
-    '  LIMIT $1',
-    '  FOR UPDATE SKIP LOCKED',
-    ')',
-    'UPDATE "WebhookEvent" AS event',
-    'SET',
-    '  "status" = \'PROCESSING\'::"WebhookEventStatus",',
-    '  "attemptCount" = event."attemptCount" + 1,',
-    '  "lockedAt" = NOW(),',
-    '  "lockedBy" = $2,',
-    '  "nextAttemptAt" = NULL,',
-    '  "lastError" = NULL,',
-    '  "updatedAt" = NOW()',
-    'FROM picked',
-    'WHERE event."id" = picked."id"',
-    'RETURNING event."id", event."shop", event."webhookId", event."topic", event."payload", event."triggeredAt", event."receivedAt", event."attemptCount"',
-  ].join("\n");
-
-  return db.$queryRawUnsafe<WebhookJob[]>(sql, limit, workerId);
+  return db.$queryRawUnsafe<WebhookJob[]>(
+    buildWebhookJobClaimSql(),
+    limit,
+    workerId,
+  );
 }
 
 async function claimBillingUsageJobs(limit: number, workerId: string) {
