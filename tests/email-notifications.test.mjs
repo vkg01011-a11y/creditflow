@@ -50,7 +50,7 @@ function makeNotification(overrides = {}) {
   };
 }
 
-function makeAdmin({ remainingAmount = "8.00", expiresAt = "2027-02-01T00:00:00.000Z" } = {}) {
+function makeAdmin({ balanceAmount = "33.00", remainingAmount = "8.00", expiresAt = "2027-02-01T00:00:00.000Z" } = {}) {
   return {
     graphql: async (query) => {
       if (query.includes("CreditFlowShopId")) {
@@ -71,7 +71,7 @@ function makeAdmin({ remainingAmount = "8.00", expiresAt = "2027-02-01T00:00:00.
         customer: { email: "customer@example.com", firstName: "Ava" },
         storeCreditAccount: {
           id: "gid://shopify/StoreCreditAccount/50",
-          balance: { amount: remainingAmount, currencyCode: "USD" },
+          balance: { amount: balanceAmount, currencyCode: "USD" },
           transactions: { edges: [{ node: {
             id: "gid://shopify/StoreCreditAccountCreditTransaction/60",
             expiresAt,
@@ -156,7 +156,11 @@ test("credit-issued notification is provider-accepted with a stable key and even
     assert.equal(requests.length, 1);
     assert.equal(requests[0].headers["Idempotency-Key"], notification.dedupeKey);
     assert.deepEqual(requests[0].body.tags, [{ name: "pikmora_notification_id", value: notification.id }]);
-    assert.match(requests[0].body.text, /added \$25\.00 to your store credit/);
+    assert.match(requests[0].body.text, /added \$25\.00 to your Shopify Store Credit/);
+    assert.match(requests[0].body.text, /Your current Shopify Store Credit balance: \$33\.00/);
+    assert.match(requests[0].body.text, /Use this reward by: February 1, 2027 at 12:00 AM \(UTC\)/);
+    assert.match(requests[0].body.html, /Your current Shopify Store Credit balance/);
+    assert.match(requests[0].body.html, /February 1, 2027 at 12:00 AM \(UTC\)/);
     assert.match(requests[0].body.html, /Pikmora Perks/);
   });
 });
