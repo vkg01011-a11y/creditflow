@@ -33,6 +33,14 @@ const PAGE_CONFIGS = [
     headline: "You can earn Store Credit",
     message: "You can earn {{credit_amount}} in Store Credit on this order after fulfilment.",
   },
+  {
+    placement: "CUSTOMER_PROFILE",
+    title: "Customer Account",
+    detail: "Show reward information on the customer profile page.",
+    name: "Customer account Store Credit",
+    headline: "Store Credit rewards",
+    message: "Earn Store Credit on eligible purchases. Rewards are issued after order fulfilment.",
+  },
 ] as const;
 
 type Placement = typeof PAGE_CONFIGS[number]["placement"];
@@ -270,6 +278,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       PRODUCT: themeEditorUrl("product"),
       CART: themeEditorUrl("cart"),
       CHECKOUT: shopBase + "/admin/settings/checkout",
+      CUSTOMER_PROFILE: shopBase + "/admin/settings/checkout",
     },
   };
 }
@@ -309,7 +318,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     const headline = String(form.get("headline") || "").trim();
     const message = String(form.get("message") || "").trim() || "Earn Store Credit on eligible orders.";
-    const nativeSurface = placement === "CHECKOUT";
+    const nativeSurface = placement === "CHECKOUT" || placement === "CUSTOMER_PROFILE";
     const settings = normalizePromotionalWidgetSettings({
       name: current.name,
       placements: [placement],
@@ -402,7 +411,7 @@ const FONT_STACKS: Record<DesignDraft["fontFamily"], string> = {
 };
 
 function PreviewWidget({ draft, page }: { draft: DesignDraft; page: typeof PAGE_CONFIGS[number] }) {
-  const nativeSurface = page.placement === "CHECKOUT";
+  const nativeSurface = page.placement === "CHECKOUT" || page.placement === "CUSTOMER_PROFILE";
   const alignMargin = draft.boxAlignment === "CENTER" ? "auto" : draft.boxAlignment === "RIGHT" ? "0 0 0 auto" : "0 auto 0 0";
   const message = draft.message.trim() || "You can earn {{credit_amount}} Store Credit when you complete this purchase.";
   const parts = message.split(/(\{\{\s*credit_amount\s*\}\}|\{\{\s*reward_rate\s*\}\})/g);
@@ -467,10 +476,16 @@ function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
               <PreviewWidget draft={draft} page={page} />
               <div className="cfpw-preview-action">Checkout</div>
             </>
-          ) : (
+          ) : page.placement === "CHECKOUT" ? (
             <>
               <strong>Checkout</strong>
               <span className="cfpw-preview-lines">Contact · Delivery · Payment</span>
+              <PreviewWidget draft={draft} page={page} />
+            </>
+          ) : (
+            <>
+              <strong>Customer account</strong>
+              <span className="cfpw-preview-lines">Profile · Addresses · Account settings</span>
               <PreviewWidget draft={draft} page={page} />
             </>
           )}
@@ -478,6 +493,8 @@ function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
       </div>
       {page.placement === "CHECKOUT" ? (
         <p className="cfpw-preview-note">Shopify controls checkout block styling and placement. The message preview updates here; add and position the block in Shopify&apos;s Checkout Editor on a supported plan.</p>
+      ) : page.placement === "CUSTOMER_PROFILE" ? (
+        <p className="cfpw-preview-note">Shopify controls customer account styling. Add this block in the checkout and accounts editor; rewards are issued after eligible orders are fulfilled.</p>
       ) : (
         <p className="cfpw-preview-note">Preview updates as you edit. The amount shown is illustrative; customer rewards are calculated from active rules and the actual order.</p>
       )}
@@ -492,7 +509,7 @@ function DesignEditor({ page, widget, draft, setDraft }: {
   setDraft: (next: DesignDraft) => void;
 }) {
   const designFetcher = useFetcher<ActionResult>();
-  const checkoutSurface = page.placement === "CHECKOUT";
+  const platformSurface = page.placement === "CHECKOUT" || page.placement === "CUSTOMER_PROFILE";
   const [savedDraft, setSavedDraft] = useState<DesignDraft>(() => makeDraft(widget));
 
   useEffect(() => {
@@ -548,14 +565,18 @@ function DesignEditor({ page, widget, draft, setDraft }: {
           <label className="cfpw-clean-field">
             <span>Display message</span>
             <textarea rows={2} value={draft.message} maxLength={240} onChange={(event) => update("message", event.currentTarget.value)} />
-            <small>Use {"{{credit_amount}}"} for the calculated Store Credit amount. {"{{reward_rate}}"} is also supported.</small>
+            <small>
+              {page.placement === "CUSTOMER_PROFILE"
+                ? "Shown on the customer profile. Store Credit is issued after an eligible order is fulfilled."
+                : <>Use {"{{credit_amount}}"} for the calculated Store Credit amount. {"{{reward_rate}}"} is also supported.</>}
+            </small>
           </label>
           <label className="cfpw-clean-field">
             <span>Supporting text <em>Optional</em></span>
             <input value={draft.supportingText} maxLength={240} onChange={(event) => update("supportingText", event.currentTarget.value)} />
           </label>
         </div>
-        {checkoutSurface ? (
+        {platformSurface ? (
           <div className="cfpw-clean-platform-note">
             Shopify controls the checkout extension&apos;s base styling. You can edit the message here; the Checkout Editor controls supported block placement and Shopify-managed styling.
           </div>
@@ -590,7 +611,7 @@ function DesignEditor({ page, widget, draft, setDraft }: {
         )}
         <details className="cfpw-clean-advanced">
           <summary>Advanced settings <small>Border, padding, corner radius and more.</small></summary>
-          {checkoutSurface ? (
+          {platformSurface ? (
             <div className="cfpw-clean-platform-note">Checkout blocks use Shopify-managed styling. Add and position the block in the Checkout Editor.</div>
           ) : (
             <div className="cfpw-clean-control-grid cfpw-clean-advanced-grid">
@@ -698,6 +719,14 @@ function PlacementGlyph({ placement }: { placement: Placement }) {
       </svg>
     );
   }
+  if (placement === "CUSTOMER_PROFILE") {
+    return (
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="13" r="6" />
+        <path d="M8 34c1-7 5-11 12-11s11 4 12 11" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 40 40" aria-hidden="true">
       <rect x="9" y="7" width="22" height="27" rx="4" />
@@ -737,6 +766,20 @@ function getSetupStatus(
     );
     return active
       ? { label: "Enabled", tone: "success" }
+      : { label: "Setup required", tone: "warning" };
+  }
+
+  if (placement === "CUSTOMER_PROFILE") {
+    if (!extensions) return { label: "Status unavailable", tone: "neutral" };
+    const accountExtension = extensions.find((item) =>
+      item.type === "ui_extension" && item.handle === "pikmora-perks-customer-account",
+    );
+    if (!accountExtension) return { label: "Status unavailable", tone: "neutral" };
+    const active = accountExtension.activations?.some((activation) =>
+      activation.target === "customer-account.profile.block.render",
+    );
+    return active
+      ? { label: "Added to account", tone: "success" }
       : { label: "Setup required", tone: "warning" };
   }
 
