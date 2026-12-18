@@ -3186,9 +3186,16 @@ export default function AutomationsPage() {
         <section className="cfa-list">
           <div className="cfa-list-head">
             <div className="cfa-list-title">Reward programs</div>
-            <span className="cfa-muted">
-              {filteredRules.length} shown
-            </span>
+            <div className="cfa-list-meta">
+              <span className="cfa-muted">{filteredRules.length} shown</span>
+              <span className="cfa-priority-hint">
+                {canReorderRules
+                  ? "Drag rewards or use the arrows to change evaluation order. Lower priorities run first."
+                  : filter !== "ALL" || search.trim()
+                    ? "Clear search and choose All to reorder reward priorities."
+                    : ""}
+              </span>
+            </div>
           </div>
 
           {filteredRules.length === 0 ? (
@@ -3218,6 +3225,7 @@ export default function AutomationsPage() {
               <table className="cfa-table">
                 <thead>
                   <tr>
+                    <th>Reward priority</th>
                     <th>Program</th>
                     <th>Trigger</th>
                     <th>Reward</th>
@@ -3230,8 +3238,51 @@ export default function AutomationsPage() {
                   {filteredRules.map((rule) => {
                     const archived = Boolean(rule.archivedAt);
 
+                    const priorityPosition = priorityPositionByRuleId.get(rule.id);
+                    const dragEnabled = canReorderRules && !archived && !busy;
+
                     return (
-                      <tr key={rule.id}>
+                      <tr
+                        key={rule.id}
+                        className={[
+                          "cfa-rule-row",
+                          dragOverRuleId === rule.id ? "cfa-rule-row--drop-target" : "",
+                          draggingRuleId === rule.id ? "cfa-rule-row--dragging" : "",
+                        ].filter(Boolean).join(" ")}
+                        onDragOver={canReorderRules && !archived ? (event) => {
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = "move";
+                          setDragOverRuleId(rule.id);
+                        } : undefined}
+                        onDrop={canReorderRules && !archived ? (event) => handleRuleDrop(event, rule.id) : undefined}
+                      >
+                        <td data-label="Reward priority">
+                          {archived ? (
+                            <span className="cfa-priority-archived">Archived</span>
+                          ) : (
+                            <div className="cfa-priority-cell">
+                              <button
+                                type="button"
+                                className="cfa-priority-handle"
+                                draggable={dragEnabled}
+                                disabled={!canReorderRules || busy}
+                                onDragStart={(event) => handleRuleDragStart(event, rule.id)}
+                                onDragEnd={() => { setDraggingRuleId(null); setDragOverRuleId(null); }}
+                                aria-label={"Drag to change priority for " + rule.name}
+                                title={canReorderRules ? "Drag to change reward priority" : "Choose All and clear search to reorder"}
+                              >
+                                <span aria-hidden="true">⠿</span>
+                              </button>
+                              <span className="cfa-priority-value">Priority {rule.priority}</span>
+                              {canReorderRules && (
+                                <span className="cfa-priority-moves">
+                                  <button type="button" disabled={busy || priorityPosition === 1} onClick={() => moveRule(rule.id, -1)} aria-label={"Move " + rule.name + " up"} title="Move up">↑</button>
+                                  <button type="button" disabled={busy || priorityPosition === reorderableRules.length} onClick={() => moveRule(rule.id, 1)} aria-label={"Move " + rule.name + " down"} title="Move down">↓</button>
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
                         <td data-label="Program">
                           <button type="button" className="cfa-rule-name cfa-rule-name-link" onClick={() => setDetailsRuleId(rule.id)} aria-label={"View details for " + rule.name}>
                             {rule.name}
