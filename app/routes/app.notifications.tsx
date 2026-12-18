@@ -12,6 +12,8 @@ import {
   DEFAULT_ISSUED_MESSAGE,
   LEGACY_DEFAULT_ISSUED_MESSAGE,
   PREVIOUS_DEFAULT_ISSUED_MESSAGE,
+  PLATFORM_DEFAULT_ISSUED_MESSAGE,
+  PLATFORM_DEFAULT_REVERSAL_MESSAGE,
 } from "../domain/email-template.mjs";
 import {
   hasExpiryReminderScheduleChanged,
@@ -59,14 +61,14 @@ const DEFAULT_SETTINGS: Settings = {
   issuedHeadline: DEFAULTS.issuedHeadline,
   issuedMessage: DEFAULT_ISSUED_MESSAGE,
   issuedCtaLabel: DEFAULTS.issuedCtaLabel,
-  expirySubject: "Your store credit is about to expire",
-  expiryHeadline: "A little reminder before it expires",
-  expiryMessage: "You still have {{ remaining_amount }} in store credit. Use it before {{ expiry_date }}.",
-  expiryCtaLabel: "Use my credit",
-  reversalSubject: "Your store credit was adjusted after a refund",
-  reversalHeadline: "Your reward credit was adjusted",
-  reversalMessage: "We adjusted {{ reversed_amount }} from your Shopify Store Credit after refund {{ refund_reference }}. Any remaining Store Credit is still available in Shopify.",
-  reversalCtaLabel: "Continue shopping",
+  expirySubject: DEFAULTS.expirySubject,
+  expiryHeadline: DEFAULTS.expiryHeadline,
+  expiryMessage: DEFAULTS.expiryMessage,
+  expiryCtaLabel: DEFAULTS.expiryCtaLabel,
+  reversalSubject: DEFAULTS.reversalSubject,
+  reversalHeadline: DEFAULTS.reversalHeadline,
+  reversalMessage: DEFAULTS.reversalMessage,
+  reversalCtaLabel: DEFAULTS.reversalCtaLabel,
   footerText: "",
 };
 const LIMITS: Record<string, number> = {
@@ -111,14 +113,15 @@ function serializeSettings(stored: Awaited<ReturnType<typeof db.emailNotificatio
     expiryReminderDays:days,
     senderName:stored.senderName??"", replyToEmail:stored.replyToEmail??"", logoUrl:stored.logoUrl??"",
     accentColor:stored.accentColor,
-    issuedSubject:stored.issuedSubject==="A little something for your next order"?DEFAULTS.issuedSubject:stored.issuedSubject,
+    issuedSubject:["A little something for your next order","Your {{ credit_amount }} store credit is ready to use"].includes(stored.issuedSubject)?DEFAULTS.issuedSubject:stored.issuedSubject,
     issuedHeadline:stored.issuedHeadline==="You've got store credit!"?DEFAULTS.issuedHeadline:stored.issuedHeadline,
-    issuedMessage:[LEGACY_DEFAULT_ISSUED_MESSAGE,PREVIOUS_DEFAULT_ISSUED_MESSAGE].includes(stored.issuedMessage)?DEFAULT_ISSUED_MESSAGE:stored.issuedMessage,
-    issuedCtaLabel:stored.issuedCtaLabel==="Shop now"?DEFAULTS.issuedCtaLabel:stored.issuedCtaLabel,
+    issuedMessage:[LEGACY_DEFAULT_ISSUED_MESSAGE,PREVIOUS_DEFAULT_ISSUED_MESSAGE,PLATFORM_DEFAULT_ISSUED_MESSAGE].includes(stored.issuedMessage)?DEFAULT_ISSUED_MESSAGE:stored.issuedMessage,
+    issuedCtaLabel:["Shop now","Shop & use my credit"].includes(stored.issuedCtaLabel)?DEFAULTS.issuedCtaLabel:stored.issuedCtaLabel,
     expirySubject:stored.expirySubject, expiryHeadline:stored.expiryHeadline,
     expiryMessage:stored.expiryMessage, expiryCtaLabel:stored.expiryCtaLabel,
     reversalSubject:stored.reversalSubject, reversalHeadline:stored.reversalHeadline,
-    reversalMessage:stored.reversalMessage, reversalCtaLabel:stored.reversalCtaLabel,
+    reversalMessage:stored.reversalMessage===PLATFORM_DEFAULT_REVERSAL_MESSAGE?DEFAULTS.reversalMessage:stored.reversalMessage,
+    reversalCtaLabel:stored.reversalCtaLabel,
     footerText:stored.footerText??"",
   };
 }
@@ -325,7 +328,7 @@ export default function NotificationsPage() {
                   <select name="issuedEmailMode" value={settings.issuedEmailMode}
                     onChange={event=>update("issuedEmailMode",event.currentTarget.value as EmailMode)}>
                     <option value="SHOPIFY_NATIVE">Shopify default email</option>
-                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Shopify + custom branded email</option>
+                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Custom email</option>
                   </select>
                 </label>
                 <div className="re-mode-note"><span className="re-info-icon" aria-hidden="true">i</span>
@@ -353,7 +356,7 @@ export default function NotificationsPage() {
                     onChange={value=>update(fields.headline,value)} maxLength={120}/>
                   <MessageField label="Email message" name={String(fields.message)} value={String(settings[fields.message])}
                     onChange={value=>update(fields.message,value)} maxLength={500}
-                    hint="Available variables are replaced with Shopify customer, credit and order details."/>
+                    hint="Available variables are filled with customer, credit and order details."/>
                   <div className="re-variables">{tokens.map(token=><code key={token}>{token}</code>)}</div>
                   <Field label="Button text" name={String(fields.cta)} value={String(settings[fields.cta])}
                     onChange={value=>update(fields.cta,value)} maxLength={40}/>
@@ -361,7 +364,7 @@ export default function NotificationsPage() {
                   {templateType==="expiry"?(
                     <div className="re-reminders">
                       <div className="re-reminder-toggle">
-                        <div><strong>Expiry reminders</strong><p>Only sent when Shopify confirms the credit is still available.</p></div>
+                        <div><strong>Expiry reminders</strong><p>Only sent while the remaining credit is still available.</p></div>
                         <label className="re-switch" aria-label="Enable expiry reminders">
                           <input type="checkbox" checked={settings.expiryReminderEnabled}
                             disabled={!settings.emailNotificationsEnabled}
@@ -480,7 +483,7 @@ export default function NotificationsPage() {
                 <div className={"re-email"+(device==="mobile"?" re-email--mobile":"")}>
                   <div className="re-email-brand">
                     {settings.logoUrl&&/^https:\/\//i.test(settings.logoUrl)?<img src={settings.logoUrl} alt="Store logo"/>:<span className="re-brand-mark">P</span>}
-                    <strong>{settings.senderName||"Pikmora Perks"}</strong>
+                    <strong>{settings.senderName||PREVIEW_VALUES.shop_name}</strong>
                   </div>
                   <div className="re-email-main">
                     <span className="re-gift" aria-hidden="true">♧</span>
@@ -491,17 +494,16 @@ export default function NotificationsPage() {
                       <>
                         <div className="re-email-summary">
                           <div><span>Store credit added</span><strong>{PREVIEW_VALUES.credit_amount}</strong></div>
-                          <div><span>Current Shopify Store Credit balance</span><strong>{PREVIEW_VALUES.store_credit_balance}</strong></div>
+                          <div><span>Current store credit balance</span><strong>{PREVIEW_VALUES.store_credit_balance}</strong></div>
                           <div><span>Use this reward by</span><strong>{PREVIEW_VALUES.expiry_date}</strong></div>
                         </div>
-                        <p className="re-redeem-note">Your credit is ready for your next checkout. Find something you love and put your reward towards it before it expires.</p>
                       </>
                     ):null}
                     <span className="re-cta" style={{background:settings.accentColor}}>{preview.button||"Shop now"}</span>
                   </div>
-                  <div className="re-email-foot">{settings.footerText||"You received this email because your store credit account was updated."}<br/>Store credit is managed securely by Shopify.</div>
+                  <div className="re-email-foot">{settings.footerText||"You received this email because a reward was added to your account."}</div>
                 </div>
-                <p className="re-preview-note">Preview updates instantly. Actual amounts, remaining balances and dates come from Shopify when an email is sent.</p>
+                <p className="re-preview-note">Preview updates instantly. Live amounts, balances and expiry dates are added when the email is sent.</p>
               </>
             ):(
               <div className="re-native-preview">
