@@ -63,6 +63,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       shop,
       shopName: shopMetadata.storeName,
       currencyCode: shopMetadata.currencyCode,
+      storeTimezone: shopMetadata.ianaTimezone,
       settings: settings as unknown as Record<string, unknown>,
       recipient,
       type,
