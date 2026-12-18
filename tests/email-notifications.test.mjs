@@ -158,7 +158,7 @@ test("credit-issued notification is provider-accepted with a stable key and even
     assert.deepEqual(requests[0].body.tags, [{ name: "pikmora_notification_id", value: notification.id }]);
     assert.match(requests[0].body.text, /added \$25\.00 to your store credit balance/);
     assert.match(requests[0].body.text, /Current store credit balance: \$33\.00/);
-    assert.match(requests[0].body.text, /Use this reward by: February 1, 2027 at 12:00 AM \(UTC\)/);
+    assert.match(requests[0].body.text, /Valid until: February 1, 2027 at 12:00 AM \(UTC\)/);
     assert.match(requests[0].body.html, /Current store credit balance/);
     assert.match(requests[0].body.html, /February 1, 2027 at 12:00 AM \(UTC\)/);
     assert.match(requests[0].body.html, /A little extra for your next order/);
