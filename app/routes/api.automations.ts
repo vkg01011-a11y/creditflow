@@ -699,7 +699,7 @@ export const loader = async ({
     orderBy: [
       { archivedAt: "asc" },
       { priority: "asc" },
-      { createdAt: "desc" },
+      { createdAt: "asc" },
     ],
   });
 
