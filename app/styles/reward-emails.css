@@ -51,7 +51,7 @@
 .re-email-summary span{color:#72677f;font-size:10px;line-height:1.4}
 .re-email-summary strong{color:#24133f;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
 .re-email-summary>div:first-child strong{font-size:23px}
-.re-redeem-note{max-width:430px;margin:0 auto 20px;color:#6b6175;font-size:11px;line-height:1.55}
+
 .re-email--mobile .re-email-summary strong{font-size:14px}
 .re-email--mobile .re-email-summary>div:first-child strong{font-size:21px}
 .re-native-preview{min-height:290px;display:grid;align-content:center;justify-items:center;gap:10px;padding:22px;border:1px dashed #ddd8e8;border-radius:10px;background:#fbfaff;text-align:center}
