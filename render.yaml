@@ -74,4 +74,10 @@ databases:
     region: singapore
     plan: 0.1c-256mb
     diskSizeGB: 5
-    ipAllowList: []
+    ipAllowList:
+      - source: 216.24.60.108/32
+        description: Render MCP connector access 1
+      - source: 216.24.60.109/32
+        description: Render MCP connector access 2
+      - source: 216.24.60.110/32
+        description: Render MCP connector access 3
