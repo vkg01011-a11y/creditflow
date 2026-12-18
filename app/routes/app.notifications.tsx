@@ -7,7 +7,12 @@ import "../styles/reward-emails.css";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getBillingStatus, getPlanSelectionUrl, hasDeveloperEmailTestAccess } from "../services/billing.server";
-import { DEFAULT_ISSUED_MESSAGE, LEGACY_DEFAULT_ISSUED_MESSAGE } from "../domain/email-template.mjs";
+import {
+  DEFAULTS,
+  DEFAULT_ISSUED_MESSAGE,
+  LEGACY_DEFAULT_ISSUED_MESSAGE,
+  PREVIOUS_DEFAULT_ISSUED_MESSAGE,
+} from "../domain/email-template.mjs";
 import {
   hasExpiryReminderScheduleChanged,
   expiryScanResetFields,
@@ -50,10 +55,10 @@ const DEFAULT_SETTINGS: Settings = {
   replyToEmail: "",
   logoUrl: "",
   accentColor: "#6D28D9",
-  issuedSubject: "A little something for your next order",
-  issuedHeadline: "You've got store credit!",
+  issuedSubject: DEFAULTS.issuedSubject,
+  issuedHeadline: DEFAULTS.issuedHeadline,
   issuedMessage: DEFAULT_ISSUED_MESSAGE,
-  issuedCtaLabel: "Shop now",
+  issuedCtaLabel: DEFAULTS.issuedCtaLabel,
   expirySubject: "Your store credit is about to expire",
   expiryHeadline: "A little reminder before it expires",
   expiryMessage: "You still have {{ remaining_amount }} in store credit. Use it before {{ expiry_date }}.",
@@ -78,7 +83,8 @@ const TEMPLATE_FIELDS: Record<TemplateType,{subject:keyof Settings;headline:keyo
 };
 const PREVIEW_VALUES = {
   shop_name:"Your Store", customer_first_name:"John", credit_amount:"₹500",
-  remaining_amount:"₹180", expiry_date:"30 November 2026",
+  store_credit_balance:"₹1,250", remaining_amount:"₹180",
+  expiry_date:"January 17, 2027 at 06:26 PM (IST)",
   reward_reason:"your recent order #1001", reversed_amount:"₹50", refund_reference:"#1001",
 };
 
@@ -105,10 +111,10 @@ function serializeSettings(stored: Awaited<ReturnType<typeof db.emailNotificatio
     expiryReminderDays:days,
     senderName:stored.senderName??"", replyToEmail:stored.replyToEmail??"", logoUrl:stored.logoUrl??"",
     accentColor:stored.accentColor,
-    issuedSubject:stored.issuedSubject,
-    issuedHeadline:stored.issuedHeadline,
-    issuedMessage:stored.issuedMessage===LEGACY_DEFAULT_ISSUED_MESSAGE?DEFAULT_ISSUED_MESSAGE:stored.issuedMessage,
-    issuedCtaLabel:stored.issuedCtaLabel,
+    issuedSubject:stored.issuedSubject==="A little something for your next order"?DEFAULTS.issuedSubject:stored.issuedSubject,
+    issuedHeadline:stored.issuedHeadline==="You've got store credit!"?DEFAULTS.issuedHeadline:stored.issuedHeadline,
+    issuedMessage:[LEGACY_DEFAULT_ISSUED_MESSAGE,PREVIOUS_DEFAULT_ISSUED_MESSAGE].includes(stored.issuedMessage)?DEFAULT_ISSUED_MESSAGE:stored.issuedMessage,
+    issuedCtaLabel:stored.issuedCtaLabel==="Shop now"?DEFAULTS.issuedCtaLabel:stored.issuedCtaLabel,
     expirySubject:stored.expirySubject, expiryHeadline:stored.expiryHeadline,
     expiryMessage:stored.expiryMessage, expiryCtaLabel:stored.expiryCtaLabel,
     reversalSubject:stored.reversalSubject, reversalHeadline:stored.reversalHeadline,
@@ -265,7 +271,7 @@ export default function NotificationsPage() {
     : ["issued","expiry","reversed"];
   const label=templateType==="issued"?"Credit issued":templateType==="expiry"?"Expiry reminder":"Refund adjustment";
   const tokens=templateType==="issued"
-    ? ["{{ shop_name }}","{{ customer_first_name }}","{{ credit_amount }}","{{ reward_reason }}"]
+    ? ["{{ shop_name }}","{{ customer_first_name }}","{{ credit_amount }}","{{ store_credit_balance }}","{{ expiry_date }}","{{ reward_reason }}"]
     : templateType==="expiry"
       ? ["{{ shop_name }}","{{ customer_first_name }}","{{ remaining_amount }}","{{ expiry_date }}"]
       : ["{{ shop_name }}","{{ customer_first_name }}","{{ reversed_amount }}","{{ refund_reference }}"];
@@ -323,7 +329,9 @@ export default function NotificationsPage() {
                   </select>
                 </label>
                 <div className="re-mode-note"><span className="re-info-icon" aria-hidden="true">i</span>
-                  <span>Choose Shopify&apos;s email or your custom one — not both.</span>
+                  <span>{settings.issuedEmailMode==="CREDITFLOW_CUSTOM"
+                    ? "Customers receive both the Shopify-native store-credit confirmation and your custom branded CreditFlow email."
+                    : "Customers receive Shopify&apos;s standard store-credit confirmation email."}</span>
                 </div>
                 {!settings.emailNotificationsEnabled?<p className="re-hint">Email notifications are paused. Your selected mode and saved templates are retained.</p>:null}
               </section>
@@ -479,6 +487,16 @@ export default function NotificationsPage() {
                     <h4>{preview.headline}</h4>
                     <p className="re-greeting">Hi John,</p>
                     <p className="re-message">{preview.message}</p>
+                    {templateType==="issued"?(
+                      <>
+                        <div className="re-email-summary">
+                          <div><span>Store credit added</span><strong>{PREVIEW_VALUES.credit_amount}</strong></div>
+                          <div><span>Current Shopify Store Credit balance</span><strong>{PREVIEW_VALUES.store_credit_balance}</strong></div>
+                          <div><span>Use this reward by</span><strong>{PREVIEW_VALUES.expiry_date}</strong></div>
+                        </div>
+                        <p className="re-redeem-note">Your credit is ready for your next checkout. Find something you love and put your reward towards it before it expires.</p>
+                      </>
+                    ):null}
                     <span className="re-cta" style={{background:settings.accentColor}}>{preview.button||"Shop now"}</span>
                   </div>
                   <div className="re-email-foot">{settings.footerText||"You received this email because your store credit account was updated."}<br/>Store credit is managed securely by Shopify.</div>
