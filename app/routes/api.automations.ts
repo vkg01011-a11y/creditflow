@@ -745,6 +745,71 @@ export const action = async ({
     const ruleId = () =>
       requiredText(body.ruleId, "ruleId", 100);
 
+    // Reorder every non-archived reward for this shop. The server validates
+    // the complete set and assigns dense, unique priorities atomically so the
+    // reward list and the evaluator always use the same order.
+    if (operation === "reorder") {
+      if (!Array.isArray(body.ruleIds) || body.ruleIds.length > 500) {
+        return Response.json(
+          { error: "A valid list of reward IDs is required." },
+          { status: 400 },
+        );
+      }
+
+      const ruleIds = body.ruleIds.map((value) =>
+        typeof value === "string" ? value.trim() : "",
+      );
+      if (
+        ruleIds.some((id) => !id || id.length > 100) ||
+        new Set(ruleIds).size !== ruleIds.length
+      ) {
+        return Response.json(
+          { error: "Reward IDs must be unique, valid text values." },
+          { status: 400 },
+        );
+      }
+
+      const reordered = await db.$transaction(async (tx) => {
+        const currentRules = await tx.automationRule.findMany({
+          where: { shop, archivedAt: null },
+          select: { id: true },
+        });
+        const currentIds = new Set(currentRules.map((rule) => rule.id));
+
+        if (
+          ruleIds.length !== currentRules.length ||
+          ruleIds.some((id) => !currentIds.has(id))
+        ) {
+          return { status: "STALE" as const };
+        }
+
+        for (const [index, id] of ruleIds.entries()) {
+          const updated = await tx.automationRule.updateMany({
+            where: { id, shop, archivedAt: null },
+            data: { priority: index + 1 },
+          });
+          if (updated.count !== 1) {
+            return { status: "STALE" as const };
+          }
+        }
+
+        return { status: "UPDATED" as const, count: ruleIds.length };
+      });
+
+      if (reordered.status === "STALE") {
+        return Response.json(
+          { error: "The reward list changed. Refresh the page and try again." },
+          { status: 409 },
+        );
+      }
+
+      return Response.json({
+        success: true,
+        operation,
+        reorderedCount: reordered.count,
+      });
+    }
+
     // Enable / pause
     if (operation === "toggle") {
       const id = ruleId();
