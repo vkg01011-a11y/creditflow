@@ -1,19 +1,21 @@
-export const DEFAULT_ISSUED_MESSAGE = "We've added {{ credit_amount }} to your Shopify Store Credit as a reward for {{ reward_reason }}. Your reward is ready to use at checkout. Browse the store, find something you love, and redeem your credit on your next order.";
+export const DEFAULT_ISSUED_MESSAGE = "We've added {{ credit_amount }} to your store credit balance as a reward for {{ reward_reason }}. Enjoy it on your next order.";
 export const LEGACY_DEFAULT_ISSUED_MESSAGE = "Thank you for shopping with {{ shop_name }}. We've added {{ credit_amount }} to your store credit account.";
 export const PREVIOUS_DEFAULT_ISSUED_MESSAGE = "Thank you for shopping with {{ shop_name }}. We've added {{ credit_amount }} to your store credit account as a reward for {{ reward_reason }}.";
+export const PLATFORM_DEFAULT_ISSUED_MESSAGE = "We've added {{ credit_amount }} to your Shopify Store Credit as a reward for {{ reward_reason }}. Your reward is ready to use at checkout. Browse the store, find something you love, and redeem your credit on your next order.";
+export const PLATFORM_DEFAULT_REVERSAL_MESSAGE = "We adjusted {{ reversed_amount }} from your Shopify Store Credit after refund {{ refund_reference }}. Any remaining Store Credit is still available in Shopify.";
 
 const DEFAULTS = {
-  issuedSubject: "Your {{ credit_amount }} store credit is ready to use",
+  issuedSubject: "Your {{ credit_amount }} reward is ready",
   issuedHeadline: "A little extra for your next order",
   issuedMessage: DEFAULT_ISSUED_MESSAGE,
-  issuedCtaLabel: "Shop & use my credit",
+  issuedCtaLabel: "Shop with your credit",
   expirySubject: "Your store credit is about to expire",
   expiryHeadline: "A little reminder before it expires",
   expiryMessage: "You still have {{ remaining_amount }} in store credit. Use it before {{ expiry_date }}.",
   expiryCtaLabel: "Use my credit",
   reversalSubject: "Your store credit was adjusted after a refund",
   reversalHeadline: "Your reward credit was adjusted",
-  reversalMessage: "We adjusted {{ reversed_amount }} from your Shopify Store Credit after refund {{ refund_reference }}. Any remaining Store Credit is still available in Shopify.",
+  reversalMessage: "We adjusted {{ reversed_amount }} from your store credit after refund {{ refund_reference }}. Any remaining credit is still available to use.",
   reversalCtaLabel: "Continue shopping",
   accentColor: "#5B21B6",
 };
@@ -81,11 +83,15 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
   const headlineTemplate = settings[prefix + "Headline"]
     || DEFAULTS[prefix + "Headline"];
   const configuredMessage = settings[prefix + "Message"];
-  const messageTemplate = issued &&
-    (configuredMessage === LEGACY_DEFAULT_ISSUED_MESSAGE ||
-     configuredMessage === PREVIOUS_DEFAULT_ISSUED_MESSAGE)
-    ? DEFAULT_ISSUED_MESSAGE
-    : configuredMessage || DEFAULTS[prefix + "Message"];
+  const messageTemplate =
+    (issued && [
+      LEGACY_DEFAULT_ISSUED_MESSAGE,
+      PREVIOUS_DEFAULT_ISSUED_MESSAGE,
+      PLATFORM_DEFAULT_ISSUED_MESSAGE,
+    ].includes(configuredMessage)) ||
+    (type === "reversed" && configuredMessage === PLATFORM_DEFAULT_REVERSAL_MESSAGE)
+      ? DEFAULTS[prefix + "Message"]
+      : configuredMessage || DEFAULTS[prefix + "Message"];
   const ctaLabel = settings[prefix + "CtaLabel"]
     || DEFAULTS[prefix + "CtaLabel"];
 
@@ -124,24 +130,23 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     : "Hello,";
   const issueSummary = issued
     ? [
-        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:430px;margin:0 auto 24px;background:#faf8ff;border:1px solid #e9e1f8;border-radius:12px;">',
-        '<tr><td style="padding:17px 18px 13px;text-align:left;border-bottom:1px solid #ebe5f5;">',
-        '<div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#7a6b98;font-weight:700;margin-bottom:6px;">Store credit added</div>',
-        '<div style="font-size:26px;line-height:1.2;font-weight:700;color:#24133f;">' + escapeHtml(data.creditAmount ?? "") + '</div>',
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:430px;margin:0 auto 18px;background:#faf9fd;border:1px solid #ece7f5;border-radius:10px;">',
+        '<tr><td style="padding:13px 16px 10px;text-align:left;border-bottom:1px solid #ebe7f1;">',
+        '<div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#7a6b98;font-weight:700;margin-bottom:4px;">Reward added</div>',
+        '<div style="font-size:24px;line-height:1.2;font-weight:700;color:#24133f;">' + escapeHtml(data.creditAmount ?? "") + '</div>',
         '</td></tr>',
-        '<tr><td style="padding:13px 18px;text-align:left;border-bottom:1px solid #ebe5f5;">',
-        '<div style="font-size:12px;color:#72677f;margin-bottom:4px;">Your current Shopify Store Credit balance</div>',
-        '<div style="font-size:19px;line-height:1.3;font-weight:700;color:#24133f;">' + escapeHtml(data.storeCreditBalance || "View your Shopify account") + '</div>',
+        '<tr><td style="padding:9px 16px;text-align:left;border-bottom:1px solid #ebe7f1;">',
+        '<div style="font-size:11px;color:#72677f;margin-bottom:3px;">Current store credit balance</div>',
+        '<div style="font-size:17px;line-height:1.25;font-weight:700;color:#24133f;">' + escapeHtml(data.storeCreditBalance || "View your account") + '</div>',
         '</td></tr>',
-        '<tr><td style="padding:13px 18px 16px;text-align:left;">',
-        '<div style="font-size:12px;color:#72677f;margin-bottom:4px;">Use this reward by</div>',
-        '<div style="font-size:14px;line-height:1.5;font-weight:700;color:#24133f;">' + escapeHtml(data.expiryDate || "No expiry date") + '</div>',
+        '<tr><td style="padding:9px 16px 12px;text-align:left;">',
+        '<div style="font-size:11px;color:#72677f;margin-bottom:3px;">Valid until</div>',
+        '<div style="font-size:13px;line-height:1.4;font-weight:700;color:#24133f;">' + escapeHtml(data.expiryDate || "No expiry date") + '</div>',
         '</td></tr></table>',
-        '<div style="max-width:430px;margin:0 auto 22px;font-size:13px;line-height:1.65;color:#6b6175;">Your credit is ready for your next checkout. Find something you love and put your reward towards it before it expires.</div>',
       ].join("")
     : "";
   const footerText = settings.footerText ||
-    ["You received this transactional email because", data.shopName ?? "this store", "updated your Shopify Store Credit."].join(" ");
+    "You’re receiving this email because a reward was added to your account.";
   const footer = escapeHtml(footerText);
 
   const html = [
@@ -161,7 +166,7 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     issueSummary,
     button,
     '</td></tr>',
-    '<tr><td style="background:#f9fbfa;padding:20px 28px;text-align:center;color:#7a8780;font-size:11px;line-height:1.6;">' + footer + '<br><span>Store credit is managed securely by Shopify.</span><br><span style="color:#6d28d9;font-weight:700;">Pikmora Perks</span><span> · Rewards. Retention. Repeat.</span></td></tr>',
+    '<tr><td style="background:#f9fbfa;padding:14px 22px;text-align:center;color:#7a8780;font-size:10px;line-height:1.5;">' + footer + '</td></tr>',
     '</table></td></tr></table></body></html>',
   ].join("");
 
@@ -175,9 +180,8 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     "",
     ...(issued ? [
       "Reward added: " + String(data.creditAmount ?? ""),
-      "Your current Shopify Store Credit balance: " + String(data.storeCreditBalance || "View your Shopify account"),
-      "Use this reward by: " + String(data.expiryDate || "No expiry date"),
-      "Your credit is ready for your next checkout. Find something you love and put your reward towards it before it expires.",
+      "Current store credit balance: " + String(data.storeCreditBalance || "View your account"),
+      "Valid until: " + String(data.expiryDate || "No expiry date"),
       "",
     ] : []),
     ctaUrl ? ctaLabel + ": " + ctaUrl : "",
