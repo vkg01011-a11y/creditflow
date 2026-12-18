@@ -177,7 +177,12 @@ test("adds the fulfilled order as the reward reason while upgrading the legacy d
 test("upgrades previously saved platform-branded defaults to concise white-label copy", () => {
   const result = renderCreditEmail({
     type: "issued",
-    settings: { issuedMessage: PLATFORM_DEFAULT_ISSUED_MESSAGE },
+    settings: {
+      issuedSubject: "Your {{ credit_amount }} store credit is ready to use",
+      issuedHeadline: "You've got store credit!",
+      issuedMessage: PLATFORM_DEFAULT_ISSUED_MESSAGE,
+      issuedCtaLabel: "Shop & use my credit",
+    },
     data: {
       shopName: "North Store",
       creditAmount: "$25.00",
@@ -189,6 +194,9 @@ test("upgrades previously saved platform-branded defaults to concise white-label
   });
 
   assert.match(result.text, /\$25\.00/);
+  assert.equal(result.subject, "Your $25.00 reward is ready");
+  assert.match(result.html, /A little extra for your next order/);
+  assert.match(result.html, /Shop with your credit/);
   assert.match(result.text, /Current store credit balance/);
   assert.doesNotMatch(result.html, /Shopify|Pikmora Perks/i);
   assert.doesNotMatch(result.text, /Shopify|Pikmora Perks/i);
