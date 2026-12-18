@@ -2370,10 +2370,26 @@ export default function AutomationsPage() {
           .cfa-list { border-color:#e3e5e7; border-radius:10px; }
           .cfa-list-head { padding:14px 16px; }
           .cfa-list-title { color:#202124; font-size:13px; }
+          .cfa-list-meta { display:grid; justify-items:end; gap:4px; text-align:right; }
           .cfa-muted { color:#777c82; font-size:11px; }
+          .cfa-priority-hint { color:#74707d; font-size:10px; line-height:1.4; }
           .cfa-table { min-width:0; font-size:12px; }
           .cfa-table th { padding:11px 14px; background:#f8f8f9; color:#6f7379; font-size:10px; }
           .cfa-table td { padding:14px; color:#41464d; font-size:12px; }
+          .cfa-priority-cell { display:flex; align-items:center; gap:7px; min-width:150px; white-space:nowrap; }
+          .cfa-priority-handle { display:grid; width:27px; height:29px; flex:0 0 27px; place-items:center; padding:0; border:1px solid #e0dbea; border-radius:7px; background:#faf9fd; color:#70677f; font-size:17px; line-height:1; cursor:grab; }
+          .cfa-priority-handle:active { cursor:grabbing; }
+          .cfa-priority-handle:disabled { opacity:.4; cursor:not-allowed; }
+          .cfa-priority-value { display:inline-flex; align-items:center; min-height:25px; padding:4px 8px; border:1px solid #e8e2f5; border-radius:20px; background:#f7f4fd; color:#5239a0; font-size:10px; font-weight:700; }
+          .cfa-priority-moves { display:inline-flex; gap:3px; }
+          .cfa-priority-moves button { width:23px; height:25px; padding:0; border:1px solid #e3e2e7; border-radius:6px; background:#fff; color:#58545f; font-size:13px; cursor:pointer; }
+          .cfa-priority-moves button:hover:not(:disabled) { border-color:#b9a9e7; background:#f8f6ff; color:#5239a0; }
+          .cfa-priority-moves button:disabled { opacity:.3; cursor:not-allowed; }
+          .cfa-priority-archived { color:#8b8f95; font-size:10px; }
+          .cfa-rule-row { transition:background .12s,opacity .12s; }
+          .cfa-rule-row--dragging { opacity:.48; }
+          .cfa-rule-row--drop-target td { border-top:2px solid #6847ca; background:#faf8ff; }
+
           .cfa-rule-name { color:#272a30; font-size:12px; font-weight:650; }
           .cfa-rule-name-link { display:inline; padding:0; border:0; background:transparent; text-align:left; cursor:pointer; }
           .cfa-rule-name-link:hover { color:#5b36c8; text-decoration:underline; }
