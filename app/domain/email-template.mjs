@@ -78,10 +78,18 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
 
   const issued = type === "issued";
   const prefix = type === "issued" ? "issued" : type === "expiring" ? "expiry" : "reversal";
-  const subjectTemplate = settings[prefix + "Subject"]
-    || DEFAULTS[prefix + "Subject"];
-  const headlineTemplate = settings[prefix + "Headline"]
-    || DEFAULTS[prefix + "Headline"];
+  const configuredSubject = settings[prefix + "Subject"];
+  const configuredHeadline = settings[prefix + "Headline"];
+  const configuredCtaLabel = settings[prefix + "CtaLabel"];
+  const subjectTemplate = issued && [
+    "A little something for your next order",
+    "Your {{ credit_amount }} store credit is ready to use",
+  ].includes(configuredSubject)
+    ? DEFAULTS.issuedSubject
+    : configuredSubject || DEFAULTS[prefix + "Subject"];
+  const headlineTemplate = issued && configuredHeadline === "You've got store credit!"
+    ? DEFAULTS.issuedHeadline
+    : configuredHeadline || DEFAULTS[prefix + "Headline"];
   const configuredMessage = settings[prefix + "Message"];
   const messageTemplate =
     (issued && [
@@ -92,8 +100,12 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     (type === "reversed" && configuredMessage === PLATFORM_DEFAULT_REVERSAL_MESSAGE)
       ? DEFAULTS[prefix + "Message"]
       : configuredMessage || DEFAULTS[prefix + "Message"];
-  const ctaLabel = settings[prefix + "CtaLabel"]
-    || DEFAULTS[prefix + "CtaLabel"];
+  const ctaLabel = issued && [
+    "Shop now",
+    "Shop & use my credit",
+  ].includes(configuredCtaLabel)
+    ? DEFAULTS.issuedCtaLabel
+    : configuredCtaLabel || DEFAULTS[prefix + "CtaLabel"];
 
   const values = {
     shop_name: data.shopName ?? "",
