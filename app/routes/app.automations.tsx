@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { DragEvent } from "react";
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useFetcher, useLoaderData, useRevalidator } from "react-router";
 
@@ -256,7 +257,14 @@ function emptyConditions(): ConditionGroup {
   };
 }
 
-function initialForm(timeZone = "UTC"): FormState {
+function nextRulePriority(rules: Rule[]) {
+  const current = rules
+    .filter((rule) => !rule.archivedAt)
+    .reduce((maximum, rule) => Math.max(maximum, rule.priority), 0);
+  return String(Math.min(current + 1, 100000));
+}
+
+function initialForm(timeZone = "UTC", priority = "100"): FormState {
   return {
     name: "",
     description: "",
@@ -277,7 +285,7 @@ function initialForm(timeZone = "UTC"): FormState {
     requirePrepaid: false,
     expiryDays: "90",
     notifyCustomer: true,
-    priority: "100",
+    priority,
   };
 }
 
@@ -501,7 +509,9 @@ export default function AutomationsPage() {
   const [sampleOrderSubtotal, setSampleOrderSubtotal] = useState("25000");
   const [sampleEligibleSubtotal, setSampleEligibleSubtotal] = useState("10000");
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState<FormState>(() => initialForm(data.timeZone));
+  const [form, setForm] = useState<FormState>(() =>
+    initialForm(data.timeZone, nextRulePriority(data.rules)),
+  );
   const [filter, setFilter] = useState<Filter>("ALL");
   const [search, setSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
@@ -519,6 +529,8 @@ export default function AutomationsPage() {
   const [hasMoreCollections, setHasMoreCollections] = useState(false);
   const [collectionError, setCollectionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [draggingRuleId, setDraggingRuleId] = useState<string | null>(null);
+  const [dragOverRuleId, setDragOverRuleId] = useState<string | null>(null);
   const pendingActionResponseRef = useRef(false);
 
   const busy = fetcher.state !== "idle";
@@ -641,6 +653,16 @@ export default function AutomationsPage() {
     });
   }, [data.rules, filter, search]);
 
+  const reorderableRules = useMemo(
+    () => data.rules.filter((rule) => !rule.archivedAt),
+    [data.rules],
+  );
+  const canReorderRules =
+    filter === "ALL" && search.trim() === "" && reorderableRules.length > 1;
+  const priorityPositionByRuleId = new Map(
+    reorderableRules.map((rule, index) => [rule.id, index + 1]),
+  );
+
   useEffect(() => {
     // Fetchers retain their last response after an action completes. Only
     // consume a response when this page has explicitly submitted a new action;
@@ -685,6 +707,7 @@ export default function AutomationsPage() {
       const messages: Record<string, string> = {
         create: "Reward saved as paused. Review it, then activate it when ready.",
         update: "Reward updated. Changes apply to future order evaluations.",
+        reorder: "Reward priority updated. Future evaluations will follow this order.",
         toggle: "Reward status updated.",
         duplicate: "A paused copy of the reward was created.",
         archive: "Reward archived.",
@@ -709,13 +732,61 @@ export default function AutomationsPage() {
       ) {
         setBuilderOpen(false);
         setEditingRuleId(null);
-        setForm(initialForm(data.timeZone));
+        setForm(initialForm(data.timeZone, nextRulePriority(data.rules)));
         setStep(1);
       }
 
       revalidate();
     }
   }, [builderOpen, data.timeZone, fetcher.data, fetcher.state, revalidate]);
+
+  function moveRule(ruleId: string, offset: -1 | 1) {
+    if (!canReorderRules || busy) return;
+    const orderedIds = reorderableRules.map((rule) => rule.id);
+    const currentIndex = orderedIds.indexOf(ruleId);
+    const targetIndex = currentIndex + offset;
+    if (
+      currentIndex < 0 ||
+      targetIndex < 0 ||
+      targetIndex >= orderedIds.length
+    ) return;
+
+    const [movedId] = orderedIds.splice(currentIndex, 1);
+    orderedIds.splice(targetIndex, 0, movedId);
+    setDraggingRuleId(null);
+    setDragOverRuleId(null);
+    sendOperation({ operation: "reorder", ruleIds: orderedIds });
+  }
+
+  function handleRuleDragStart(event: DragEvent<HTMLButtonElement>, ruleId: string) {
+    if (!canReorderRules || busy) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", ruleId);
+    setDraggingRuleId(ruleId);
+  }
+
+  function handleRuleDrop(event: DragEvent<HTMLTableRowElement>, targetRuleId: string) {
+    event.preventDefault();
+    const sourceRuleId =
+      draggingRuleId || event.dataTransfer.getData("text/plain");
+    setDraggingRuleId(null);
+    setDragOverRuleId(null);
+    if (!canReorderRules || busy || !sourceRuleId || sourceRuleId === targetRuleId) {
+      return;
+    }
+
+    const orderedIds = reorderableRules.map((rule) => rule.id);
+    const sourceIndex = orderedIds.indexOf(sourceRuleId);
+    const targetIndex = orderedIds.indexOf(targetRuleId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+
+    const [movedId] = orderedIds.splice(sourceIndex, 1);
+    orderedIds.splice(targetIndex, 0, movedId);
+    sendOperation({ operation: "reorder", ruleIds: orderedIds });
+  }
 
   function sendOperation(payload: Record<string, unknown>) {
     if (fetcher.state !== "idle") return;
