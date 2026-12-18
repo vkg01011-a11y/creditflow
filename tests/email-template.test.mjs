@@ -64,7 +64,7 @@ test("issued email highlights the reward, current balance, expiry and redemption
   assert.match(result.html, /Shop with your credit/);
   assert.match(result.text, /Reward added: ₹500\.00/);
   assert.match(result.text, /Current store credit balance: ₹1,250\.00/);
-  assert.match(result.text, /Use this reward by: January 17, 2027 at 06:26 PM \(IST\)/);
+  assert.match(result.text, /Valid until: January 17, 2027 at 06:26 PM \(IST\)/);
   assert.match(result.text, /Enjoy it on your next order/i);
   assert.doesNotMatch(result.html, /Shopify|Pikmora Perks/i);
   assert.doesNotMatch(result.text, /Shopify|Pikmora Perks/i);
@@ -83,7 +83,7 @@ test("issued email clearly labels rewards without an expiry date", () => {
   });
 
   assert.match(result.html, /No expiry date/);
-  assert.match(result.text, /Use this reward by: No expiry date/);
+  assert.match(result.text, /Valid until: No expiry date/);
 });
 
 test("escapes merchant text and untrusted customer values", () => {
