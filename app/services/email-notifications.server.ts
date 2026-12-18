@@ -358,6 +358,7 @@ export async function sendCreditEmailPreview({
   shop,
   shopName,
   currencyCode,
+  storeTimezone,
   settings,
   recipient,
   type,
@@ -366,6 +367,7 @@ export async function sendCreditEmailPreview({
   shop: string;
   shopName: string;
   currencyCode: string;
+  storeTimezone?: string | null;
   settings: Record<string, unknown>;
   recipient: string;
   type: "issued" | "expiring" | "reversed";
@@ -379,8 +381,9 @@ export async function sendCreditEmailPreview({
       shopName,
       customerFirstName: "Alex",
       creditAmount: formatMoney("25", currencyCode),
+      storeCreditBalance: formatMoney("125", currencyCode),
       remainingAmount: formatMoney("25", currencyCode),
-      expiryDate: formatExpiryDate(expiresAt.toISOString()),
+      expiryDate: formatExpiryDate(expiresAt.toISOString(), storeTimezone),
       reversedAmount: formatMoney("5", currencyCode),
       refundReference: "#1001",
       shopUrl: "https://" + shop,
