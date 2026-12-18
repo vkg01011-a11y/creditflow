@@ -55,12 +55,12 @@ test("issued email highlights the reward, current balance, expiry and redemption
   });
 
   assert.match(result.subject, /₹500\.00/);
-  assert.match(result.html, /Store credit added/);
+  assert.match(result.html, /Reward added/);
   assert.match(result.html, /₹500\.00/);
   assert.match(result.html, /Current store credit balance/);
   assert.match(result.html, /₹1,250\.00/);
   assert.match(result.html, /January 17, 2027 at 06:26 PM \(IST\)/);
-  assert.match(result.html, /Shop &amp; use my credit/);
+  assert.match(result.html, /Shop with your credit/);
   assert.match(result.text, /Reward added: ₹500\.00/);
   assert.match(result.text, /Current store credit balance: ₹1,250\.00/);
   assert.match(result.text, /Use this reward by: January 17, 2027 at 06:26 PM \(IST\)/);
