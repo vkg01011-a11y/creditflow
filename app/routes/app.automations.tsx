@@ -738,7 +738,7 @@ export default function AutomationsPage() {
 
       revalidate();
     }
-  }, [builderOpen, data.timeZone, fetcher.data, fetcher.state, revalidate]);
+  }, [builderOpen, data.rules, data.timeZone, fetcher.data, fetcher.state, revalidate]);
 
   function moveRule(ruleId: string, offset: -1 | 1) {
     if (!canReorderRules || busy) return;
@@ -898,7 +898,7 @@ export default function AutomationsPage() {
     setSampleEligibleSubtotal("10000");
     setSelectedProducts([]);
     setSelectedCollections([]);
-    setForm(initialForm(data.timeZone));
+    setForm(initialForm(data.timeZone, nextRulePriority(data.rules)));
     setEditingRuleId(null);
     setStep(1);
     setNotice(null);
@@ -1110,7 +1110,7 @@ export default function AutomationsPage() {
   function applyScratchTemplate() {
     clearBuilderValidation();
     setSelectedTemplateId("scratch");
-    setForm(initialForm(data.timeZone));
+    setForm(initialForm(data.timeZone, nextRulePriority(data.rules)));
     setSelectedProducts([]);
     setSelectedCollections([]);
     setNotice(null);
