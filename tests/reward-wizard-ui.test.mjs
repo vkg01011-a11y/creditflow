@@ -62,6 +62,7 @@ test("reward list shows priority and supports drag-and-drop plus accessible move
   assert.ok(route.includes('Move " + rule.name + " down'));
   assert.ok(route.includes("Clear search and choose All to reorder reward priorities."));
   assert.ok(route.includes('operation: "reorder", ruleIds: orderedIds'));
+  assert.ok(route.includes('{ createdAt: "asc" },'), "UI tie-break must match evaluator priority order");
 });
 
 test("priority reorder is shop-scoped, complete-list validated and persisted atomically", () => {
@@ -71,4 +72,5 @@ test("priority reorder is shop-scoped, complete-list validated and persisted ato
   assert.ok(api.includes("new Set(ruleIds)"));
   assert.ok(api.includes("data: { priority: index + 1 }"));
   assert.ok(api.includes("db.$transaction(async (tx)"));
+  assert.ok(api.includes('{ createdAt: "asc" },'), "API list tie-break must match evaluator priority order");
 });
