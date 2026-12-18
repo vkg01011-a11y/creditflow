@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { LEGACY_DEFAULT_ISSUED_MESSAGE, renderCreditEmail } from "../app/domain/email-template.mjs";
+import {
+  LEGACY_DEFAULT_ISSUED_MESSAGE,
+  PLATFORM_DEFAULT_ISSUED_MESSAGE,
+  PLATFORM_DEFAULT_REVERSAL_MESSAGE,
+  renderCreditEmail,
+} from "../app/domain/email-template.mjs";
 
 const settings = {
   issuedSubject: "You earned {{ credit_amount }} at {{ shop_name }}",
@@ -34,7 +39,7 @@ test("renders issued-credit subject, personalized headline and safe CTA", () => 
 });
 
 
-test("issued email highlights the reward, current Shopify balance, expiry and redemption action", () => {
+test("issued email highlights the reward, current balance, expiry and redemption action without platform branding", () => {
   const result = renderCreditEmail({
     type: "issued",
     settings: {},
@@ -52,14 +57,16 @@ test("issued email highlights the reward, current Shopify balance, expiry and re
   assert.match(result.subject, /₹500\.00/);
   assert.match(result.html, /Store credit added/);
   assert.match(result.html, /₹500\.00/);
-  assert.match(result.html, /Your current Shopify Store Credit balance/);
+  assert.match(result.html, /Current store credit balance/);
   assert.match(result.html, /₹1,250\.00/);
   assert.match(result.html, /January 17, 2027 at 06:26 PM \(IST\)/);
   assert.match(result.html, /Shop &amp; use my credit/);
   assert.match(result.text, /Reward added: ₹500\.00/);
-  assert.match(result.text, /Your current Shopify Store Credit balance: ₹1,250\.00/);
+  assert.match(result.text, /Current store credit balance: ₹1,250\.00/);
   assert.match(result.text, /Use this reward by: January 17, 2027 at 06:26 PM \(IST\)/);
-  assert.match(result.text, /redeem your credit on your next order/i);
+  assert.match(result.text, /Enjoy it on your next order/i);
+  assert.doesNotMatch(result.html, /Shopify|Pikmora Perks/i);
+  assert.doesNotMatch(result.text, /Shopify|Pikmora Perks/i);
 });
 
 test("issued email clearly labels rewards without an expiry date", () => {
@@ -127,7 +134,7 @@ test("renders an accurate partial reward reversal with escaped merchant content 
     settings: {
       reversalSubject: "Refund {{ refund_reference }} adjusted",
       reversalHeadline: "Your reward changed",
-      reversalMessage: "We adjusted {{ reversed_amount }}. Your remaining Shopify Store Credit stays available.",
+      reversalMessage: "We adjusted {{ reversed_amount }}. Your remaining store credit is still available.",
       reversalCtaLabel: "Shop again",
       accentColor: "#ffffff",
     },
@@ -142,9 +149,10 @@ test("renders an accurate partial reward reversal with escaped merchant content 
 
   assert.equal(result.subject, "Refund #1042 adjusted");
   assert.match(result.text, /adjusted \$2\.50/);
-  assert.match(result.text, /remaining Shopify Store Credit stays available/);
-  assert.match(result.html, /Your remaining Shopify Store Credit stays available/);
-  assert.match(result.html, /Pikmora Perks/);
+  assert.match(result.text, /remaining store credit is still available/);
+  assert.match(result.html, /Your remaining store credit is still available/);
+  assert.doesNotMatch(result.html, /Shopify|Pikmora Perks/i);
+  assert.doesNotMatch(result.text, /Shopify|Pikmora Perks/i);
   assert.match(result.html, /color:#24133f/);
   assert.match(result.html, /Shop again/);
 });
@@ -163,6 +171,43 @@ test("adds the fulfilled order as the reward reason while upgrading the legacy d
 
   assert.match(result.text, /reward for order #CF-1042/);
   assert.match(result.html, /reward for order #CF-1042/);
+});
+
+test("upgrades previously saved platform-branded defaults to concise white-label copy", () => {
+  const result = renderCreditEmail({
+    type: "issued",
+    settings: { issuedMessage: PLATFORM_DEFAULT_ISSUED_MESSAGE },
+    data: {
+      shopName: "North Store",
+      creditAmount: "$25.00",
+      storeCreditBalance: "$45.00",
+      expiryDate: "January 17, 2027 at 06:26 PM (IST)",
+      rewardReason: "order #CF-1042",
+      shopUrl: "https://north.example.com",
+    },
+  });
+
+  assert.match(result.text, /\$25\.00/);
+  assert.match(result.text, /Current store credit balance/);
+  assert.doesNotMatch(result.html, /Shopify|Pikmora Perks/i);
+  assert.doesNotMatch(result.text, /Shopify|Pikmora Perks/i);
+});
+
+test("upgrades previously saved platform-branded reversal copy", () => {
+  const result = renderCreditEmail({
+    type: "reversed",
+    settings: { reversalMessage: PLATFORM_DEFAULT_REVERSAL_MESSAGE },
+    data: {
+      shopName: "North Store",
+      reversedAmount: "$2.50",
+      refundReference: "#1042",
+      shopUrl: "https://north.example.com",
+    },
+  });
+
+  assert.match(result.text, /adjusted \$2\.50 from your store credit/);
+  assert.doesNotMatch(result.html, /Shopify|Pikmora Perks/i);
+  assert.doesNotMatch(result.text, /Shopify|Pikmora Perks/i);
 });
 
 test("rejects unsupported email type and unsafe logo urls", () => {
