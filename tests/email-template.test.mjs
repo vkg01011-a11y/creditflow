@@ -33,6 +33,51 @@ test("renders issued-credit subject, personalized headline and safe CTA", () => 
   assert.match(result.html, /Browse the collection/);
 });
 
+
+test("issued email highlights the reward, current Shopify balance, expiry and redemption action", () => {
+  const result = renderCreditEmail({
+    type: "issued",
+    settings: {},
+    data: {
+      shopName: "North Store",
+      customerFirstName: "Ava",
+      creditAmount: "₹500.00",
+      storeCreditBalance: "₹1,250.00",
+      expiryDate: "January 17, 2027 at 06:26 PM (IST)",
+      rewardReason: "order #1001",
+      shopUrl: "https://north.example.com",
+    },
+  });
+
+  assert.match(result.subject, /₹500\.00/);
+  assert.match(result.html, /Store credit added/);
+  assert.match(result.html, /₹500\.00/);
+  assert.match(result.html, /Your current Shopify Store Credit balance/);
+  assert.match(result.html, /₹1,250\.00/);
+  assert.match(result.html, /January 17, 2027 at 06:26 PM \(IST\)/);
+  assert.match(result.html, /Shop &amp; use my credit/);
+  assert.match(result.text, /Reward added: ₹500\.00/);
+  assert.match(result.text, /Your current Shopify Store Credit balance: ₹1,250\.00/);
+  assert.match(result.text, /Use this reward by: January 17, 2027 at 06:26 PM \(IST\)/);
+  assert.match(result.text, /redeem your credit on your next order/i);
+});
+
+test("issued email clearly labels rewards without an expiry date", () => {
+  const result = renderCreditEmail({
+    type: "issued",
+    settings: {},
+    data: {
+      shopName: "North Store",
+      creditAmount: "₹50.00",
+      storeCreditBalance: "₹100.00",
+      shopUrl: "https://north.example.com",
+    },
+  });
+
+  assert.match(result.html, /No expiry date/);
+  assert.match(result.text, /Use this reward by: No expiry date/);
+});
+
 test("escapes merchant text and untrusted customer values", () => {
   const result = renderCreditEmail({
     type: "issued",
