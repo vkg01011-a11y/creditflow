@@ -4,6 +4,8 @@ api_version = "2026-10"
 [[extensions]]
 name = "CreditFlow Checkout Reward"
 handle = "pikmora-perks-checkout"
+
+uid = "c5204033-d32e-084f-786f-ea677693a2567dddff57"
 type = "ui_extension"
 
 [[extensions.targeting]]

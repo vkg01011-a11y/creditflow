@@ -4,6 +4,8 @@ api_version = "2026-10"
 [[extensions]]
 name = "CreditFlow Customer Account Reward"
 handle = "pikmora-perks-customer-account"
+
+uid = "5a160309-49e1-ac53-5f4e-246b62b4e07e97b4553d"
 type = "ui_extension"
 
 [[extensions.targeting]]
