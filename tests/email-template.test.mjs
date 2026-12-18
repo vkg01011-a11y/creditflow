@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   LEGACY_DEFAULT_ISSUED_MESSAGE,
@@ -208,6 +209,27 @@ test("upgrades previously saved platform-branded reversal copy", () => {
   assert.match(result.text, /adjusted \$2\.50 from your store credit/);
   assert.doesNotMatch(result.html, /Shopify|Pikmora Perks/i);
   assert.doesNotMatch(result.text, /Shopify|Pikmora Perks/i);
+});
+
+
+test("email mode stays labelled Custom email in the merchant editor", () => {
+  const route = readFileSync(new URL("../app/routes/app.notifications.tsx", import.meta.url), "utf8");
+  assert.ok(route.includes('<option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Custom email</option>'));
+  assert.ok(!route.includes("Shopify + custom branded email"));
+});
+
+test("custom email preview uses store-owned branding and platform-neutral balance wording", () => {
+  const route = readFileSync(new URL("../app/routes/app.notifications.tsx", import.meta.url), "utf8");
+  const start = route.indexOf('{custom?(');
+  const end = route.indexOf('):(\n              <div className="re-native-preview"');
+  assert.ok(start >= 0 && end > start);
+  const customPreview = route.slice(start, end);
+  assert.ok(customPreview.includes("Current store credit balance"));
+  assert.ok(customPreview.includes("PREVIEW_VALUES.shop_name"));
+  assert.ok(customPreview.includes("You received this email because a reward was added to your account."));
+  assert.ok(!customPreview.includes("Store credit is managed securely by Shopify."));
+  assert.ok(!customPreview.includes("Pikmora Perks"));
+  assert.ok(customPreview.includes("Live amounts, balances and expiry dates are added when the email is sent."));
 });
 
 test("rejects unsupported email type and unsafe logo urls", () => {
