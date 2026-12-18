@@ -138,13 +138,36 @@ function formatExpiryDate(value: string, timezone?: string | null) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
 
+  const timeZone = timezone || "UTC";
   try {
-    return new Intl.DateTimeFormat(undefined, {
-      dateStyle: "long",
-      timeZone: timezone || "UTC",
+    const dateLabel = new Intl.DateTimeFormat("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      timeZone,
     }).format(date);
+    const timeLabel = new Intl.DateTimeFormat("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+      timeZone,
+    }).format(date);
+    const zoneLabel = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "short",
+    }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value;
+
+    return dateLabel + " at " + timeLabel + (zoneLabel ? " (" + zoneLabel + ")" : "");
   } catch {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: "long" }).format(date);
+    return new Intl.DateTimeFormat("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: "UTC",
+    }).format(date) + " (UTC)";
   }
 }
 
@@ -612,6 +635,7 @@ export async function processCreditEmailNotification({
   let storeTimezone: string | null | undefined;
   let storeContext: ShopifyNotificationContext["data"] | ShopifyCustomerEmailContext["data"] | undefined;
   let currencyCode = String(metadata.currencyCode ?? "");
+  let storeCreditBalance = "";
   let remainingAmount = String(metadata.amount ?? "0");
   let reversedAmount = "";
   let expiresAt = typeof metadata.expiresAt === "string" ? metadata.expiresAt : "";
@@ -679,6 +703,10 @@ export async function processCreditEmailNotification({
     storeContext = context.data;
     shopName = store?.name || notification.shop;
     storeTimezone = store?.ianaTimezone;
+    if (account.balance?.amount && account.balance.currencyCode) {
+      storeCreditBalance = formatMoney(account.balance.amount, account.balance.currencyCode);
+    }
+    expiresAt = creditTransaction.expiresAt ?? "";
     if (isExpiring) {
       if (!creditTransaction.remainingAmount || !creditTransaction.remainingAmount.currencyCode) {
         throw new Error("Shopify did not return the credit transaction's current remaining amount.");
@@ -736,6 +764,7 @@ export async function processCreditEmailNotification({
       expiryDate: expiresAt
         ? formatExpiryDate(expiresAt, storeTimezone)
         : "",
+      storeCreditBalance,
       reversedAmount: formatMoney(reversedAmount, currencyCode),
       refundReference: refundNumericId ? "#" + refundNumericId : "your recent refund",
       shopUrl: shopUrl({ data: storeContext }, notification.shop),
