@@ -325,7 +325,7 @@ export default function NotificationsPage() {
                   <select name="issuedEmailMode" value={settings.issuedEmailMode}
                     onChange={event=>update("issuedEmailMode",event.currentTarget.value as EmailMode)}>
                     <option value="SHOPIFY_NATIVE">Shopify default email</option>
-                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Custom branded email</option>
+                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Shopify + custom branded email</option>
                   </select>
                 </label>
                 <div className="re-mode-note"><span className="re-info-icon" aria-hidden="true">i</span>
