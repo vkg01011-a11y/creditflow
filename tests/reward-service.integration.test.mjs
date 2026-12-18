@@ -702,6 +702,17 @@ test("automation API supports the complete reward rule lifecycle without Shopify
     },
     $executeRaw: async () => 1,
     automationRule: {
+      findMany: async ({ where }) => Array.from(rules.values())
+        .filter((rule) => rule.shop === where.shop && rule.archivedAt === null)
+        .map((rule) => ({ id: rule.id })),
+      updateMany: async ({ where, data }) => {
+        const rule = rules.get(where.id);
+        if (!rule || rule.shop !== where.shop || (where.archivedAt === null && rule.archivedAt !== null)) {
+          return { count: 0 };
+        }
+        Object.assign(rule, data);
+        return { count: 1 };
+      },
       findFirst: async ({ where }) => {
         const rule = rules.get(where.id);
         return rule && rule.shop === where.shop ? rule : null;
@@ -771,6 +782,23 @@ test("automation API supports the complete reward rule lifecycle without Shopify
   assert.equal(duplicated.body.rule.name, "Lifecycle cashback edited (Copy)");
   assert.equal(duplicated.body.rule.enabled, false, "Duplicate always saves paused");
   const duplicateId = duplicated.body.rule.id;
+
+  const reordered = await requestAction({
+    operation: "reorder",
+    ruleIds: [duplicateId, createdId],
+  });
+  assert.equal(reordered.status, 200);
+  assert.equal(reordered.body.reorderedCount, 2);
+  assert.equal(rules.get(duplicateId).priority, 1);
+  assert.equal(rules.get(createdId).priority, 2);
+
+  const staleReorder = await requestAction({
+    operation: "reorder",
+    ruleIds: [createdId],
+  });
+  assert.equal(staleReorder.status, 409, "A partial list cannot silently change the global order");
+  assert.equal(rules.get(duplicateId).priority, 1);
+  assert.equal(rules.get(createdId).priority, 2);
 
   const activated = await requestAction({ operation: "toggle", ruleId: createdId, enabled: true });
   assert.equal(activated.status, 200);
