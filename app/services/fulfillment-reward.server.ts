@@ -1029,7 +1029,9 @@ export async function processFulfilledOrder({
         currencyCode,
         expiresAt,
         notifyCustomer:
-          rule.notifyCustomer && emailNotificationsEnabled && issuedEmailMode === "SHOPIFY_NATIVE",
+          rule.notifyCustomer &&
+          emailNotificationsEnabled &&
+          (issuedEmailMode === "SHOPIFY_NATIVE" || issuedEmailMode === "CREDITFLOW_CUSTOM"),
       });
 
       // Retain external transaction references in case the following DB transaction fails.
