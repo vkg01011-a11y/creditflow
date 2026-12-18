@@ -373,7 +373,7 @@ test("service-boundary fixture: an unavailable later collection page becomes rev
   assert.equal(harness.calls.grants.length, 0);
 });
 
-test("service-boundary fixture: custom issuance queues one transactional email and suppresses Shopify's native issue notice", async () => {
+test("service-boundary fixture: custom issuance queues branded email and requests Shopify native issue notice too", async () => {
   const envKeys = [
     "SHOPIFY_PARTNER_ID", "SHOPIFY_PARTNER_API_ACCESS_TOKEN", "SHOPIFY_APP_GID",
     "SHOPIFY_API_KEY", "SHOPIFY_API_SECRET",
@@ -406,7 +406,7 @@ test("service-boundary fixture: custom issuance queues one transactional email a
     assert.equal(harness.calls.notifications.length, 1);
     assert.equal(harness.calls.notifications[0].type, "CREDIT_ISSUED");
     assert.equal(harness.calls.notifications[0].metadata.issuedEmailMode, "CREDITFLOW_CUSTOM");
-    assert.equal(harness.calls.mutations[0].creditInput.notify, false);
+    assert.equal(harness.calls.mutations[0].creditInput.notify, true);
 
     const duplicate = await processFulfilledOrder({
       ...harness,
