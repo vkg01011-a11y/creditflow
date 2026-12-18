@@ -54,7 +54,7 @@ services:
     plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile
     dockerCommand: npm run worker:once
-    schedule: "* * * * *"
+    schedule: "*/5 * * * *"
     autoDeployTrigger: checksPass
     envVars:
       - key: WORKER_APP_URL
