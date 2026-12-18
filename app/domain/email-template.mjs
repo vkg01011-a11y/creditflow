@@ -130,7 +130,7 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
         '<div style="font-size:26px;line-height:1.2;font-weight:700;color:#24133f;">' + escapeHtml(data.creditAmount ?? "") + '</div>',
         '</td></tr>',
         '<tr><td style="padding:13px 18px;text-align:left;border-bottom:1px solid #ebe5f5;">',
-        '<div style="font-size:12px;color:#72677f;margin-bottom:4px;">Your updated Shopify Store Credit balance</div>',
+        '<div style="font-size:12px;color:#72677f;margin-bottom:4px;">Your current Shopify Store Credit balance</div>',
         '<div style="font-size:19px;line-height:1.3;font-weight:700;color:#24133f;">' + escapeHtml(data.storeCreditBalance || "View your Shopify account") + '</div>',
         '</td></tr>',
         '<tr><td style="padding:13px 18px 16px;text-align:left;">',
@@ -175,7 +175,7 @@ export function renderCreditEmail({ type, settings = {}, data = {} }) {
     "",
     ...(issued ? [
       "Reward added: " + String(data.creditAmount ?? ""),
-      "Your updated Shopify Store Credit balance: " + String(data.storeCreditBalance || "View your Shopify account"),
+      "Your current Shopify Store Credit balance: " + String(data.storeCreditBalance || "View your Shopify account"),
       "Use this reward by: " + String(data.expiryDate || "No expiry date"),
       "Your credit is ready for your next checkout. Find something you love and put your reward towards it before it expires.",
       "",
