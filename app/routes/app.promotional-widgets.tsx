@@ -374,7 +374,7 @@ function PreviewWidget({ draft }: { draft: DesignDraft }) {
   const parts = message.split(/(\{\{\s*credit_amount\s*\}\}|\{\{\s*reward_rate\s*\}\})/g);
   const hasCreditToken = /\{\{\s*credit_amount\s*\}\}/.test(message);
   const style: CSSProperties = {
-    boxSizing: "border-box", display: "flex", alignItems: "center", gap: "7px",
+    boxSizing: "border-box", display: draft.style === "CARD" ? "grid" : "flex", alignItems: "center", gap: draft.style === "CARD" ? "6px" : "7px",
     width: draft.widthPercent + "%", maxWidth: "100%", margin: alignMargin,
     background: draft.backgroundColor, color: draft.textColor, borderColor: draft.accentColor,
     borderWidth: draft.borderWidth + "px", borderStyle: "solid", borderLeftWidth: "3px",
