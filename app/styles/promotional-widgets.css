@@ -1440,3 +1440,114 @@
   .cfpw-more-options-grid { grid-template-columns: minmax(0,1fr); }
   .cfpw-simple-workspace .cfpw-clean-preview { padding: 10px; }
 }
+
+
+/* Focused, low-friction Storefront Widgets controls */
+.cfpw-simple-workspace.preview-only {
+  grid-template-columns: minmax(0, 920px);
+  justify-content: center;
+}
+.cfpw-simple-workspace.preview-only .cfpw-clean-preview {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+.cfpw-widget-state {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: #f0f1f2;
+  color: #687078;
+  font-size: 9px;
+  font-weight: 700;
+}
+.cfpw-widget-state.is-enabled {
+  background: #eaf6ed;
+  color: #267444;
+}
+.cfpw-simple-toggle {
+  margin-left: auto;
+  padding: 3px;
+}
+.cfpw-simple-toggle input {
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 21px;
+  margin: 0;
+  border: 0;
+  border-radius: 99px;
+  background: #c9ceca;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background .16s ease;
+}
+.cfpw-simple-toggle input::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,.16);
+  transition: transform .16s ease;
+}
+.cfpw-simple-toggle input:checked {
+  background: #287a5a;
+}
+.cfpw-simple-toggle input:checked::before {
+  transform: translateX(15px);
+}
+.cfpw-simple-toggle input:focus-visible {
+  outline: 2px solid #8059d8;
+  outline-offset: 3px;
+}
+.cfpw-simple-toggle input:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+.cfpw-simple-editor {
+  gap: 11px;
+}
+.cfpw-simple-editor-heading p {
+  max-width: 260px;
+  line-height: 1.45;
+}
+.cfpw-simple-editor-actions {
+  justify-content: space-between;
+  padding-top: 3px;
+  border-top: 1px solid #efeff1;
+}
+.cfpw-simple-editor-actions .cfpw-simple-reset {
+  min-width: 70px;
+}
+.cfpw-message-field {
+  grid-column: 1 / -1;
+}
+.cfpw-more-options[open] .cfpw-more-options-grid {
+  padding-bottom: 2px;
+}
+.cfpw-clean-preview-title span {
+  color: #7b827e;
+}
+@media (max-width: 560px) {
+  .cfpw-simple-workspace.preview-only {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cfpw-simple-toggle input {
+    width: 34px;
+    height: 20px;
+  }
+  .cfpw-simple-toggle input::before {
+    width: 14px;
+    height: 14px;
+  }
+  .cfpw-simple-toggle input:checked::before {
+    transform: translateX(14px);
+  }
+}
