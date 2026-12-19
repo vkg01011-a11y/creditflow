@@ -414,7 +414,7 @@ function DevicePreview({ productDraft, cartDraft, page }: {
       <div className="cfpw-clean-preview-header">
         <div className="cfpw-clean-preview-title">
           <strong>Live preview</strong>
-          <span>Product and Cart designs · Three placements</span>
+          <span>Changes appear here instantly.</span>
         </div>
         <div className="cfpw-device-switch" role="group" aria-label="Preview device">
           <button type="button" aria-pressed={device === "DESKTOP"} onClick={() => setDevice("DESKTOP")}>Desktop</button>
@@ -467,11 +467,12 @@ function DevicePreview({ productDraft, cartDraft, page }: {
   );
 }
 
-function DesignEditor({ page, widget, draft, setDraft }: {
+function DesignEditor({ page, widget, draft, setDraft, onClose }: {
   page: typeof PAGE_CONFIGS[number];
   widget: WidgetRecord;
   draft: DesignDraft;
   setDraft: (next: DesignDraft) => void;
+  onClose: () => void;
 }) {
   const designFetcher = useFetcher<ActionResult>();
   const [savedDraft, setSavedDraft] = useState<DesignDraft>(() => makeDraft(widget));
@@ -482,8 +483,9 @@ function DesignEditor({ page, widget, draft, setDraft }: {
       const next = makeDraft(result.widget);
       setSavedDraft(next);
       setDraft(next);
+      onClose();
     }
-  }, [designFetcher.data, widget.id, setDraft]);
+  }, [designFetcher.data, widget.id, setDraft, onClose]);
 
   const update = <K extends keyof DesignDraft>(key: K, value: DesignDraft[K]) => {
     setDraft({ ...draft, [key]: value });
@@ -502,8 +504,8 @@ function DesignEditor({ page, widget, draft, setDraft }: {
     <section className="cfpw-simple-editor" aria-label={"Edit " + page.title + " widget"}>
       <div className="cfpw-simple-editor-heading">
         <div>
-          <h3>Edit {page.title} widget</h3>
-          <p>Change it here. See the preview update.</p>
+          <h3>Change the look</h3>
+          <p>Pick a colour or shape. The preview updates as you go.</p>
         </div>
         {dirty ? <span className="cfpw-unsaved-indicator"><i />Not saved</span> : null}
       </div>
@@ -532,17 +534,6 @@ function DesignEditor({ page, widget, draft, setDraft }: {
         <input type="hidden" name="bannerTone" value={draft.bannerTone} />
         <input type="hidden" name="icon" value={draft.icon} />
 
-        <label className="cfpw-simple-field">
-          <span>Message</span>
-          <textarea
-            rows={2}
-            value={draft.message}
-            maxLength={240}
-            onChange={(event) => update("message", event.currentTarget.value)}
-          />
-          <small>Use {"{{credit_amount}}"} where the reward amount should appear.</small>
-        </label>
-
         <div className="cfpw-simple-group">
           <span className="cfpw-simple-label">Choose a look</span>
           <div className="cfpw-look-presets">
@@ -567,8 +558,18 @@ function DesignEditor({ page, widget, draft, setDraft }: {
         </div>
 
         <details className="cfpw-more-options">
-          <summary>More options</summary>
+          <summary>Fine-tune (optional)</summary>
           <div className="cfpw-more-options-grid">
+            <label className="cfpw-simple-field cfpw-message-field">
+              <span>Custom message</span>
+              <textarea
+                rows={2}
+                value={draft.message}
+                maxLength={240}
+                onChange={(event) => update("message", event.currentTarget.value)}
+              />
+              <small>Use {"{{credit_amount}}"} where the reward amount should appear.</small>
+            </label>
             <label className="cfpw-simple-field">
               <span>Background</span>
               <input type="color" value={draft.backgroundColor} onChange={(event) => update("backgroundColor", event.currentTarget.value)} />
@@ -663,9 +664,15 @@ function DesignEditor({ page, widget, draft, setDraft }: {
         </details>
 
         <div className="cfpw-simple-editor-actions">
-          <button className="cfpw-simple-reset" type="button" onClick={() => setDraft(savedDraft)} disabled={!dirty}>Undo</button>
+          <button
+            className="cfpw-simple-reset"
+            type="button"
+            onClick={() => { setDraft(savedDraft); onClose(); }}
+          >
+            Cancel
+          </button>
           <button className="cfpw-simple-save" type="submit" disabled={!dirty || designFetcher.state !== "idle"}>
-            {designFetcher.state !== "idle" ? "Saving…" : "Save"}
+            {designFetcher.state !== "idle" ? "Saving…" : "Save style"}
           </button>
         </div>
         {designFetcher.data?.message ? (
@@ -725,6 +732,7 @@ export default function PromotionalWidgetsPage() {
   const data = useLoaderData<typeof loader>();
   const toggleFetcher = useFetcher<ActionResult>();
   const [editingPlacement, setEditingPlacement] = useState<Placement>("PRODUCT");
+  const [showStyleEditor, setShowStyleEditor] = useState(false);
   const [draft, setDraft] = useState<DesignDraft | null>(() => {
     const widget = data.widgets.find((item) => item.placements.includes("PRODUCT"));
     return widget ? makeDraft(widget) : null;
@@ -762,9 +770,10 @@ export default function PromotionalWidgetsPage() {
   const automaticStatus = getAutomaticSetupStatus(extensions);
   const automaticEnabled = automaticStatus.label === "Enabled";
 
-  function selectPlacement(page: typeof PAGE_CONFIGS[number], widget: WidgetRecord) {
+  function selectPlacement(page: typeof PAGE_CONFIGS[number], widget: WidgetRecord, openEditor = false) {
     setEditingPlacement(page.placement);
     setDraft(makeDraft(widget));
+    setShowStyleEditor(openEditor);
   }
 
   return (
@@ -785,8 +794,8 @@ export default function PromotionalWidgetsPage() {
 
         <section className="cfpw-simple-install" aria-label="Widget installation">
           <div className="cfpw-simple-install-copy">
-            <strong>Show widgets in your store</strong>
-            <span>One-time setup for Product, Cart and Cart drawer.</span>
+            <strong>Cart drawer widget</strong>
+            <span>Turn on the automatic widget in your theme.</span>
           </div>
           <span className={"cfpw-placement-status cfpw-placement-status--" + automaticStatus.tone}>{automaticStatus.label}</span>
           <a className="cfpw-simple-install-button" href={data.setupLinks.AUTOMATIC} target="_top" rel="noreferrer">
@@ -812,7 +821,7 @@ export default function PromotionalWidgetsPage() {
                   </span>
                   <span>
                     <strong>{page.placement === "PRODUCT" ? "Product page" : "Cart page + drawer"}</strong>
-                    <small>{widget.enabled ? "Widget is on" : "Widget is off"}</small>
+                    <small>{widget.enabled ? "Enabled" : "Disabled"}</small>
                   </span>
                 </button>
                 <label className="cfpw-simple-toggle">
@@ -828,15 +837,14 @@ export default function PromotionalWidgetsPage() {
                       enabled: String(event.currentTarget.checked),
                     }, { method: "post" })}
                   />
-                  <span>{widget.enabled ? "On" : "Off"}</span>
                 </label>
                 <button
                   type="button"
                   className="cfpw-simple-edit-button"
-                  aria-pressed={selected}
-                  onClick={() => selectPlacement(page, widget)}
+                  aria-pressed={selected && showStyleEditor}
+                  onClick={() => selectPlacement(page, widget, true)}
                 >
-                  Edit
+                  Edit style
                 </button>
               </article>
             );
@@ -844,25 +852,26 @@ export default function PromotionalWidgetsPage() {
         </section>
 
         <details className="cfpw-simple-manual-setup">
-          <summary>Manual setup (advanced)</summary>
+          <summary>Add Product and Cart to your theme</summary>
           <div>
-            <a href={data.setupLinks.MANUAL_PRODUCT} target="_top" rel="noreferrer">Add Product app block</a>
-            <a href={data.setupLinks.MANUAL_CART} target="_top" rel="noreferrer">Add Cart app block</a>
+            <a href={data.setupLinks.MANUAL_PRODUCT} target="_top" rel="noreferrer">Add Product widget</a>
+            <a href={data.setupLinks.MANUAL_CART} target="_top" rel="noreferrer">Add Cart widget</a>
           </div>
         </details>
 
-        <div className="cfpw-simple-workspace">
-          <section className="cfpw-simple-editor-wrap" aria-label="Widget design">
-            {currentWidget && currentPage && currentDraft ? (
+        <div className={"cfpw-simple-workspace" + (showStyleEditor ? " has-editor" : " preview-only")}>
+          {showStyleEditor && currentWidget && currentPage && currentDraft ? (
+            <section className="cfpw-simple-editor-wrap" aria-label="Widget design">
               <DesignEditor
                 key={editingPlacement}
                 page={currentPage}
                 widget={currentWidget}
                 draft={currentDraft}
                 setDraft={setCurrentDraft}
+                onClose={() => setShowStyleEditor(false)}
               />
-            ) : null}
-          </section>
+            </section>
+          ) : null}
           {productPreviewDraft && cartPreviewDraft ? (
             <DevicePreview
               key={editingPlacement}
