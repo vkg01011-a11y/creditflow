@@ -403,41 +403,60 @@ function PreviewWidget({ draft }: { draft: DesignDraft }) {
 
 function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_CONFIGS[number] }) {
   const [device, setDevice] = useState<"DESKTOP" | "MOBILE">("DESKTOP");
+  const [surface, setSurface] = useState<"PRODUCT" | "CART" | "DRAWER">(page.placement === "PRODUCT" ? "PRODUCT" : "DRAWER");
   return (
-    <aside className="cfpw-clean-preview" aria-label="Storefront preview">
+    <aside className="cfpw-clean-preview" aria-label="Storefront widget preview">
       <div className="cfpw-clean-preview-header">
         <div className="cfpw-clean-preview-title">
-          <strong>Storefront Preview</strong>
-          <span>{page.title}</span>
+          <strong>Live preview</strong>
+          <span>One design · Three placements</span>
         </div>
         <div className="cfpw-device-switch" role="group" aria-label="Preview device">
           <button type="button" aria-pressed={device === "DESKTOP"} onClick={() => setDevice("DESKTOP")}>Desktop</button>
           <button type="button" aria-pressed={device === "MOBILE"} onClick={() => setDevice("MOBILE")}>Mobile</button>
         </div>
       </div>
+      <div className="cfpw-preview-surface-switch" role="group" aria-label="Preview placement">
+        <button type="button" aria-pressed={surface === "PRODUCT"} onClick={() => setSurface("PRODUCT")}>Product</button>
+        <button type="button" aria-pressed={surface === "CART"} onClick={() => setSurface("CART")}>Cart page</button>
+        <button type="button" aria-pressed={surface === "DRAWER"} onClick={() => setSurface("DRAWER")}>Cart drawer</button>
+      </div>
       <div className="cfpw-clean-sample-label">SAMPLE REWARD · FOR DESIGN REFERENCE ONLY</div>
       <div className={"cfpw-preview-viewport cfpw-preview-viewport--" + device.toLowerCase()}>
         <div className="cfpw-preview-storebar">Your Store</div>
-        <div className={"cfpw-preview-page-context cfpw-preview-page-context--" + page.placement.toLowerCase()}>
-          {page.placement === "PRODUCT" ? (
-            <>
-              <div className="cfpw-preview-placeholder" />
-              <span className="cfpw-preview-lines">Wireless Headphones · ₹1,499</span>
-              <div className="cfpw-preview-action">Add to cart</div>
+        {surface === "PRODUCT" ? (
+          <div className="cfpw-preview-page-context cfpw-preview-page-context--product">
+            <div className="cfpw-preview-placeholder" />
+            <span className="cfpw-preview-lines">Wireless Headphones · ₹1,499</span>
+            <div className="cfpw-preview-action">Add to cart</div>
+            <PreviewWidget draft={draft} />
+          </div>
+        ) : surface === "CART" ? (
+          <div className="cfpw-preview-page-context cfpw-preview-page-context--cart">
+            <strong>Your cart</strong>
+            <span className="cfpw-preview-lines">Wireless Headphones · Quantity 1</span>
+            <PreviewWidget draft={draft} />
+            <div className="cfpw-preview-totals"><strong>Subtotal</strong><span>₹1,499.00</span></div>
+            <div className="cfpw-preview-action">Checkout</div>
+          </div>
+        ) : (
+          <div className="cfpw-preview-drawer-stage">
+            <div className="cfpw-preview-drawer-backdrop" />
+            <div className="cfpw-preview-drawer">
+              <div className="cfpw-preview-drawer-heading">
+                <strong>Your cart</strong>
+                <span aria-hidden="true">×</span>
+              </div>
+              <span className="cfpw-preview-lines">Wireless Headphones · Qty 1</span>
               <PreviewWidget draft={draft} />
-            </>
-          ) : (
-            <>
-              <strong>Your cart</strong>
-              <span className="cfpw-preview-lines">Wireless Headphones · Quantity 1</span>
-              <PreviewWidget draft={draft} />
+              <div className="cfpw-preview-totals"><strong>Subtotal</strong><span>₹1,499.00</span></div>
               <div className="cfpw-preview-action">Checkout</div>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
       </div>
       <p className="cfpw-preview-note">
-        The Cart Page & Drawer setting is shared by the full cart page and the slide-out cart drawer. The amount shown is illustrative; final rewards are calculated from active rules and the fulfilled order.
+        This preview uses sample values. The same Cart design is used on the full cart page and slide-out drawer; actual reward estimates are calculated from active rules and the current cart.
       </p>
     </aside>
   );
