@@ -3109,11 +3109,9 @@ export default function AutomationsPage() {
             width: 100% !important;
             max-width: 100% !important;
             min-width: 0 !important;
-            overflow-x: hidden !important;
-            overflow-y: visible !important;
+            overflow: visible !important;
           }
           .cfa-page .cfa-table {
-            display: table;
             width: 100% !important;
             max-width: 100% !important;
             min-width: 0 !important;
@@ -3168,7 +3166,7 @@ export default function AutomationsPage() {
             flex: 0 0 31px !important;
           }
           @media (max-width: 980px) {
-            .cfa-page .cfa-table { min-width: 0 !important; }
+            .cfa-page .cfa-table { display: block !important; min-width: 0 !important; }
             .cfa-page .cfa-table td:nth-child(1),
             .cfa-page .cfa-table td:nth-child(2),
             .cfa-page .cfa-table td:nth-child(3),
