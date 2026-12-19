@@ -6,13 +6,16 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getWorkerHeartbeatState } from "../domain/worker-health.mjs";
+import { getShopMetadata } from "../services/merchant.server";
+import { formatShopDateTime } from "../domain/shop-date-format.mjs";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
 
-  const [webhookGroups, privacyGroups, webhookRows, privacyRows, workerRuns, notificationGroups, notificationRows, billingUsageGroups, billingUsageRows] =
+  const [shopMetadata, webhookGroups, privacyGroups, webhookRows, privacyRows, workerRuns, notificationGroups, notificationRows, billingUsageGroups, billingUsageRows] =
     await Promise.all([
+      getShopMetadata(shop, () => admin.graphql("query PikmoraOperationsShop { shop { name currencyCode ianaTimezone } }")),
       db.webhookEvent.groupBy({
         by: ["topic", "status"],
         where: { shop },
@@ -138,6 +141,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const workerHeartbeatState = getWorkerHeartbeatState(latestWorkerRun);
 
   return {
+    timeZone: shopMetadata.timezone,
     webhookGroups: webhookGroups.map((item) => ({
       topic: item.topic,
       status: item.status,
@@ -209,13 +213,9 @@ function humanize(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+function formatDate(value: string, timeZone: string) {
+  return formatShopDateTime(value, timeZone);
 }
-
 function shortId(value: string) {
   return value.length > 18 ? value.slice(0, 8) + "…" + value.slice(-6) : value;
 }
@@ -292,7 +292,7 @@ export default function OperationsPage() {
           </span>
           <div className="cfo-muted">
             {data.workerLastSeenAt
-              ? `Last authenticated worker activity: ${formatDate(data.workerLastSeenAt)}`
+              ? `Last authenticated worker activity: ${formatDate(data.workerLastSeenAt, data.timeZone)}`
               : "No authenticated worker invocation has been recorded yet."}
             {" "}The heartbeat becomes stale after three minutes without a new run.
           </div>
@@ -331,9 +331,9 @@ export default function OperationsPage() {
                       <td>{humanize(item.planAtOccurrence)}</td>
                       <td><span className={statusClass(item.status)}>{humanize(item.status)}</span></td>
                       <td>{item.attemptCount}</td>
-                      <td>{formatDate(item.occurredAt)}</td>
+                      <td>{formatDate(item.occurredAt, data.timeZone)}</td>
                       <td>
-                        {item.nextAttemptAt ? <div>{formatDate(item.nextAttemptAt)}</div> : null}
+                        {item.nextAttemptAt ? <div>{formatDate(item.nextAttemptAt, data.timeZone)}</div> : null}
                         {item.lastError ? <div className="cfo-error">{item.lastError}</div> : null}
                         {!item.nextAttemptAt && !item.lastError ? "—" : null}
                       </td>
@@ -362,8 +362,8 @@ export default function OperationsPage() {
                 <tbody>
                   {data.workerRuns.map((item) => (
                     <tr key={item.id}>
-                      <td>{formatDate(item.startedAt)}</td>
-                      <td>{item.completedAt ? formatDate(item.completedAt) : "Still running"}</td>
+                      <td>{formatDate(item.startedAt, data.timeZone)}</td>
+                      <td>{item.completedAt ? formatDate(item.completedAt, data.timeZone) : "Still running"}</td>
                       <td><span className={statusClass(item.status)}>{humanize(item.status)}</span></td>
                     </tr>
                   ))}
@@ -402,10 +402,10 @@ export default function OperationsPage() {
                       <td>{humanize(item.type)}</td>
                       <td><span className={statusClass(item.status)}>{humanize(item.status)}</span></td>
                       <td>{item.attemptCount}</td>
-                      <td>{formatDate(item.createdAt)}</td>
-                      <td>{item.providerStatusAt ? formatDate(item.providerStatusAt) : item.sentAt ? formatDate(item.sentAt) : "—"}</td>
+                      <td>{formatDate(item.createdAt, data.timeZone)}</td>
+                      <td>{item.providerStatusAt ? formatDate(item.providerStatusAt, data.timeZone) : item.sentAt ? formatDate(item.sentAt, data.timeZone) : "—"}</td>
                       <td>
-                        {item.scheduledAt ? <div>{formatDate(item.scheduledAt)}</div> : null}
+                        {item.scheduledAt ? <div>{formatDate(item.scheduledAt, data.timeZone)}</div> : null}
                         {item.lastError ? <div className="cfo-error">{item.lastError}</div> : null}
                         {!item.scheduledAt && !item.lastError ? "—" : null}
                       </td>
@@ -454,9 +454,9 @@ export default function OperationsPage() {
                       <td>{shortId(item.webhookId)}</td>
                       <td><span className={statusClass(item.status)}>{humanize(item.status)}</span></td>
                       <td>{item.attemptCount}</td>
-                      <td>{formatDate(item.receivedAt)}</td>
+                      <td>{formatDate(item.receivedAt, data.timeZone)}</td>
                       <td>
-                        {item.nextAttemptAt ? <div>{formatDate(item.nextAttemptAt)}</div> : null}
+                        {item.nextAttemptAt ? <div>{formatDate(item.nextAttemptAt, data.timeZone)}</div> : null}
                         {item.lastError ? <div className="cfo-error">{item.lastError}</div> : null}
                         {!item.nextAttemptAt && !item.lastError ? "—" : null}
                       </td>
@@ -505,9 +505,9 @@ export default function OperationsPage() {
                       <td>{shortId(item.webhookId)}</td>
                       <td><span className={statusClass(item.status)}>{humanize(item.status)}</span></td>
                       <td>{item.attemptCount}</td>
-                      <td>{formatDate(item.receivedAt)}</td>
+                      <td>{formatDate(item.receivedAt, data.timeZone)}</td>
                       <td>
-                        {item.nextAttemptAt ? <div>{formatDate(item.nextAttemptAt)}</div> : null}
+                        {item.nextAttemptAt ? <div>{formatDate(item.nextAttemptAt, data.timeZone)}</div> : null}
                         {item.lastError ? <div className="cfo-error">{item.lastError}</div> : null}
                         {!item.nextAttemptAt && !item.lastError ? "—" : null}
                       </td>

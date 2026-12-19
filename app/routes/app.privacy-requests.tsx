@@ -3,12 +3,18 @@ import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import { listPrivacyRequests } from "../services/privacy.server";
+import { getShopMetadata } from "../services/merchant.server";
+import { formatShopDateTime } from "../domain/shop-date-format.mjs";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
-  const requests = await listPrivacyRequests(session.shop);
+  const { admin, session } = await authenticate.admin(request);
+  const [requests, shopMetadata] = await Promise.all([
+    listPrivacyRequests(session.shop),
+    getShopMetadata(session.shop, () => admin.graphql("query PikmoraPrivacyShop { shop { name currencyCode ianaTimezone } }")),
+  ]);
 
   return {
+    timeZone: shopMetadata.timezone,
     requests: requests.map((item) => ({
       ...item,
       receivedAt: item.receivedAt.toISOString(),
@@ -17,13 +23,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+function formatDate(value: string, timeZone: string) {
+  return formatShopDateTime(value, timeZone);
 }
-
 function statusClass(status: string) {
   if (status === "COMPLETED") return "cfp-status cfp-status--completed";
   if (status === "FAILED" || status === "REVIEW_REQUIRED") {
@@ -37,7 +39,7 @@ function humanize(value: string) {
 }
 
 export default function PrivacyRequestsPage() {
-  const { requests } = useLoaderData<typeof loader>();
+  const { requests, timeZone } = useLoaderData<typeof loader>();
 
   return (
     <s-page heading="Privacy requests">
@@ -80,7 +82,7 @@ export default function PrivacyRequestsPage() {
                     <tr key={item.id}>
                       <td><span className="cfp-request-id">{item.id}</span></td>
                       <td><span className="cfp-reference">{item.customerKey ?? "—"}</span></td>
-                      <td><span className="cfp-date">{formatDate(item.receivedAt)}</span></td>
+                      <td><span className="cfp-date">{formatDate(item.receivedAt, timeZone)}</span></td>
                       <td>
                         <span className={statusClass(item.status)}>{humanize(item.status)}</span>
                         {item.lastError ? <div className="cfp-error">{item.lastError}</div> : null}

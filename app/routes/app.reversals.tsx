@@ -4,6 +4,8 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { resolveRefundManually } from "../services/refund-reversal.server";
+import { getShopMetadata } from "../services/merchant.server";
+import { formatShopDateTime } from "../domain/shop-date-format.mjs";
 
 const MANUAL_REVIEW_CODES = new Set([
   "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS", "SHIPPING_ONLY_REFUND_NO_LINE_ITEMS",
@@ -16,8 +18,9 @@ function reviewCodeFromMessage(value: string | null | undefined) {
 }
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
+  const shopMetadata = await getShopMetadata(shop, () => admin.graphql("query PikmoraReversalsShop { shop { name currencyCode ianaTimezone } }"));
   const [items, counts] = await Promise.all([
     db.creditReversal.findMany({
       where: { shop }, orderBy: { createdAt: "desc" }, take: 50,
@@ -41,6 +44,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     if (row.entityId) auditById.set(row.entityId, [...(auditById.get(row.entityId) ?? []), row]);
   }
   return {
+    timeZone: shopMetadata.timezone,
     items: items.map((item) => {
       const code = reviewCodeFromMessage(item.errorMessage);
       const remaining = Math.max(0, Number(item.creditGrant.amount) - Number(item.creditGrant.reversedAmount ?? 0));
@@ -87,15 +91,15 @@ function formatMoney(value: string, currencyCode: string) {
   try { return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode, maximumFractionDigits: 3 }).format(Number(value)); }
   catch { return currencyCode + " " + Number(value).toLocaleString(); }
 }
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+function formatDate(value: string, timeZone: string) {
+  return formatShopDateTime(value, timeZone);
 }
 function paymentOnlyMessage() {
   return "Shopify has recorded a payment refund but has not provided merchandise refund line items. The payment amount cannot be used to calculate a reward reversal. No Store Credit was automatically debited. Review the order and refund details before choosing a resolution.";
 }
 
 export default function ReversalsPage() {
-  const { items, counts } = useLoaderData<typeof loader>();
+  const { items, counts, timeZone } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const submitting = useNavigation().state !== "idle";
   const needsReview = (counts.REVIEW_REQUIRED ?? 0) + (counts.PROCESSING ?? 0);
@@ -130,7 +134,7 @@ export default function ReversalsPage() {
               <td>
                 <span className={"cfr-status " + (item.status === "REVIEW_REQUIRED" || item.status === "PROCESSING" ? "cfr-review" : item.status === "REVERSED" ? "cfr-reversed" : "")}>{item.status.replaceAll("_", " ")}</span>
                 {item.reviewCode === "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS" ? <div className="cfr-review-copy">{paymentOnlyMessage()}</div> : item.errorMessage ? <div className="cfr-muted">{item.errorMessage}</div> : null}
-                {item.auditHistory.length > 0 ? <div className="cfr-audit">{item.auditHistory.map((entry, index) => <div key={entry.action + entry.createdAt + index}><strong>{entry.action.replaceAll("_", " ")}</strong>{entry.reason ? ": " + entry.reason : ""}{" · "}{formatDate(entry.createdAt)}{entry.actorId ? " · " + entry.actorId : ""}</div>)}</div> : null}
+                {item.auditHistory.length > 0 ? <div className="cfr-audit">{item.auditHistory.map((entry, index) => <div key={entry.action + entry.createdAt + index}><strong>{entry.action.replaceAll("_", " ")}</strong>{entry.reason ? ": " + entry.reason : ""}{" · "}{formatDate(entry.createdAt, timeZone)}{entry.actorId ? " · " + entry.actorId : ""}</div>)}</div> : null}
               </td>
               <td>{item.canManualResolve ? <div>
                 <div className="cfr-muted">Remaining unreversed reward: {formatMoney(item.remainingRewardAmount, item.currencyCode)}</div>
@@ -146,7 +150,7 @@ export default function ReversalsPage() {
                   <button type="submit" disabled={submitting}>Apply manual reversal</button>
                 </Form>
               </div> : item.status === "REVIEW_REQUIRED" ? <span className="cfr-muted">No manual action is available until this record is independently classified and safe to resolve.</span> : <span className="cfr-muted">—</span>}</td>
-              <td>{formatDate(item.createdAt)}</td>
+              <td>{formatDate(item.createdAt, timeZone)}</td>
             </tr>)}</tbody>
           </table></div>
         )}

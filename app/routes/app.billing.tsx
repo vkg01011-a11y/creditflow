@@ -2,10 +2,12 @@ import type { LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import { BILLING_PLANS, getBillingStatus, getPlanSelectionUrl } from "../services/billing.server";
+import { getShopMetadata } from "../services/merchant.server";
+import { formatShopDateTime } from "../domain/shop-date-format.mjs";
 
-function dateLabel(value: string | null) {
+function dateLabel(value: string | null, timeZone: string) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return formatShopDateTime(value, timeZone);
 }
 function money(value: string | null, currency: string | null) {
   if (value == null) return "—";
@@ -17,6 +19,7 @@ function money(value: string | null, currency: string | null) {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
+  const shopMetadata = await getShopMetadata(session.shop, () => admin.graphql("query PikmoraBillingShop { shop { name currencyCode ianaTimezone } }"));
   let billing = null;
   let billingError: string | null = null;
   try { billing = await getBillingStatus(admin, session.shop, new URL(request.url).searchParams.has("plan_handle")); }
@@ -25,6 +28,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     ? Math.max(0, Math.ceil((new Date(billing.trialEndsAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
     : null;
   return {
+    timeZone: shopMetadata.timezone,
     billing,
     billingError,
     trialDaysRemaining,
@@ -41,9 +45,9 @@ export default function BillingPage() {
     : !billing?.configured
       ? "Plan and billing-cycle details are not connected in this environment."
       : billing.isTrial
-        ? "Free trial ends " + dateLabel(billing.trialEndsAt) + (data.trialDaysRemaining == null ? "." : " · " + data.trialDaysRemaining + " day" + (data.trialDaysRemaining === 1 ? "" : "s") + " remaining.") + " Trial orders are not sent as billable usage events."
+        ? "Free trial ends " + dateLabel(billing.trialEndsAt, data.timeZone) + (data.trialDaysRemaining == null ? "." : " · " + data.trialDaysRemaining + " day" + (data.trialDaysRemaining === 1 ? "" : "s") + " remaining.") + " Trial orders are not sent as billable usage events."
         : billing.cycleStart && billing.cycleEnd
-          ? "Billing cycle: " + dateLabel(billing.cycleStart) + " to " + dateLabel(billing.cycleEnd) + "."
+          ? "Billing cycle: " + dateLabel(billing.cycleStart, data.timeZone) + " to " + dateLabel(billing.cycleEnd, data.timeZone) + "."
           : billing.active
             ? "Shopify has not returned an active billing cycle. Usage reporting is paused for review."
             : "No active Shopify subscription. No usage charges are submitted.";

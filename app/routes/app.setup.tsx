@@ -8,7 +8,8 @@ import {
   getOnboardingReadiness,
   getStoreCreditProbeStatuses,
 } from "../domain/onboarding.mjs";
-import { activateMerchant } from "../services/merchant.server";
+import { activateMerchant, getShopMetadata } from "../services/merchant.server";
+import { formatShopDate } from "../domain/shop-date-format.mjs";
 import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billing.server";
 import { getStorefrontWidgetStatus } from "../domain/store-setup.mjs";
 import "../styles/store-setup.css";
@@ -208,9 +209,13 @@ async function loadSnapshot(admin: Awaited<ReturnType<typeof authenticate.admin>
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
-  const snapshot = await loadSnapshot(admin, session.shop);
+  const [snapshot, shopMetadata] = await Promise.all([
+    loadSnapshot(admin, session.shop),
+    getShopMetadata(session.shop, () => admin.graphql("query PikmoraSetupShop { shop { name currencyCode ianaTimezone } }")),
+  ]);
   return {
     ...snapshot,
+    timeZone: shopMetadata.timezone,
     merchant: {
       onboardingCompletedSteps: snapshot.merchant.onboardingCompletedSteps,
       onboardingCompletedAt: snapshot.merchant.onboardingCompletedAt?.toISOString() ?? null,
@@ -583,7 +588,7 @@ export default function SetupPage() {
               <li className={data.readiness.completed ? "is-ready" : ""}>Merchant review saved</li>
             </ul>
             {data.readiness.completed && data.merchant.onboardingCompletedAt ? (
-              <p className="pp-store-final-note">Completed {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(data.merchant.onboardingCompletedAt))}. Current setup statuses continue to reflect the latest Shopify and app configuration.</p>
+              <p className="pp-store-final-note">Completed {formatShopDate(data.merchant.onboardingCompletedAt, data.timeZone)}. Current setup statuses continue to reflect the latest Shopify and app configuration.</p>
             ) : null}
             {!data.readiness.completed ? (
               <>
