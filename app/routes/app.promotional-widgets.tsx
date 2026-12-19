@@ -483,9 +483,8 @@ function DesignEditor({ page, widget, draft, setDraft, onClose }: {
       const next = makeDraft(result.widget);
       setSavedDraft(next);
       setDraft(next);
-      onClose();
     }
-  }, [designFetcher.data, widget.id, setDraft, onClose]);
+  }, [designFetcher.data, widget.id, setDraft]);
 
   const update = <K extends keyof DesignDraft>(key: K, value: DesignDraft[K]) => {
     setDraft({ ...draft, [key]: value });
@@ -667,9 +666,9 @@ function DesignEditor({ page, widget, draft, setDraft, onClose }: {
           <button
             className="cfpw-simple-reset"
             type="button"
-            onClick={() => { setDraft(savedDraft); onClose(); }}
+            onClick={() => { if (dirty) setDraft(savedDraft); onClose(); }}
           >
-            Cancel
+            {dirty ? "Cancel" : "Done"}
           </button>
           <button className="cfpw-simple-save" type="submit" disabled={!dirty || designFetcher.state !== "idle"}>
             {designFetcher.state !== "idle" ? "Saving…" : "Save style"}
