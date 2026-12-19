@@ -386,7 +386,7 @@ function PreviewWidget({ draft }: { draft: DesignDraft }) {
     lineHeight: 1.35, boxShadow: draft.boxShadow === "SOFT" ? "0 2px 8px rgba(20,35,28,.08)" : "none",
   };
   return (
-    <div className="cfpw-live-widget cfpw-live-widget--strip" style={style}>
+    <div className={"cfpw-live-widget" + (draft.style === "CARD" ? " cfpw-live-widget--CARD" : "")} style={style}>
       {draft.icon !== "NONE" ? <span className="cfpw-live-icon" style={{ color: draft.accentColor }} aria-hidden="true">{draft.icon === "GIFT" ? "♧" : draft.icon === "HEART" ? "♥" : draft.icon === "STAR" ? "★" : "✦"}</span> : null}
       <span className="cfpw-live-copy">
         {parts.map((part, index) => {
