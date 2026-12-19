@@ -433,3 +433,34 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* Transactions: five-column ledger layout inspired by compact merchant ledgers. */
+.pp-analytics .ppa-table {
+  width: 100% !important;
+  min-width: 900px !important;
+  table-layout: fixed !important;
+}
+.pp-analytics .ppa-table th:nth-child(1),
+.pp-analytics .ppa-table td:nth-child(1) { width: 16% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(2),
+.pp-analytics .ppa-table td:nth-child(2) { width: 25% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(3),
+.pp-analytics .ppa-table td:nth-child(3) { width: 22% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(4),
+.pp-analytics .ppa-table td:nth-child(4) { width: 21% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(5),
+.pp-analytics .ppa-table td:nth-child(5) { width: 16% !important; text-align: right !important; white-space: nowrap !important; }
+.pp-analytics .ppa-activity-content {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 9px !important;
+  min-width: 0 !important;
+}
+.pp-analytics .ppa-status-stack { justify-items: start !important; }
+.pp-analytics .ppa-amount-cell { text-align: right !important; white-space: nowrap !important; }
+
+@media (max-width: 680px) {
+  .pp-analytics .ppa-table-wrap { display: none !important; }
+  .pp-analytics .ppa-mobile-list { display: block !important; }
+}
