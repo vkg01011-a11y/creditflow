@@ -1173,11 +1173,11 @@ export default function StoreCreditAnalyticsPage() {
                 <table className="ppa-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "16%" }}>Date &amp; time</th>
-                      <th style={{ width: "25%" }}>Activity</th>
-                      <th style={{ width: "22%" }}>Customer / order</th>
-                      <th style={{ width: "21%" }}>Status</th>
-                      <th style={{ width: "16%", textAlign: "right" }}>Amount</th>
+                      <th>Date &amp; time</th>
+                      <th>Activity</th>
+                      <th className="ppa-amount-heading">Amount</th>
+                      <th>Customer / order</th>
+                      <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1191,6 +1191,9 @@ export default function StoreCreditAnalyticsPage() {
                           <td><span className="ppa-date-cell">{formatTransactionTimestamp(row.createdAt, data.timezone)}</span></td>
                           <td className="ppa-activity-cell">
                             {renderTransactionActivityButton(row)}
+                          </td>
+                          <td className="ppa-amount-cell">
+                            <span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span>
                           </td>
                           <td>
                             <div className="ppa-reference-cell">
@@ -1213,7 +1216,6 @@ export default function StoreCreditAnalyticsPage() {
                               <span className={isCredit ? "ppa-type ppa-type--credit" : "ppa-type"}>{kind}</span>
                             )}
                           </td>
-                          <td className="ppa-amount-cell"><span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span></td>
                         </tr>
                       );
                     })}

@@ -503,3 +503,41 @@
   .pp-analytics .ppa-table-wrap { display:none !important; }
   .pp-analytics .ppa-mobile-list { display:block !important; }
 }
+
+/* Put the transaction amount in the centre as the primary scan point. */
+.pp-analytics .ppa-table th:nth-child(1),
+.pp-analytics .ppa-table td:nth-child(1) { width: 15% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(2),
+.pp-analytics .ppa-table td:nth-child(2) { width: 27% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(3),
+.pp-analytics .ppa-table td:nth-child(3) {
+  width: 15% !important;
+  text-align: center !important;
+  background: #f7f3fb !important;
+  border-left: 1px solid #eee7f6 !important;
+  border-right: 1px solid #eee7f6 !important;
+}
+.pp-analytics .ppa-table th:nth-child(3) {
+  color: #59417f !important;
+  font-weight: 700 !important;
+}
+.pp-analytics .ppa-table td:nth-child(3) .ppa-amount {
+  display: inline-block !important;
+  font-size: 14px !important;
+  font-weight: 750 !important;
+  letter-spacing: -.02em !important;
+  line-height: 1.2 !important;
+}
+.pp-analytics .ppa-table tbody tr:hover td:nth-child(3) {
+  background: #f1eafa !important;
+}
+.pp-analytics .ppa-table th:nth-child(4),
+.pp-analytics .ppa-table td:nth-child(4) { width: 24% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(5),
+.pp-analytics .ppa-table td:nth-child(5) { width: 19% !important; text-align: left !important; }
+@media (max-width: 680px) {
+  .pp-analytics .ppa-mobile-top > .ppa-amount {
+    font-size: 14px !important;
+    font-weight: 750 !important;
+  }
+}
