@@ -440,7 +440,7 @@ function DevicePreview({ productDraft, cartDraft, page }: {
           <div className="cfpw-preview-page-context cfpw-preview-page-context--cart">
             <strong>Your cart</strong>
             <span className="cfpw-preview-lines">Wireless Headphones · Quantity 1</span>
-            <PreviewWidget draft={draft} />
+            <PreviewWidget draft={previewDraft} />
             <div className="cfpw-preview-totals"><strong>Subtotal</strong><span>₹1,499.00</span></div>
             <div className="cfpw-preview-action">Checkout</div>
           </div>
@@ -453,7 +453,7 @@ function DevicePreview({ productDraft, cartDraft, page }: {
                 <span aria-hidden="true">×</span>
               </div>
               <span className="cfpw-preview-lines">Wireless Headphones · Qty 1</span>
-              <PreviewWidget draft={draft} />
+              <PreviewWidget draft={previewDraft} />
               <div className="cfpw-preview-totals"><strong>Subtotal</strong><span>₹1,499.00</span></div>
               <div className="cfpw-preview-action">Checkout</div>
             </div>
