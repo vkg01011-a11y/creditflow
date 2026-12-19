@@ -401,15 +401,20 @@ function PreviewWidget({ draft }: { draft: DesignDraft }) {
   );
 }
 
-function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_CONFIGS[number] }) {
+function DevicePreview({ productDraft, cartDraft, page }: {
+  productDraft: DesignDraft;
+  cartDraft: DesignDraft;
+  page: typeof PAGE_CONFIGS[number];
+}) {
   const [device, setDevice] = useState<"DESKTOP" | "MOBILE">("DESKTOP");
   const [surface, setSurface] = useState<"PRODUCT" | "CART" | "DRAWER">(page.placement === "PRODUCT" ? "PRODUCT" : "DRAWER");
+  const previewDraft = surface === "PRODUCT" ? productDraft : cartDraft;
   return (
     <aside className="cfpw-clean-preview" aria-label="Storefront widget preview">
       <div className="cfpw-clean-preview-header">
         <div className="cfpw-clean-preview-title">
           <strong>Live preview</strong>
-          <span>One design · Three placements</span>
+          <span>Product and Cart designs · Three placements</span>
         </div>
         <div className="cfpw-device-switch" role="group" aria-label="Preview device">
           <button type="button" aria-pressed={device === "DESKTOP"} onClick={() => setDevice("DESKTOP")}>Desktop</button>
@@ -429,7 +434,7 @@ function DevicePreview({ draft, page }: { draft: DesignDraft; page: typeof PAGE_
             <div className="cfpw-preview-placeholder" />
             <span className="cfpw-preview-lines">Wireless Headphones · ₹1,499</span>
             <div className="cfpw-preview-action">Add to cart</div>
-            <PreviewWidget draft={draft} />
+            <PreviewWidget draft={previewDraft} />
           </div>
         ) : surface === "CART" ? (
           <div className="cfpw-preview-page-context cfpw-preview-page-context--cart">
@@ -684,7 +689,7 @@ function getAutomaticSetupStatus(extensions: ExtensionInfo[] | null): SetupStatu
   if (!extensions) return { label: "Check theme setup", tone: "neutral" };
   const themeExtension = extensions.find((item) => item.type === "theme_app_extension");
   const activation = themeExtension?.activations?.find((item) => item.handle === "cart-drawer-reward");
-  if (activation?.status === "active") return { label: "Automatic placement on", tone: "success" };
+  if (activation?.status === "active") return { label: "App embed enabled", tone: "success" };
   if (activation?.status === "available") return { label: "Ready to enable", tone: "warning" };
   if (activation?.status === "unavailable") return { label: "Unavailable", tone: "danger" };
   return { label: "Check theme setup", tone: "neutral" };
@@ -735,9 +740,17 @@ export default function PromotionalWidgetsPage() {
   const currentPage = PAGE_CONFIGS.find((item) => item.placement === editingPlacement) ?? PAGE_CONFIGS[0];
   const currentWidget = data.widgets.find((widget) => widget.placements.includes(editingPlacement));
   const currentDraft = draft ?? (currentWidget ? makeDraft(currentWidget) : null);
+  const productWidget = data.widgets.find((widget) => widget.placements.includes("PRODUCT"));
+  const cartWidget = data.widgets.find((widget) => widget.placements.includes("CART"));
+  const productPreviewDraft = editingPlacement === "PRODUCT" && currentDraft
+    ? currentDraft
+    : productWidget ? makeDraft(productWidget) : currentDraft;
+  const cartPreviewDraft = editingPlacement === "CART" && currentDraft
+    ? currentDraft
+    : cartWidget ? makeDraft(cartWidget) : currentDraft;
   const setCurrentDraft = useCallback((next: DesignDraft) => setDraft(next), []);
   const automaticStatus = getAutomaticSetupStatus(extensions);
-  const automaticEnabled = automaticStatus.label === "Automatic placement on";
+  const automaticEnabled = automaticStatus.label === "App embed enabled";
 
   function selectPlacement(page: typeof PAGE_CONFIGS[number], widget: WidgetRecord) {
     setEditingPlacement(page.placement);
@@ -858,7 +871,14 @@ export default function PromotionalWidgetsPage() {
             ) : null}
 
           </section>
-          {currentDraft ? <DevicePreview key={editingPlacement} draft={currentDraft} page={currentPage} /> : null}
+          {productPreviewDraft && cartPreviewDraft ? (
+            <DevicePreview
+              key={editingPlacement}
+              productDraft={productPreviewDraft}
+              cartDraft={cartPreviewDraft}
+              page={currentPage}
+            />
+          ) : null}
         </div>
       </main>
     </s-page>
