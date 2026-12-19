@@ -4,6 +4,8 @@ import type { Prisma } from "@prisma/client";
 
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { getShopMetadata } from "../services/merchant.server";
+import { formatShopDateTime } from "../domain/shop-date-format.mjs";
 
 const PAGE_SIZE = 50;
 const VALID_STATUSES = new Set([
@@ -12,9 +14,10 @@ const VALID_STATUSES = new Set([
 ]);
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
   const url = new URL(request.url);
   const shop = session.shop;
+  const shopMetadata = await getShopMetadata(shop, () => admin.graphql("query PikmoraActivityHistoryShop { shop { name currencyCode ianaTimezone } }"));
   const ruleId = (url.searchParams.get("ruleId") ?? "").slice(0, 100);
   const rawStatus = url.searchParams.get("status") ?? "";
   const status = VALID_STATUSES.has(rawStatus) ? rawStatus : "";
@@ -63,6 +66,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const nextCursor = hasNextPage ? rows[rows.length - 1]?.id ?? null : null;
 
   return {
+    timeZone: shopMetadata.timezone,
     rows: rows.map((row) => ({
       id: row.id,
       orderName: row.orderName,
@@ -100,13 +104,9 @@ function humanize(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+function formatDate(value: string, timeZone: string) {
+  return formatShopDateTime(value, timeZone);
 }
-
 function formatMoney(value: string | null, currencyCode: string | null) {
   if (value == null) return "—";
   const amount = Number(value);
@@ -315,8 +315,8 @@ export default function AutomationHistoryPage() {
                           <div className="cfe-sub">{row.grantAmount ? "Issued" : "Estimated"}</div>
                         </td>
                         <td>
-                          <div>{formatDate(row.evaluatedAt)}</div>
-                          <div className="cfe-sub">{row.completedAt ? "Completed " + formatDate(row.completedAt) : "Awaiting final outcome"}</div>
+                          <div>{formatDate(row.evaluatedAt, data.timeZone)}</div>
+                          <div className="cfe-sub">{row.completedAt ? "Completed " + formatDate(row.completedAt, data.timeZone) : "Awaiting final outcome"}</div>
                         </td>
                       </tr>
                     );

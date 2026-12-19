@@ -8,6 +8,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getShopMetadata } from "../services/merchant.server";
+import { formatShopDate } from "../domain/shop-date-format.mjs";
 import { getRewardRuleTemplate, listRewardRuleTemplates } from "../domain/reward-rule-templates.mjs";
 import { calculateReward } from "../domain/reward-engine.mjs";
 
@@ -395,14 +396,9 @@ function formatTrigger(value: string) {
   return value === "ORDER_FULFILLED" ? "Order fulfilled" : humanize(value);
 }
 
-function shortDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(value));
+function shortDate(value: string, timeZone: string) {
+  return formatShopDate(value, timeZone);
 }
-
 function conditionSummary(conditions: ConditionGroup) {
   const populated = conditions.groups.filter((group) => group.rules.length > 0);
   if (populated.length === 0) return "No additional conditions";
@@ -3379,7 +3375,7 @@ export default function AutomationsPage() {
                             {rule.name}
                           </button>
                           {rule.description && <div className="cfa-rule-desc">{rule.description}</div>}
-                          <div className="cfa-muted" style={{ marginTop: 4 }}>Created {shortDate(rule.createdAt)}</div>
+                          <div className="cfa-muted" style={{ marginTop: 4 }}>Created {shortDate(rule.createdAt, data.timeZone)}</div>
                         </td>
                         <td data-label="Trigger">{formatTrigger(rule.trigger)}</td>
                         <td data-label="Reward"><span className="cfa-reward-value">{formatReward(rule, data.currencyCode)}</span></td>
@@ -3438,7 +3434,7 @@ export default function AutomationsPage() {
               <div className="cfa-modal-body">
                 <div className="cfa-detail-topline">
                   <span className={"cfa-status " + (detailsRule.archivedAt ? "cfa-status--archived" : detailsRule.enabled ? "" : "cfa-status--paused")}>{detailsRule.archivedAt ? "Archived" : detailsRule.enabled ? "Active" : "Paused"}</span>
-                  <span className="cfa-muted">Created {shortDate(detailsRule.createdAt)}</span>
+                  <span className="cfa-muted">Created {shortDate(detailsRule.createdAt, data.timeZone)}</span>
                 </div>
                 {detailsRule.description && <p className="cfa-detail-description">{detailsRule.description}</p>}
                 <div className="cfa-detail-grid">

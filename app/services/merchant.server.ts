@@ -4,7 +4,7 @@ import {
   shopMetadataRefreshClaimCondition,
 } from "../domain/shop-metadata-cache.mjs";
 
-const SHOP_METADATA_TTL_MS = 24 * 60 * 60 * 1000;
+const SHOP_METADATA_TTL_MS = 15 * 60 * 1000;
 const SHOP_METADATA_REFRESH_LEASE_MS = 60 * 1000;
 const SHOP_METADATA_RETRY_DELAY_MS = 5 * 60 * 1000;
 

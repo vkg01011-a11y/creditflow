@@ -8,6 +8,7 @@ import { addDateOnlyDays, dateOnlyInTimeZone, dateRangeUtcBounds, normalizeDateO
 import { fromMinorUnits, toMinorUnits } from "../domain/money.mjs";
 import { aggregateNativeStoreCreditBalances, aggregateStoreCreditTransactions } from "../domain/store-credit-analytics.mjs";
 import { getShopMetadata } from "../services/merchant.server";
+import { formatShopDateTime } from "../domain/shop-date-format.mjs";
 import { loadNativeStoreCreditAnalytics } from "../services/native-store-credit-analytics.server";
 
 const MAX_RANGE_DAYS = 366;
@@ -24,52 +25,12 @@ function formatMoney(value: string, currencyCode: string) {
 }
 
 function formatTimestamp(value: string, timeZone: string) {
-  try {
-    return new Intl.DateTimeFormat("en-IN", {
-      timeZone,
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZoneName: "short",
-    }).format(new Date(value));
-  } catch {
-    return new Intl.DateTimeFormat("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-      timeZoneName: "short",
-    }).format(new Date(value));
-  }
+  return formatShopDateTime(value, timeZone);
 }
-
 
 function formatTransactionTimestamp(value: string, timeZone: string) {
-  try {
-    return new Intl.DateTimeFormat("en-IN", {
-      timeZone,
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(new Date(value));
-  } catch {
-    return new Intl.DateTimeFormat("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-    }).format(new Date(value));
-  }
+  return formatShopDateTime(value, timeZone, { includeTimeZone: false });
 }
-
 function formatDateOnly(value: string) {
   const date = new Date(value + "T12:00:00.000Z");
   return new Intl.DateTimeFormat("en-IN", {
