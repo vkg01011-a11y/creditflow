@@ -3103,6 +3103,83 @@ export default function AutomationsPage() {
             .cfa-page .cfa-condition-builder-head { flex-direction:column; }
           }
 
+
+          /* Rewards table: keep all six columns inside the available row width. */
+          .cfa-page .cfa-table-wrap {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            overflow-x: hidden !important;
+            overflow-y: visible !important;
+          }
+          .cfa-page .cfa-table {
+            display: table;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            table-layout: fixed !important;
+          }
+          .cfa-page .cfa-table th,
+          .cfa-page .cfa-table td {
+            box-sizing: border-box !important;
+            min-width: 0 !important;
+          }
+          .cfa-page .cfa-table th:nth-child(1),
+          .cfa-page .cfa-table td:nth-child(1) { width: 17% !important; }
+          .cfa-page .cfa-table th:nth-child(2),
+          .cfa-page .cfa-table td:nth-child(2) { width: 17% !important; }
+          .cfa-page .cfa-table th:nth-child(3),
+          .cfa-page .cfa-table td:nth-child(3) { width: 14% !important; }
+          .cfa-page .cfa-table th:nth-child(4),
+          .cfa-page .cfa-table td:nth-child(4) { width: 15% !important; }
+          .cfa-page .cfa-table th:nth-child(5),
+          .cfa-page .cfa-table td:nth-child(5) { width: 12% !important; }
+          .cfa-page .cfa-table th:nth-child(6),
+          .cfa-page .cfa-table td:nth-child(6) {
+            width: 25% !important;
+            white-space: nowrap !important;
+          }
+          .cfa-page .cfa-priority-cell {
+            min-width: 0 !important;
+            gap: 5px !important;
+          }
+          .cfa-page .cfa-priority-value {
+            flex: 0 0 auto;
+            white-space: nowrap;
+          }
+          .cfa-page .cfa-actions {
+            display: flex !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            align-items: center !important;
+            justify-content: flex-end !important;
+            flex-wrap: nowrap !important;
+            gap: 5px !important;
+          }
+          .cfa-page .cfa-actions .cfa-edit-button {
+            min-width: 52px;
+            padding-inline: 8px;
+          }
+          .cfa-page .cfa-actions .cfa-button--quiet {
+            min-width: 78px;
+            padding-inline: 8px;
+          }
+          .cfa-page .cfa-actions .cfa-more {
+            flex: 0 0 31px !important;
+          }
+          @media (max-width: 980px) {
+            .cfa-page .cfa-table { min-width: 0 !important; }
+            .cfa-page .cfa-table td:nth-child(1),
+            .cfa-page .cfa-table td:nth-child(2),
+            .cfa-page .cfa-table td:nth-child(3),
+            .cfa-page .cfa-table td:nth-child(4),
+            .cfa-page .cfa-table td:nth-child(5),
+            .cfa-page .cfa-table td:nth-child(6) {
+              width: auto !important;
+            }
+            .cfa-page .cfa-actions { justify-content: flex-start !important; }
+          }
+
         `}</style>
 
         <header className="cfa-head">
