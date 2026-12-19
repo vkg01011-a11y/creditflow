@@ -373,7 +373,7 @@ test("service-boundary fixture: an unavailable later collection page becomes rev
   assert.equal(harness.calls.grants.length, 0);
 });
 
-test("service-boundary fixture: custom issuance queues branded email and requests Shopify native issue notice too", async () => {
+test("service-boundary fixture: custom issuance queues branded email and suppresses Shopify native issue notice", async () => {
   const envKeys = [
     "SHOPIFY_PARTNER_ID", "SHOPIFY_PARTNER_API_ACCESS_TOKEN", "SHOPIFY_APP_GID",
     "SHOPIFY_API_KEY", "SHOPIFY_API_SECRET",
@@ -406,7 +406,7 @@ test("service-boundary fixture: custom issuance queues branded email and request
     assert.equal(harness.calls.notifications.length, 1);
     assert.equal(harness.calls.notifications[0].type, "CREDIT_ISSUED");
     assert.equal(harness.calls.notifications[0].metadata.issuedEmailMode, "CREDITFLOW_CUSTOM");
-    assert.equal(harness.calls.mutations[0].creditInput.notify, true);
+    assert.equal(harness.calls.mutations[0].creditInput.notify, false);
 
     const duplicate = await processFulfilledOrder({
       ...harness,
@@ -428,6 +428,25 @@ test("service-boundary fixture: custom issuance queues branded email and request
       else process.env[key] = previousEnv[key];
     }
   }
+});
+
+
+test("service-boundary fixture: Shopify-native mode sends the Shopify notice without queuing a custom email", async () => {
+  const harness = makeFulfillmentHarness({
+    rules: [makeRule({ rewardBase: "ORDER_SUBTOTAL", notifyCustomer: true })],
+    emailSettings: { issuedEmailMode: "SHOPIFY_NATIVE" },
+  });
+  const result = await processFulfilledOrder({
+    ...harness,
+    shop,
+    order,
+    evaluatedAt: new Date("2026-11-30T12:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "ISSUED");
+  assert.equal(harness.calls.mutations.length, 1);
+  assert.equal(harness.calls.mutations[0].creditInput.notify, true);
+  assert.equal(harness.calls.notifications.length, 0);
 });
 
 test("service-boundary fixture: inclusive schedule dates use the saved Shopify timezone at both UTC boundaries", async () => {
