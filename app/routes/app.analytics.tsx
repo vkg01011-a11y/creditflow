@@ -47,6 +47,29 @@ function formatTimestamp(value: string, timeZone: string) {
   }
 }
 
+
+function formatTransactionTimestamp(value: string, timeZone: string) {
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone,
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date(value));
+  } catch {
+    return new Intl.DateTimeFormat("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+    }).format(new Date(value));
+  }
+}
+
 function formatDateOnly(value: string) {
   const date = new Date(value + "T12:00:00.000Z");
   return new Intl.DateTimeFormat("en-IN", {
@@ -364,15 +387,22 @@ export default function StoreCreditAnalyticsPage() {
     );
   }
 
-  function renderTransactionDetailsButton(row: (typeof data.recentTransactions)[number]) {
+  function renderTransactionActivityButton(row: (typeof data.recentTransactions)[number]) {
+    const activity = row.rewardName || transactionDescription(row.category);
+    const subtitle = row.rewardName ? "Pikmora reward" : humanizeEvent(row.event);
     return (
       <button
         type="button"
-        className="ppa-details-button"
+        className="ppa-activity-trigger"
         onClick={() => setSelectedTransaction(row)}
-        aria-label={"View details for " + transactionDescription(row.category)}
+        aria-label={"View transaction details for " + activity}
+        title="View transaction details"
       >
-        View details
+        <span className="ppa-activity-primary">
+          <strong className="ppa-transaction-description">{activity}</strong>
+          <span className="ppa-activity-subtitle">{subtitle}</span>
+        </span>
+        <span className="ppa-inline-details">Details</span>
       </button>
     );
   }
@@ -884,6 +914,126 @@ export default function StoreCreditAnalyticsPage() {
             .ppa-mobile-top { align-items: flex-start; }
             .ppa-mobile-meta { gap: 6px; }
           }
+
+          /* Dense spreadsheet-style transaction ledger. */
+          .pp-analytics .ppa-table-wrap { overflow-x: auto; }
+          .pp-analytics .ppa-table {
+            width: 100% !important;
+            min-width: 980px !important;
+            table-layout: fixed !important;
+            border-collapse: collapse !important;
+          }
+          .pp-analytics .ppa-table th,
+          .pp-analytics .ppa-table td {
+            padding: 9px 12px !important;
+            vertical-align: middle !important;
+            border-bottom: 1px solid #edf0ed !important;
+          }
+          .pp-analytics .ppa-table th {
+            height: 40px;
+            background: #f7f8f7 !important;
+            color: #667169 !important;
+            font-size: 11px !important;
+            font-weight: 650 !important;
+            white-space: nowrap !important;
+          }
+          .pp-analytics .ppa-table th:nth-child(1),
+          .pp-analytics .ppa-table td:nth-child(1) { width: 15% !important; text-align: left !important; }
+          .pp-analytics .ppa-table th:nth-child(2),
+          .pp-analytics .ppa-table td:nth-child(2) { width: 30% !important; text-align: left !important; }
+          .pp-analytics .ppa-table th:nth-child(3),
+          .pp-analytics .ppa-table td:nth-child(3) { width: 25% !important; text-align: left !important; }
+          .pp-analytics .ppa-table th:nth-child(4),
+          .pp-analytics .ppa-table td:nth-child(4) { width: 18% !important; text-align: left !important; }
+          .pp-analytics .ppa-table th:nth-child(5),
+          .pp-analytics .ppa-table td:nth-child(5) { width: 12% !important; text-align: right !important; white-space: nowrap !important; }
+          .pp-analytics .ppa-table td.ppa-activity-cell { display: table-cell !important; }
+          .pp-analytics .ppa-date-cell { white-space: nowrap !important; color: #69756d !important; font-size: 11px !important; }
+          .pp-analytics .ppa-activity-trigger {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 12px !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            background: transparent !important;
+            color: inherit !important;
+            text-align: left !important;
+            cursor: pointer !important;
+            box-shadow: none !important;
+          }
+          .pp-analytics .ppa-activity-primary {
+            display: grid !important;
+            flex: 1 1 auto !important;
+            gap: 3px !important;
+            min-width: 0 !important;
+          }
+          .pp-analytics .ppa-transaction-description {
+            display: -webkit-box !important;
+            overflow: hidden !important;
+            -webkit-box-orient: vertical !important;
+            -webkit-line-clamp: 2 !important;
+            color: #252d28 !important;
+            font-size: 12px !important;
+            font-weight: 620 !important;
+            line-height: 1.3 !important;
+            overflow-wrap: anywhere !important;
+          }
+          .pp-analytics .ppa-activity-subtitle {
+            display: block !important;
+            overflow: hidden !important;
+            color: #818b84 !important;
+            font-size: 10px !important;
+            line-height: 1.25 !important;
+            text-overflow: ellipsis !important;
+            white-space: nowrap !important;
+          }
+          .pp-analytics .ppa-inline-details {
+            flex: 0 0 auto !important;
+            color: #6746a5 !important;
+            font-size: 10px !important;
+            font-weight: 620 !important;
+            line-height: 1.3 !important;
+            white-space: nowrap !important;
+          }
+          .pp-analytics .ppa-activity-trigger:hover .ppa-inline-details {
+            text-decoration: underline !important;
+          }
+          .pp-analytics .ppa-reference-cell { display: grid !important; gap: 3px !important; min-width: 0 !important; }
+          .pp-analytics .ppa-reference-cell strong { color: #39443d !important; font-size: 11px !important; font-weight: 620 !important; line-height: 1.3 !important; }
+          .pp-analytics .ppa-reference-cell span { color: #818b84 !important; font-size: 10px !important; line-height: 1.25 !important; }
+          .pp-analytics .ppa-status-stack {
+            display: flex !important;
+            align-items: center !important;
+            justify-items: start !important;
+            flex-wrap: wrap !important;
+            gap: 4px !important;
+          }
+          .pp-analytics .ppa-status-chip {
+            min-height: 19px !important;
+            padding: 2px 7px !important;
+            font-size: 9px !important;
+            line-height: 1.2 !important;
+          }
+          .pp-analytics .ppa-amount-cell { text-align: right !important; white-space: nowrap !important; }
+          .pp-analytics .ppa-amount { font-size: 12px !important; font-weight: 650 !important; }
+          .pp-analytics .ppa-table tbody tr:hover td { background: #fbfcfb !important; }
+          .pp-analytics .ppa-table tbody tr:last-child td { border-bottom: 0 !important; }
+          .pp-analytics .ppa-mobile-top { align-items: flex-start !important; }
+          .pp-analytics .ppa-mobile-top .ppa-activity-trigger { flex: 1 1 auto !important; width: auto !important; }
+          .pp-analytics .ppa-mobile-top > .ppa-amount { flex: 0 0 auto !important; }
+          @media (max-width: 680px) {
+            .pp-analytics .ppa-table-wrap { display: none !important; }
+            .pp-analytics .ppa-mobile-list { display: block !important; }
+            .pp-analytics .ppa-mobile-transaction { gap: 8px !important; padding: 11px 12px !important; }
+            .pp-analytics .ppa-mobile-activity { min-width: 0 !important; }
+            .pp-analytics .ppa-mobile-top .ppa-activity-trigger { min-width: 0 !important; }
+            .pp-analytics .ppa-mobile-bottom { color: #818b84 !important; font-size: 10px !important; }
+          }
+
         `}</style>
 
         <header className="ppa-page-head">
@@ -1038,15 +1188,9 @@ export default function StoreCreditAnalyticsPage() {
                       const key = row.id || row.createdAt + "-" + row.category + "-" + index;
                       return (
                         <tr key={key}>
-                          <td><span className="ppa-date-cell">{formatTimestamp(row.createdAt, data.timezone)}</span></td>
+                          <td><span className="ppa-date-cell">{formatTransactionTimestamp(row.createdAt, data.timezone)}</span></td>
                           <td className="ppa-activity-cell">
-                            <div className="ppa-activity-content">
-                              <div className="ppa-activity-primary">
-                                <strong className="ppa-transaction-description">{row.rewardName || transactionDescription(row.category)}</strong>
-                                <span className="ppa-activity-subtitle">{row.rewardName ? "Pikmora reward" : humanizeEvent(row.event)}</span>
-                              </div>
-                              {renderTransactionDetailsButton(row)}
-                            </div>
+                            {renderTransactionActivityButton(row)}
                           </td>
                           <td>
                             <div className="ppa-reference-cell">
@@ -1085,10 +1229,7 @@ export default function StoreCreditAnalyticsPage() {
                   return (
                     <article className="ppa-mobile-transaction" key={key}>
                       <div className="ppa-mobile-top">
-                        <div className="ppa-mobile-activity">
-                          <strong className="ppa-transaction-description">{row.rewardName || transactionDescription(row.category)}</strong>
-                          <span className="ppa-activity-subtitle">{row.orderName ? "Order " + row.orderName : humanizeEvent(row.event)}</span>
-                        </div>
+                        {renderTransactionActivityButton(row)}
                         <span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span>
                       </div>
                       <div className="ppa-mobile-meta">
@@ -1103,8 +1244,7 @@ export default function StoreCreditAnalyticsPage() {
                         )}
                       </div>
                       <div className="ppa-mobile-bottom">
-                        <span>{formatTimestamp(row.createdAt, data.timezone)}</span>
-                        {renderTransactionDetailsButton(row)}
+                        <span>{formatTransactionTimestamp(row.createdAt, data.timezone)}</span>
                       </div>
                     </article>
                   );

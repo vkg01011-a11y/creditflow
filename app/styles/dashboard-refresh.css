@@ -479,3 +479,27 @@
 @media (max-width: 680px) {
   .pp-analytics .ppa-summary-card { min-height: 104px !important; padding: 9px !important; }
 }
+
+/* Final Transactions ledger density and table-cell integrity overrides. */
+.pp-analytics .ppa-table { width: 100% !important; min-width: 980px !important; table-layout: fixed !important; border-collapse: collapse !important; }
+.pp-analytics .ppa-table th,
+.pp-analytics .ppa-table td { padding: 9px 12px !important; vertical-align: middle !important; border-bottom: 1px solid #edf0ed !important; }
+.pp-analytics .ppa-table th { height: 40px; background: #f7f8f7 !important; white-space: nowrap !important; }
+.pp-analytics .ppa-table th:nth-child(1), .pp-analytics .ppa-table td:nth-child(1) { width: 15% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(2), .pp-analytics .ppa-table td:nth-child(2) { width: 30% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(3), .pp-analytics .ppa-table td:nth-child(3) { width: 25% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(4), .pp-analytics .ppa-table td:nth-child(4) { width: 18% !important; text-align: left !important; }
+.pp-analytics .ppa-table th:nth-child(5), .pp-analytics .ppa-table td:nth-child(5) { width: 12% !important; text-align: right !important; white-space: nowrap !important; }
+.pp-analytics .ppa-table td.ppa-activity-cell { display: table-cell !important; }
+.pp-analytics .ppa-activity-trigger { display:flex !important; align-items:center !important; justify-content:space-between !important; gap:12px !important; width:100% !important; min-width:0 !important; padding:0 !important; border:0 !important; background:transparent !important; text-align:left !important; cursor:pointer !important; }
+.pp-analytics .ppa-activity-primary { display:grid !important; flex:1 1 auto !important; gap:3px !important; min-width:0 !important; }
+.pp-analytics .ppa-transaction-description { display:-webkit-box !important; overflow:hidden !important; -webkit-box-orient:vertical !important; -webkit-line-clamp:2 !important; line-height:1.3 !important; overflow-wrap:anywhere !important; }
+.pp-analytics .ppa-inline-details { flex:0 0 auto !important; white-space:nowrap !important; }
+.pp-analytics .ppa-status-stack { display:flex !important; align-items:center !important; flex-wrap:wrap !important; gap:4px !important; }
+.pp-analytics .ppa-status-chip { min-height:19px !important; padding:2px 7px !important; font-size:9px !important; }
+.pp-analytics .ppa-date-cell { white-space:nowrap !important; font-size:11px !important; }
+.pp-analytics .ppa-amount-cell { text-align:right !important; white-space:nowrap !important; }
+@media (max-width:680px) {
+  .pp-analytics .ppa-table-wrap { display:none !important; }
+  .pp-analytics .ppa-mobile-list { display:block !important; }
+}
