@@ -300,9 +300,10 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     if (!main || hasWidget(main, "PRODUCT")) return;
 
     var productInfo = main.querySelector(".product__info-container") ||
-      main.querySelector("product-info") || main;
-    var productForm = productInfo.querySelector('form[action*="/cart/add"]') ||
-      main.querySelector('form[action*="/cart/add"]');
+      main.querySelector("product-info") ||
+      main.querySelector('[id^="MainProduct-"]');
+    if (!productInfo) return;
+    var productForm = productInfo.querySelector('form[action*="/cart/add"]');
     if (!productForm) return;
 
     var root = createWidgetRoot("PRODUCT", "pkw-auto-product-widget");
