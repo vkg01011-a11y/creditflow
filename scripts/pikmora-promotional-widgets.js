@@ -250,6 +250,50 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     return current && current.parentElement === parent ? current : null;
   }
 
+  async function loadAutomaticProductData(root, productForm) {
+    var match = window.location.pathname.match(/\/products\/([^/?#]+)/);
+    if (!match) return;
+    var routeRoot = window.Shopify && window.Shopify.routes && window.Shopify.routes.root || "/";
+    var handle = encodeURIComponent(match[1]);
+    try {
+      var responses = await Promise.all([
+        fetch(routeRoot + "products/" + handle + ".js", {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        }),
+        fetch(routeRoot + "cart.js", {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        }),
+      ]);
+      if (!responses[0].ok || !responses[1].ok) throw new Error("Product price context is unavailable.");
+      var product = await responses[0].json();
+      var cart = await responses[1].json();
+      if (!product || !Array.isArray(product.variants) || !cart || !cart.currency) {
+        throw new Error("Shopify did not return product variants and presentment currency.");
+      }
+      var variants = product.variants.map(function (variant) {
+        return { id: String(variant.id), price: String(variant.price) };
+      });
+      var selectedId = productForm && productForm.querySelector('[name="id"]');
+      var selectedVariantId = selectedId && selectedId.value ? String(selectedId.value) : "";
+      var selectedVariant = variants.find(function (variant) { return variant.id === selectedVariantId; }) ||
+        variants.find(function (variant) {
+          var original = product.variants.find(function (item) { return String(item.id) === variant.id; });
+          return original && original.available;
+        }) || variants[0];
+      if (!selectedVariant) throw new Error("No product variant is available for the storefront estimate.");
+      root.dataset.variants = JSON.stringify(variants);
+      root.dataset.variantId = selectedVariant.id;
+      root.dataset.variantPrice = selectedVariant.price;
+      root.dataset.currency = String(cart.currency);
+      void update(root);
+    } catch (error) {
+      console.warn("[Pikmora Perks] Automatic product estimate could not load the current variant.", error);
+      root.hidden = true;
+    }
+  }
+
   function ensureProductPageWidget() {
     if (!/\/products\/[^/]+/.test(window.location.pathname)) return;
     var main = document.querySelector("#MainContent") || document.querySelector("main");
@@ -266,10 +310,11 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     var purchaseControls = productForm.closest("product-form") ||
       productForm.closest(".product-form") || productForm;
     purchaseControls.insertAdjacentElement("afterend", root);
+    void loadAutomaticProductData(root, productForm);
   }
 
   function ensureCartPageWidget() {
-    if (window.location.pathname.replace(/\/+$/, "") !== "/cart") return;
+    if (!/(?:^|\/)cart\/?$/.test(window.location.pathname)) return;
     var main = document.querySelector("#MainContent") || document.querySelector("main");
     if (!main || hasWidget(main, "CART")) return;
 
