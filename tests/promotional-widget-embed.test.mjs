@@ -40,10 +40,10 @@ test("automatic cart drawer placement reuses the Cart configuration and observes
 });
 
 test("one-time automatic setup is the default and manual blocks are an advanced fallback", () => {
-  assert.match(route, /"Enable" \/\//);
+  assert.match(route, /"Manage" : "Enable"/);
   assert.match(route, /MANUAL_PRODUCT/);
   assert.match(route, /MANUAL_CART/);
-  assert.match(route, /Advanced: manual app-block setup/);
+  assert.match(route, /Manual setup \(advanced\)/);
   assert.match(route, /label: "Enabled"/);
 });
 
