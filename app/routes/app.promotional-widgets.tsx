@@ -721,22 +721,6 @@ function getAutomaticSetupStatus(extensions: ExtensionInfo[] | null): SetupStatu
   return { label: "Check setup", tone: "neutral" };
 }
 
-function getSetupStatus(
-  placement: Placement,
-  extensions: ExtensionInfo[] | null,
-): SetupStatus {
-  const automatic = getAutomaticSetupStatus(extensions);
-  if (automatic.tone === "success") return automatic;
-  if (!extensions) return automatic;
-  const handle = placement === "PRODUCT" ? "product-reward" : "cart-reward";
-  const themeExtension = extensions.find((item) => item.type === "theme_app_extension");
-  const fallback = themeExtension?.activations?.find((item) => item.handle === handle);
-  if (fallback?.status === "active") return { label: "Manual block active", tone: "success" };
-  if (fallback?.status === "unavailable") return { label: "Unavailable", tone: "danger" };
-  if (automatic.tone === "warning") return automatic;
-  return { label: "Advanced setup available", tone: "neutral" };
-}
-
 export default function PromotionalWidgetsPage() {
   const data = useLoaderData<typeof loader>();
   const toggleFetcher = useFetcher<ActionResult>();
