@@ -40,11 +40,11 @@ test("automatic cart drawer placement reuses the Cart configuration and observes
 });
 
 test("one-time automatic setup is the default and manual blocks are an advanced fallback", () => {
-  assert.match(route, /Enable automatic widgets/);
+  assert.match(route, /"Enable" \/\//);
   assert.match(route, /MANUAL_PRODUCT/);
   assert.match(route, /MANUAL_CART/);
   assert.match(route, /Advanced: manual app-block setup/);
-  assert.match(route, /App embed enabled/);
+  assert.match(route, /label: "Enabled"/);
 });
 
 test("widget preview can switch between product, cart page, and cart drawer", () => {
@@ -53,4 +53,15 @@ test("widget preview can switch between product, cart page, and cart drawer", ()
   assert.match(route, />Cart page<\/button>/);
   assert.match(route, />Cart drawer<\/button>/);
   assert.match(route, /cfpw-preview-drawer/);
+});
+
+test("merchant widget screen keeps setup short and editor simple by default", () => {
+  assert.match(route, /Show widgets in your store/);
+  assert.match(route, /Widget is on|Widget is off/);
+  assert.match(route, /<summary>More options<\/summary>/);
+  assert.match(route, /Choose a look/);
+  assert.match(route, /Slim strip/);
+  assert.match(route, /Save/);
+  assert.doesNotMatch(route, /Install Storefront Widgets automatically/);
+  assert.doesNotMatch(route, /RECOMMENDED · ONE-TIME SETUP/);
 });
