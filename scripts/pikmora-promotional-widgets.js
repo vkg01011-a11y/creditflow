@@ -416,9 +416,15 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
   ["shopify:cart:lines-update", "shopify:cart:discount-update", "shopify:cart:view", "shopify:cart:error"].forEach(function (eventName) {
     document.addEventListener(eventName, refreshCartWidgets);
   });
-  document.addEventListener("shopify:section:load", init);
-  document.addEventListener("shopify:section:reorder", init);
-  new MutationObserver(init).observe(document.documentElement, { childList: true, subtree: true });
+  var initTimer;
+  function scheduleInit() {
+    window.clearTimeout(initTimer);
+    initTimer = window.setTimeout(init, 45);
+  }
+
+  document.addEventListener("shopify:section:load", scheduleInit);
+  document.addEventListener("shopify:section:reorder", scheduleInit);
+  new MutationObserver(scheduleInit).observe(document.documentElement, { childList: true, subtree: true });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
