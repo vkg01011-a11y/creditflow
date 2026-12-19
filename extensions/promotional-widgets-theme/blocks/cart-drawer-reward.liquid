@@ -1,0 +1,18 @@
+<div
+  id="pkw-cart-drawer-widget"
+  class="pkw-root"
+  data-pkw-widget
+  data-pkw-drawer-widget
+  data-placement="CART"
+  data-currency="{{ cart.currency.iso_code | default: localization.country.currency.iso_code | default: shop.currency | escape }}"
+  data-country-code="{{ localization.country.iso_code | escape }}"
+  hidden
+></div>
+{% schema %}
+{
+  "name": "Cart drawer reward",
+  "target": "body",
+  "javascript": "pikmora-promotional-widgets.js",
+  "stylesheet": "pikmora-promotional-widgets.css"
+}
+{% endschema %}
