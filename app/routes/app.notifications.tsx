@@ -333,7 +333,7 @@ export default function NotificationsPage() {
                 </label>
                 <div className="re-mode-note"><span className="re-info-icon" aria-hidden="true">i</span>
                   <span>{settings.issuedEmailMode==="CREDITFLOW_CUSTOM"
-                    ? "Customers receive both the Shopify-native store-credit confirmation and your custom branded CreditFlow email."
+                    ? "Customers receive your custom branded email; Shopify's native store-credit issue email is suppressed in this mode."
                     : "Customers receive Shopify&apos;s standard store-credit confirmation email."}</span>
                 </div>
                 {!settings.emailNotificationsEnabled?<p className="re-hint">Email notifications are paused. Your selected mode and saved templates are retained.</p>:null}
