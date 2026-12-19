@@ -43,7 +43,7 @@ test("one-time automatic setup is the default and manual blocks are an advanced 
   assert.match(route, /"Manage" : "Enable"/);
   assert.match(route, /MANUAL_PRODUCT/);
   assert.match(route, /MANUAL_CART/);
-  assert.match(route, /Manual setup \(advanced\)/);
+  assert.match(route, /Add Product and Cart to your theme/);
   assert.match(route, /label: "Enabled"/);
 });
 
@@ -55,13 +55,19 @@ test("widget preview can switch between product, cart page, and cart drawer", ()
   assert.match(route, /cfpw-preview-drawer/);
 });
 
-test("merchant widget screen keeps setup short and editor simple by default", () => {
-  assert.match(route, /Show widgets in your store/);
-  assert.match(route, /Widget is on|Widget is off/);
-  assert.match(route, /<summary>More options<\/summary>/);
+test("merchant widget screen uses clear status switches and keeps style editing optional", () => {
+  assert.match(route, /Cart drawer widget/);
+  assert.match(route, /Enabled/);
+  assert.match(route, /Disabled/);
+  assert.match(route, /Edit style/);
+  assert.match(route, /useState\\(false\\)/);
+  assert.match(route, /showStyleEditor && currentWidget/);
+  assert.match(route, /Fine-tune \\(optional\\)/);
   assert.match(route, /Choose a look/);
   assert.match(route, /Slim strip/);
-  assert.match(route, /Save/);
+  assert.match(route, /Save style/);
+  assert.match(route, /Done/);
+  assert.match(route, /preview-only/);
   assert.doesNotMatch(route, /Install Storefront Widgets automatically/);
   assert.doesNotMatch(route, /RECOMMENDED · ONE-TIME SETUP/);
-});
+});;
