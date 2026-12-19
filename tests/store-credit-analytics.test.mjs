@@ -109,6 +109,13 @@ test("transaction table filters and paginates rows without changing currency tot
     pageSize: 10,
   });
 
+  const orderReferenceSearch = aggregateStoreCreditTransactions(transactions, {
+    creditFlowTransactionIds,
+    referenceQuery: "#1004",
+    page: 1,
+    pageSize: 10,
+  });
+
   assert.equal(allFirstPage.recentCount, 5);
   assert.equal(allFirstPage.recentPageCount, 3);
   assert.deepEqual(allFirstPage.recent.map((row) => row.id), ["other-debit-1", "redemption-1"]);
@@ -122,13 +129,6 @@ test("transaction table filters and paginates rows without changing currency tot
   assert.deepEqual(descriptionSearch.recent.map((row) => row.id), ["other-debit-1"]);
   assert.equal(descriptionSearch.recentCount, 1);
   assert.deepEqual(rewardDescriptionSearch.recent.map((row) => row.id), ["reward-1"]);
-
-  const orderReferenceSearch = aggregateStoreCreditTransactions(transactions, {
-    creditFlowTransactionIds,
-    referenceQuery: "#1004",
-    page: 1,
-    pageSize: 10,
-  });
 
   // Filters/pagination only alter the table rows. Overview amounts and counts
   // still include every transaction in the selected date range.
