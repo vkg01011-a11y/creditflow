@@ -166,10 +166,9 @@ function pageData(shop: string, page: typeof PAGE_CONFIGS[number], source?: Widg
 }
 
 /**
- * Ensures Product, Cart and Checkout have their own configuration rows.
- * When a legacy row serves multiple placements, split only the visible placement
- * into a new row and leave all remaining placements (including )
- * on the original row. This loader never deletes or blanket-disables records.
+ * Ensures Product and Cart each have their own configuration row.
+ * If a legacy widget spans multiple placements, this loader splits only the
+ * requested placement into its own row and leaves every remaining placement untouched.
  */
 async function ensurePageWidgets(shop: string) {
   const existing = await db.promotionalWidget.findMany({
