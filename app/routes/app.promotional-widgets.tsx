@@ -489,19 +489,25 @@ function DesignEditor({ page, widget, draft, setDraft }: {
     setDraft({ ...draft, [key]: value });
   };
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedDraft);
-  const reset = () => setDraft(savedDraft);
+  const applyPreset = (preset: "GREEN" | "PURPLE" | "DARK") => {
+    const presets = {
+      GREEN: { backgroundColor: "#F2FAF5", textColor: "#183B2D", accentColor: "#287A5A" },
+      PURPLE: { backgroundColor: "#F7F2FC", textColor: "#28183B", accentColor: "#5B21B6" },
+      DARK: { backgroundColor: "#1E293B", textColor: "#FFFFFF", accentColor: "#93C5FD" },
+    };
+    setDraft({ ...draft, ...presets[preset] });
+  };
 
   return (
-    <section className="cfpw-clean-editor" aria-label={"Customize " + page.title}>
-      <div className="cfpw-clean-editor-heading">
+    <section className="cfpw-simple-editor" aria-label={"Edit " + page.title + " widget"}>
+      <div className="cfpw-simple-editor-heading">
         <div>
-          <span className="cfpw-eyebrow">CUSTOMIZE PLACEMENT</span>
-          <h3>Customize {page.title}</h3>
-          <p>Changes appear in the preview immediately.</p>
+          <h3>Edit {page.title} widget</h3>
+          <p>Change it here. See the preview update.</p>
         </div>
-        {dirty ? <span className="cfpw-unsaved-indicator"><i />Unsaved changes</span> : null}
+        {dirty ? <span className="cfpw-unsaved-indicator"><i />Not saved</span> : null}
       </div>
-      <designFetcher.Form method="post" className="cfpw-clean-editor-form">
+      <designFetcher.Form method="post" className="cfpw-simple-editor-form">
         <input type="hidden" name="operation" value="save-design" />
         <input type="hidden" name="id" value={widget.id} />
         <input type="hidden" name="placement" value={page.placement} />
@@ -526,90 +532,80 @@ function DesignEditor({ page, widget, draft, setDraft }: {
         <input type="hidden" name="bannerTone" value={draft.bannerTone} />
         <input type="hidden" name="icon" value={draft.icon} />
 
-        <div className="cfpw-clean-control-group">
-          <label className="cfpw-clean-field">
-            <span>Display message</span>
-            <textarea rows={2} value={draft.message} maxLength={240} onChange={(event) => update("message", event.currentTarget.value)} />
-            <small>Use {"{{credit_amount}}"} for the calculated Store Credit amount. {"{{reward_rate}}"} is also supported.</small>
-          </label>
-          <label className="cfpw-clean-field">
-            <span>Supporting text <em>Optional</em></span>
-            <input value={draft.supportingText} maxLength={240} onChange={(event) => update("supportingText", event.currentTarget.value)} />
-          </label>
+        <label className="cfpw-simple-field">
+          <span>Message</span>
+          <textarea
+            rows={2}
+            value={draft.message}
+            maxLength={240}
+            onChange={(event) => update("message", event.currentTarget.value)}
+          />
+          <small>Use {"{{credit_amount}}"} where the reward amount should appear.</small>
+        </label>
+
+        <div className="cfpw-simple-group">
+          <span className="cfpw-simple-label">Choose a look</span>
+          <div className="cfpw-look-presets">
+            <button type="button" className="cfpw-look-preset" aria-pressed={draft.backgroundColor.toUpperCase() === "#F2FAF5" && draft.accentColor.toUpperCase() === "#287A5A"} onClick={() => applyPreset("GREEN")}>
+              <i className="cfpw-look-swatch cfpw-look-swatch--green" /> Green
+            </button>
+            <button type="button" className="cfpw-look-preset" aria-pressed={draft.backgroundColor.toUpperCase() === "#F7F2FC" && draft.accentColor.toUpperCase() === "#5B21B6"} onClick={() => applyPreset("PURPLE")}>
+              <i className="cfpw-look-swatch cfpw-look-swatch--purple" /> Purple
+            </button>
+            <button type="button" className="cfpw-look-preset" aria-pressed={draft.backgroundColor.toUpperCase() === "#1E293B" && draft.accentColor.toUpperCase() === "#93C5FD"} onClick={() => applyPreset("DARK")}>
+              <i className="cfpw-look-swatch cfpw-look-swatch--dark" /> Dark
+            </button>
+          </div>
         </div>
 
-        <div className="cfpw-clean-control-grid">
-          <label className="cfpw-clean-field cfpw-clean-color-field">
-            <span>Background colour</span>
-            <input type="color" value={draft.backgroundColor} onChange={(event) => update("backgroundColor", event.currentTarget.value)} />
-          </label>
-          <label className="cfpw-clean-field cfpw-clean-color-field">
-            <span>Text colour</span>
-            <input type="color" value={draft.textColor} onChange={(event) => update("textColor", event.currentTarget.value)} />
-          </label>
-          <label className="cfpw-clean-field">
-            <span>Typography</span>
-            <select value={draft.fontFamily} onChange={(event) => update("fontFamily", event.currentTarget.value as DesignDraft["fontFamily"])}>
-              <option value="SYSTEM">Inter / System</option>
-              <option value="SERIF">Serif</option>
-              <option value="MONO">Monospace</option>
-            </select>
-          </label>
-          <label className="cfpw-clean-field">
-            <span>Widget alignment</span>
-            <select value={draft.boxAlignment} onChange={(event) => update("boxAlignment", event.currentTarget.value as DesignDraft["boxAlignment"])}>
-              <option value="LEFT">Left</option>
-              <option value="CENTER">Center</option>
-              <option value="RIGHT">Right</option>
-            </select>
-            <small>Choose the block position in Shopify&apos;s Theme Editor after setup.</small>
-          </label>
+        <div className="cfpw-simple-group">
+          <span className="cfpw-simple-label">Shape</span>
+          <div className="cfpw-shape-options">
+            <button type="button" aria-pressed={draft.style === "INLINE"} onClick={() => update("style", "INLINE")}>Slim strip</button>
+            <button type="button" aria-pressed={draft.style === "CARD"} onClick={() => update("style", "CARD")}>Box</button>
+          </div>
         </div>
 
-        <details className="cfpw-clean-advanced">
-          <summary>Advanced settings <small>Border, padding, corner radius and more.</small></summary>
-          <div className="cfpw-clean-control-grid cfpw-clean-advanced-grid">
-            <label className="cfpw-clean-field">
-              <span>Widget style</span>
-              <select value={draft.style} onChange={(event) => update("style", event.currentTarget.value as DesignDraft["style"])}>
-                <option value="INLINE">Slim strip</option>
-                <option value="CARD">Box</option>
-              </select>
+        <details className="cfpw-more-options">
+          <summary>More options</summary>
+          <div className="cfpw-more-options-grid">
+            <label className="cfpw-simple-field">
+              <span>Background</span>
+              <input type="color" value={draft.backgroundColor} onChange={(event) => update("backgroundColor", event.currentTarget.value)} />
             </label>
-            <label className="cfpw-clean-field">
-              <span>Width ({draft.widthPercent}%)</span>
-              <input type="range" min="50" max="100" step="5" value={draft.widthPercent} onChange={(event) => update("widthPercent", Number(event.currentTarget.value))} />
+            <label className="cfpw-simple-field">
+              <span>Text colour</span>
+              <input type="color" value={draft.textColor} onChange={(event) => update("textColor", event.currentTarget.value)} />
             </label>
-            <label className="cfpw-clean-field">
-              <span>Font size ({draft.fontSize}px)</span>
-              <input type="range" min="11" max="28" value={draft.fontSize} onChange={(event) => update("fontSize", Number(event.currentTarget.value))} />
-            </label>
-            <label className="cfpw-clean-field">
-              <span>Font weight</span>
-              <select value={String(draft.fontWeight)} onChange={(event) => update("fontWeight", Number(event.currentTarget.value) as DesignDraft["fontWeight"])}>
-                <option value="400">Regular</option>
-                <option value="500">Medium</option>
-                <option value="600">Semibold</option>
-                <option value="700">Bold</option>
-              </select>
-            </label>
-            <label className="cfpw-clean-field cfpw-clean-color-field">
-              <span>Accent colour</span>
+            <label className="cfpw-simple-field">
+              <span>Highlight colour</span>
               <input type="color" value={draft.accentColor} onChange={(event) => update("accentColor", event.currentTarget.value)} />
             </label>
-            <label className="cfpw-clean-field">
-              <span>Corner radius ({draft.borderRadius}px)</span>
-              <input type="range" min="0" max="32" value={draft.borderRadius} onChange={(event) => update("borderRadius", Number(event.currentTarget.value))} />
+            <label className="cfpw-simple-field">
+              <span>Font</span>
+              <select value={draft.fontFamily} onChange={(event) => update("fontFamily", event.currentTarget.value as DesignDraft["fontFamily"])}>
+                <option value="SYSTEM">Simple</option>
+                <option value="SERIF">Serif</option>
+                <option value="MONO">Monospace</option>
+              </select>
             </label>
-            <label className="cfpw-clean-field">
-              <span>Vertical padding ({draft.verticalPadding}px)</span>
-              <input type="range" min="4" max="18" value={draft.verticalPadding} onChange={(event) => update("verticalPadding", Number(event.currentTarget.value))} />
+            <label className="cfpw-simple-field">
+              <span>Text size · {draft.fontSize}px</span>
+              <input type="range" min="11" max="28" value={draft.fontSize} onChange={(event) => update("fontSize", Number(event.currentTarget.value))} />
             </label>
-            <label className="cfpw-clean-field">
-              <span>Horizontal padding ({draft.horizontalPadding}px)</span>
-              <input type="range" min="0" max="24" value={draft.horizontalPadding} onChange={(event) => update("horizontalPadding", Number(event.currentTarget.value))} />
+            <label className="cfpw-simple-field">
+              <span>Width · {draft.widthPercent}%</span>
+              <input type="range" min="50" max="100" step="5" value={draft.widthPercent} onChange={(event) => update("widthPercent", Number(event.currentTarget.value))} />
             </label>
-            <label className="cfpw-clean-field">
+            <label className="cfpw-simple-field">
+              <span>Alignment</span>
+              <select value={draft.boxAlignment} onChange={(event) => update("boxAlignment", event.currentTarget.value as DesignDraft["boxAlignment"])}>
+                <option value="LEFT">Left</option>
+                <option value="CENTER">Center</option>
+                <option value="RIGHT">Right</option>
+              </select>
+            </label>
+            <label className="cfpw-simple-field">
               <span>Text alignment</span>
               <select value={draft.textAlignment} onChange={(event) => update("textAlignment", event.currentTarget.value as DesignDraft["textAlignment"])}>
                 <option value="LEFT">Left</option>
@@ -617,7 +613,11 @@ function DesignEditor({ page, widget, draft, setDraft }: {
                 <option value="RIGHT">Right</option>
               </select>
             </label>
-            <label className="cfpw-clean-field">
+            <label className="cfpw-simple-field">
+              <span>Extra message</span>
+              <input value={draft.supportingText} maxLength={240} onChange={(event) => update("supportingText", event.currentTarget.value)} />
+            </label>
+            <label className="cfpw-simple-field">
               <span>Icon</span>
               <select value={draft.icon} onChange={(event) => update("icon", event.currentTarget.value as DesignDraft["icon"])}>
                 <option value="NONE">None</option>
@@ -627,19 +627,45 @@ function DesignEditor({ page, widget, draft, setDraft }: {
                 <option value="HEART">Heart</option>
               </select>
             </label>
-            <label className="cfpw-clean-field">
+            <label className="cfpw-simple-field">
+              <span>Corner roundness · {draft.borderRadius}px</span>
+              <input type="range" min="0" max="32" value={draft.borderRadius} onChange={(event) => update("borderRadius", Number(event.currentTarget.value))} />
+            </label>
+            <label className="cfpw-simple-field">
+              <span>Vertical spacing · {draft.verticalPadding}px</span>
+              <input type="range" min="4" max="18" value={draft.verticalPadding} onChange={(event) => update("verticalPadding", Number(event.currentTarget.value))} />
+            </label>
+            <label className="cfpw-simple-field">
+              <span>Horizontal spacing · {draft.horizontalPadding}px</span>
+              <input type="range" min="0" max="24" value={draft.horizontalPadding} onChange={(event) => update("horizontalPadding", Number(event.currentTarget.value))} />
+            </label>
+            <label className="cfpw-simple-field">
+              <span>Border</span>
+              <input type="range" min="0" max="3" value={draft.borderWidth} onChange={(event) => update("borderWidth", Number(event.currentTarget.value))} />
+            </label>
+            <label className="cfpw-simple-field">
+              <span>Font weight</span>
+              <select value={String(draft.fontWeight)} onChange={(event) => update("fontWeight", Number(event.currentTarget.value) as DesignDraft["fontWeight"])}>
+                <option value="400">Regular</option>
+                <option value="500">Medium</option>
+                <option value="600">Semibold</option>
+                <option value="700">Bold</option>
+              </select>
+            </label>
+            <label className="cfpw-simple-field">
               <span>Shadow</span>
               <select value={draft.boxShadow} onChange={(event) => update("boxShadow", event.currentTarget.value as DesignDraft["boxShadow"])}>
-                <option value="NONE">None</option>
+                <option value="NONE">Off</option>
                 <option value="SOFT">Soft</option>
               </select>
             </label>
           </div>
         </details>
-        <div className="cfpw-clean-editor-actions">
-          <button className="cfpw-button cfpw-button--quiet" type="button" onClick={reset} disabled={!dirty}>Reset changes</button>
-          <button className="cfpw-button cfpw-button--primary" type="submit" disabled={!dirty || designFetcher.state !== "idle"}>
-            {designFetcher.state !== "idle" ? "Saving…" : "Save changes"}
+
+        <div className="cfpw-simple-editor-actions">
+          <button className="cfpw-simple-reset" type="button" onClick={() => setDraft(savedDraft)} disabled={!dirty}>Undo</button>
+          <button className="cfpw-simple-save" type="submit" disabled={!dirty || designFetcher.state !== "idle"}>
+            {designFetcher.state !== "idle" ? "Saving…" : "Save"}
           </button>
         </div>
         {designFetcher.data?.message ? (
@@ -686,13 +712,13 @@ type ExtensionInfo = {
 type SetupStatus = { label: string; tone: "success" | "warning" | "neutral" | "danger" };
 
 function getAutomaticSetupStatus(extensions: ExtensionInfo[] | null): SetupStatus {
-  if (!extensions) return { label: "Check theme setup", tone: "neutral" };
+  if (!extensions) return { label: "Check setup", tone: "neutral" };
   const themeExtension = extensions.find((item) => item.type === "theme_app_extension");
   const activation = themeExtension?.activations?.find((item) => item.handle === "cart-drawer-reward");
-  if (activation?.status === "active") return { label: "App embed enabled", tone: "success" };
-  if (activation?.status === "available") return { label: "Ready to enable", tone: "warning" };
+  if (activation?.status === "active") return { label: "Enabled", tone: "success" };
+  if (activation?.status === "available") return { label: "Not enabled", tone: "warning" };
   if (activation?.status === "unavailable") return { label: "Unavailable", tone: "danger" };
-  return { label: "Check theme setup", tone: "neutral" };
+  return { label: "Check setup", tone: "neutral" };
 }
 
 function getSetupStatus(
@@ -750,7 +776,7 @@ export default function PromotionalWidgetsPage() {
     : cartWidget ? makeDraft(cartWidget) : currentDraft;
   const setCurrentDraft = useCallback((next: DesignDraft) => setDraft(next), []);
   const automaticStatus = getAutomaticSetupStatus(extensions);
-  const automaticEnabled = automaticStatus.label === "App embed enabled";
+  const automaticEnabled = automaticStatus.label === "Enabled";
 
   function selectPlacement(page: typeof PAGE_CONFIGS[number], widget: WidgetRecord) {
     setEditingPlacement(page.placement);
@@ -759,12 +785,11 @@ export default function PromotionalWidgetsPage() {
 
   return (
     <s-page heading="Storefront Widgets">
-      <main className="cfpw-clean-page">
-        <header className="cfpw-clean-header">
+      <main className="cfpw-simple-page">
+        <header className="cfpw-simple-header">
           <div>
-            <span className="cfpw-eyebrow">REWARD DISPLAY</span>
-            <h2>Storefront Widgets</h2>
-            <p>Manage where rewards appear in your store and customize their appearance.</p>
+            <h2>Storefront widgets</h2>
+            <p>Show customers how much Store Credit they can earn.</p>
           </div>
         </header>
 
@@ -774,92 +799,76 @@ export default function PromotionalWidgetsPage() {
           </div>
         ) : null}
 
-        <section className="cfpw-auto-setup" aria-label="Automatic storefront installation">
-          <div className="cfpw-auto-setup-main">
-            <span className="cfpw-auto-setup-icon" aria-hidden="true">✦</span>
-            <div className="cfpw-auto-setup-copy">
-              <span className="cfpw-eyebrow">RECOMMENDED · ONE-TIME SETUP</span>
-              <h3>Install Storefront Widgets automatically</h3>
-              <p>Enable one app embed to place your reward strip on product pages, the full cart page and the slide-out cart drawer. Pikmora detects existing manual blocks and skips those locations to prevent duplicates.</p>
-            </div>
-            <div className="cfpw-auto-setup-action">
-              <span className={"cfpw-placement-status cfpw-placement-status--" + automaticStatus.tone}>{automaticStatus.label}</span>
-              <a className="cfpw-auto-setup-button" href={data.setupLinks.AUTOMATIC} target="_top" rel="noreferrer">
-                {automaticEnabled ? "Manage in Theme Editor" : "Enable automatic widgets"} <span aria-hidden="true">↗</span>
-              </a>
-            </div>
+        <section className="cfpw-simple-install" aria-label="Widget installation">
+          <div className="cfpw-simple-install-copy">
+            <strong>Show widgets in your store</strong>
+            <span>One-time setup for Product, Cart and Cart drawer.</span>
           </div>
-          <details className="cfpw-manual-setup">
-            <summary>Advanced: manual app-block setup</summary>
-            <p>Use manual app blocks only when automatic placement does not match your theme layout. If an app block exists on a page, automatic placement will leave that location alone.</p>
-            <div className="cfpw-manual-setup-links">
-              <a href={data.setupLinks.MANUAL_PRODUCT} target="_top" rel="noreferrer">Add Product reward block <span aria-hidden="true">↗</span></a>
-              <a href={data.setupLinks.MANUAL_CART} target="_top" rel="noreferrer">Add Cart reward block <span aria-hidden="true">↗</span></a>
-            </div>
-          </details>
+          <span className={"cfpw-placement-status cfpw-placement-status--" + automaticStatus.tone}>{automaticStatus.label}</span>
+          <a className="cfpw-simple-install-button" href={data.setupLinks.AUTOMATIC} target="_top" rel="noreferrer">
+            {automaticEnabled ? "Manage" : "Enable"}
+          </a>
         </section>
 
-        <section className="cfpw-placement-grid" aria-label="Widget design settings">
+        <section className="cfpw-simple-widget-list" aria-label="Widget controls">
           {PAGE_CONFIGS.map((page) => {
             const widget = data.widgets.find((item) => item.placements.includes(page.placement));
             if (!widget) return null;
             const selected = editingPlacement === page.placement;
-            const status = getSetupStatus(page.placement, extensions);
             return (
-              <article className={"cfpw-placement-card" + (selected ? " is-selected" : "")} key={page.placement}>
-                <div className="cfpw-placement-card-top">
-                  <button
-                    type="button"
-                    className="cfpw-placement-select"
-                    aria-pressed={selected}
-                    onClick={() => selectPlacement(page, widget)}
-                  >
-                    <span className={"cfpw-clean-placement-icon cfpw-placement-glyph--" + page.placement.toLowerCase()}>
-                      <PlacementGlyph placement={page.placement} />
-                    </span>
-                    <span className="cfpw-clean-placement-copy">
-                      <strong>{page.title}</strong>
-                      <small>{page.detail}</small>
-                    </span>
-                  </button>
-                  <div className="cfpw-placement-card-status">
-                    <span className={"cfpw-placement-status cfpw-placement-status--" + status.tone}>{status.label}</span>
-                    <label className="cfpw-switch cfpw-clean-switch">
-                      <input
-                        className="cfpw-switch-input"
-                        type="checkbox"
-                        aria-label={"Enable widget on " + page.title}
-                        checked={widget.enabled}
-                        disabled={toggleFetcher.state !== "idle"}
-                        onChange={(event) => toggleFetcher.submit({
-                          operation: "toggle",
-                          id: widget.id,
-                          placement: page.placement,
-                          enabled: String(event.currentTarget.checked),
-                        }, { method: "post" })}
-                      />
-                      <span className="cfpw-switch-track" aria-hidden="true" />
-                      <span className="cfpw-switch-state">{widget.enabled ? "On" : "Off"}</span>
-                    </label>
-                  </div>
-                </div>
-                <div className="cfpw-placement-card-actions">
-                  <button
-                    type="button"
-                    className="cfpw-placement-customize"
-                    aria-pressed={selected}
-                    onClick={() => selectPlacement(page, widget)}
-                  >
-                    Customize this widget
-                  </button>
-                </div>
+              <article className={"cfpw-simple-widget-row" + (selected ? " is-selected" : "")} key={page.placement}>
+                <button
+                  type="button"
+                  className="cfpw-simple-widget-name"
+                  aria-pressed={selected}
+                  onClick={() => selectPlacement(page, widget)}
+                >
+                  <span className={"cfpw-simple-widget-icon cfpw-placement-glyph--" + page.placement.toLowerCase()}>
+                    <PlacementGlyph placement={page.placement} />
+                  </span>
+                  <span>
+                    <strong>{page.placement === "PRODUCT" ? "Product page" : "Cart page + drawer"}</strong>
+                    <small>{widget.enabled ? "Widget is on" : "Widget is off"}</small>
+                  </span>
+                </button>
+                <label className="cfpw-simple-toggle">
+                  <input
+                    type="checkbox"
+                    aria-label={"Turn on " + page.title + " widget"}
+                    checked={widget.enabled}
+                    disabled={toggleFetcher.state !== "idle"}
+                    onChange={(event) => toggleFetcher.submit({
+                      operation: "toggle",
+                      id: widget.id,
+                      placement: page.placement,
+                      enabled: String(event.currentTarget.checked),
+                    }, { method: "post" })}
+                  />
+                  <span>{widget.enabled ? "On" : "Off"}</span>
+                </label>
+                <button
+                  type="button"
+                  className="cfpw-simple-edit-button"
+                  aria-pressed={selected}
+                  onClick={() => selectPlacement(page, widget)}
+                >
+                  Edit
+                </button>
               </article>
             );
           })}
         </section>
 
-        <div className="cfpw-editor-preview-grid">
-          <section className="cfpw-clean-main" aria-label="Placement customization">
+        <details className="cfpw-simple-manual-setup">
+          <summary>Manual setup (advanced)</summary>
+          <div>
+            <a href={data.setupLinks.MANUAL_PRODUCT} target="_top" rel="noreferrer">Add Product app block</a>
+            <a href={data.setupLinks.MANUAL_CART} target="_top" rel="noreferrer">Add Cart app block</a>
+          </div>
+        </details>
+
+        <div className="cfpw-simple-workspace">
+          <section className="cfpw-simple-editor-wrap" aria-label="Widget design">
             {currentWidget && currentPage && currentDraft ? (
               <DesignEditor
                 key={editingPlacement}
@@ -869,7 +878,6 @@ export default function PromotionalWidgetsPage() {
                 setDraft={setCurrentDraft}
               />
             ) : null}
-
           </section>
           {productPreviewDraft && cartPreviewDraft ? (
             <DevicePreview
