@@ -202,7 +202,34 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     }
   }
 
+  var drawerWidgetTemplate = null;
+
+  function ensureDrawerWidget() {
+    var drawerRoot = document.getElementById("pkw-cart-drawer-widget");
+    if (!drawerWidgetTemplate) {
+      var source = drawerRoot || document.querySelector("[data-pkw-drawer-widget]");
+      if (source) drawerWidgetTemplate = source.cloneNode(true);
+    }
+
+    var drawerFooter = document.querySelector("cart-drawer .drawer__footer");
+    if (!drawerFooter || !drawerWidgetTemplate) return;
+
+    if (!drawerRoot) {
+      drawerRoot = drawerWidgetTemplate.cloneNode(true);
+      drawerRoot.removeAttribute("data-initialized");
+      drawerRoot.removeAttribute("data-request-number");
+      drawerRoot.hidden = true;
+    }
+
+    var subtotal = drawerFooter.querySelector(".cart-drawer__footer");
+    if (drawerRoot.parentElement !== drawerFooter) {
+      if (subtotal) drawerFooter.insertBefore(drawerRoot, subtotal);
+      else drawerFooter.appendChild(drawerRoot);
+    }
+  }
+
   function init() {
+    ensureDrawerWidget();
     document.querySelectorAll("[data-pkw-widget]").forEach(function (root) {
       if (root.dataset.initialized === "true") return;
       root.dataset.initialized = "true";
