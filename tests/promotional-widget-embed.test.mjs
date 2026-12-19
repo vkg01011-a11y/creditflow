@@ -44,7 +44,7 @@ test("one-time automatic setup is the default and manual blocks are an advanced 
   assert.match(route, /MANUAL_PRODUCT/);
   assert.match(route, /MANUAL_CART/);
   assert.match(route, /Advanced: manual app-block setup/);
-  assert.match(route, /Automatic placement on/);
+  assert.match(route, /App embed enabled/);
 });
 
 test("widget preview can switch between product, cart page, and cart drawer", () => {
