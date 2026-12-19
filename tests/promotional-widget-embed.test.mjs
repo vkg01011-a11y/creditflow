@@ -56,18 +56,18 @@ test("widget preview can switch between product, cart page, and cart drawer", ()
 });
 
 test("merchant widget screen uses clear status switches and keeps style editing optional", () => {
-  assert.match(route, /Cart drawer widget/);
-  assert.match(route, /Enabled/);
-  assert.match(route, /Disabled/);
-  assert.match(route, /Edit style/);
-  assert.match(route, /useState\\(false\\)/);
-  assert.match(route, /showStyleEditor && currentWidget/);
-  assert.match(route, /Fine-tune \\(optional\\)/);
-  assert.match(route, /Choose a look/);
-  assert.match(route, /Slim strip/);
-  assert.match(route, /Save style/);
-  assert.match(route, /Done/);
-  assert.match(route, /preview-only/);
+  assert.ok(route.includes("Cart drawer widget"));
+  assert.ok(route.includes("Enabled"));
+  assert.ok(route.includes("Disabled"));
+  assert.ok(route.includes("Edit style"));
+  assert.ok(route.includes("useState(false)"));
+  assert.ok(route.includes("showStyleEditor && currentWidget"));
+  assert.ok(route.includes("Fine-tune (optional)"));
+  assert.ok(route.includes("Choose a look"));
+  assert.ok(route.includes("Slim strip"));
+  assert.ok(route.includes("Save style"));
+  assert.ok(route.includes("Done"));
+  assert.ok(route.includes("preview-only"));
   assert.doesNotMatch(route, /Install Storefront Widgets automatically/);
   assert.doesNotMatch(route, /RECOMMENDED · ONE-TIME SETUP/);
-});;
+});
