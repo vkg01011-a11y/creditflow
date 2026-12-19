@@ -16,7 +16,9 @@ test("one Storefront Widgets app embed provides a hidden reusable template", () 
 });
 
 test("automatic product placement is limited to product URLs and skips an existing app block", () => {
-  assert.match(script, /\/products\/\[\^\/\]\+/.test(script) ? /ensureProductPageWidget/ : /ensureProductPageWidget/);
+  assert.match(script, /function ensureProductPageWidget\(\)/);
+  assert.match(script, /products\/" \+ handle \+ "\.js/);
+  assert.match(script, /cart\.js/);
   assert.match(script, /if \(!main \|\| hasWidget\(main, "PRODUCT"\)\) return;/);
   assert.match(script, /form\[action\*="\/cart\/add"\]/);
   assert.match(script, /insertAdjacentElement\("afterend", root\)/);
