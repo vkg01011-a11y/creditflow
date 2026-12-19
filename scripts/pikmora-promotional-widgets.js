@@ -202,8 +202,91 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
     }
   }
 
-  var drawerWidgetTemplate = null;
+  var widgetEmbedTemplate = null;
   var drawerItemsRefreshTimer;
+
+  function getWidgetEmbedTemplate() {
+    if (widgetEmbedTemplate) return widgetEmbedTemplate;
+    var source = document.querySelector("[data-pkw-widget-template]") ||
+      document.querySelector("[data-pkw-drawer-widget]");
+    if (!source) return null;
+    widgetEmbedTemplate = source.cloneNode(true);
+    widgetEmbedTemplate.removeAttribute("id");
+    widgetEmbedTemplate.removeAttribute("data-initialized");
+    widgetEmbedTemplate.removeAttribute("data-request-number");
+    widgetEmbedTemplate.removeAttribute("data-placement");
+    widgetEmbedTemplate.removeAttribute("data-pkw-widget");
+    widgetEmbedTemplate.removeAttribute("data-pkw-drawer-widget");
+    widgetEmbedTemplate.setAttribute("data-pkw-widget-template", "");
+    widgetEmbedTemplate.hidden = true;
+    return widgetEmbedTemplate;
+  }
+
+  function createWidgetRoot(placement, id) {
+    var template = getWidgetEmbedTemplate();
+    if (!template) return null;
+    var root = template.cloneNode(true);
+    root.id = id;
+    root.removeAttribute("data-pkw-widget-template");
+    root.setAttribute("data-pkw-widget", "");
+    root.dataset.placement = placement;
+    root.dataset.autoInserted = "true";
+    root.dataset.initialized = "";
+    root.hidden = true;
+    if (placement === "CART_DRAWER") root.dataset.pkwDrawerWidget = "true";
+    return root;
+  }
+
+  function hasWidget(container, placement) {
+    if (!container || !container.querySelector) return false;
+    return !!container.querySelector('[data-pkw-widget][data-placement="' + placement + '"]');
+  }
+
+  function directChildContaining(parent, descendant) {
+    var current = descendant;
+    while (current && current.parentElement && current.parentElement !== parent) {
+      current = current.parentElement;
+    }
+    return current && current.parentElement === parent ? current : null;
+  }
+
+  function ensureProductPageWidget() {
+    if (!/\/products\/[^/]+/.test(window.location.pathname)) return;
+    var main = document.querySelector("#MainContent") || document.querySelector("main");
+    if (!main || hasWidget(main, "PRODUCT")) return;
+
+    var productInfo = main.querySelector(".product__info-container") ||
+      main.querySelector("product-info") || main;
+    var productForm = productInfo.querySelector('form[action*="/cart/add"]') ||
+      main.querySelector('form[action*="/cart/add"]');
+    if (!productForm) return;
+
+    var root = createWidgetRoot("PRODUCT", "pkw-auto-product-widget");
+    if (!root) return;
+    var purchaseControls = productForm.closest("product-form") ||
+      productForm.closest(".product-form") || productForm;
+    purchaseControls.insertAdjacentElement("afterend", root);
+  }
+
+  function ensureCartPageWidget() {
+    if (window.location.pathname.replace(/\/+$/, "") !== "/cart") return;
+    var main = document.querySelector("#MainContent") || document.querySelector("main");
+    if (!main || hasWidget(main, "CART")) return;
+
+    var target = main.querySelector("#main-cart-footer .cart__blocks") ||
+      main.querySelector(".cart__footer-wrapper .cart__blocks") ||
+      main.querySelector(".cart__blocks") ||
+      main.querySelector("#main-cart-footer");
+    if (!target) return;
+
+    var root = createWidgetRoot("CART", "pkw-auto-cart-page-widget");
+    if (!root) return;
+    var totals = target.querySelector(".totals");
+    var checkout = target.querySelector(".cart__ctas");
+    var anchor = directChildContaining(target, totals) || directChildContaining(target, checkout);
+    if (anchor) target.insertBefore(root, anchor);
+    else target.insertBefore(root, target.firstChild);
+  }
 
   function observeDrawerItems() {
     var items = document.getElementById("CartDrawer-CartItems");
@@ -219,20 +302,14 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
   }
 
   function ensureDrawerWidget() {
-    var drawerRoot = document.getElementById("pkw-cart-drawer-widget");
-    if (!drawerWidgetTemplate) {
-      var source = drawerRoot || document.querySelector("[data-pkw-drawer-widget]");
-      if (source) drawerWidgetTemplate = source.cloneNode(true);
-    }
-
     var drawerFooter = document.querySelector("cart-drawer .drawer__footer");
-    if (!drawerFooter || !drawerWidgetTemplate) return;
-
+    if (!drawerFooter) return;
+    var drawerRoot = drawerFooter.querySelector('[data-pkw-widget][data-pkw-drawer-widget="true"]') ||
+      document.getElementById("pkw-cart-drawer-widget");
     if (!drawerRoot) {
-      drawerRoot = drawerWidgetTemplate.cloneNode(true);
-      drawerRoot.removeAttribute("data-initialized");
-      drawerRoot.removeAttribute("data-request-number");
-      drawerRoot.hidden = true;
+      drawerRoot = createWidgetRoot("CART", "pkw-cart-drawer-widget");
+      if (!drawerRoot) return;
+      drawerRoot.dataset.pkwDrawerWidget = "true";
     }
 
     var subtotal = drawerFooter.querySelector(".cart-drawer__footer");
@@ -244,6 +321,8 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
   }
 
   function init() {
+    ensureProductPageWidget();
+    ensureCartPageWidget();
     ensureDrawerWidget();
     document.querySelectorAll("[data-pkw-widget]").forEach(function (root) {
       if (root.dataset.initialized === "true") return;
