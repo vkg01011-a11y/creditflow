@@ -820,7 +820,7 @@ export default function PromotionalWidgetsPage() {
                   </span>
                   <span>
                     <strong>{page.placement === "PRODUCT" ? "Product page" : "Cart page + drawer"}</strong>
-                    <small>{widget.enabled ? "Enabled" : "Disabled"}</small>
+                    <small className={"cfpw-widget-state" + (widget.enabled ? " is-enabled" : "")}>{widget.enabled ? "Enabled" : "Disabled"}</small>
                   </span>
                 </button>
                 <label className="cfpw-simple-toggle">
