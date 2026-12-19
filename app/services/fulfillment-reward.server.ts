@@ -1031,7 +1031,7 @@ export async function processFulfilledOrder({
         notifyCustomer:
           rule.notifyCustomer &&
           emailNotificationsEnabled &&
-          (issuedEmailMode === "SHOPIFY_NATIVE" || issuedEmailMode === "CREDITFLOW_CUSTOM"),
+          issuedEmailMode === "SHOPIFY_NATIVE",
       });
 
       // Retain external transaction references in case the following DB transaction fails.
