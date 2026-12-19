@@ -680,19 +680,30 @@ type ExtensionInfo = {
 };
 type SetupStatus = { label: string; tone: "success" | "warning" | "neutral" | "danger" };
 
-function getSetupStatus(placement: Placement, extensions: ExtensionInfo[] | null): SetupStatus {
-  if (!extensions) return { label: "Status unavailable", tone: "neutral" };
-  const handles = placement === "PRODUCT" ? ["product-reward"] : ["cart-reward", "cart-drawer-reward"];
+function getAutomaticSetupStatus(extensions: ExtensionInfo[] | null): SetupStatus {
+  if (!extensions) return { label: "Check theme setup", tone: "neutral" };
   const themeExtension = extensions.find((item) => item.type === "theme_app_extension");
-  const statuses = handles.map((handle) =>
-    themeExtension?.activations?.find((activation) => activation.handle === handle)?.status ?? "unknown",
-  );
-  const activeCount = statuses.filter((status) => status === "active").length;
-  if (activeCount === handles.length) return { label: "Enabled", tone: "success" };
-  if (activeCount > 0) return { label: "Partially set up", tone: "warning" };
-  if (statuses.some((status) => status === "unavailable")) return { label: "Unavailable", tone: "danger" };
-  if (statuses.some((status) => status === "available")) return { label: "Setup required", tone: "warning" };
-  return { label: "Status unavailable", tone: "neutral" };
+  const activation = themeExtension?.activations?.find((item) => item.handle === "cart-drawer-reward");
+  if (activation?.status === "active") return { label: "Automatic placement on", tone: "success" };
+  if (activation?.status === "available") return { label: "Ready to enable", tone: "warning" };
+  if (activation?.status === "unavailable") return { label: "Unavailable", tone: "danger" };
+  return { label: "Check theme setup", tone: "neutral" };
+}
+
+function getSetupStatus(
+  placement: Placement,
+  extensions: ExtensionInfo[] | null,
+): SetupStatus {
+  const automatic = getAutomaticSetupStatus(extensions);
+  if (automatic.tone === "success") return automatic;
+  if (!extensions) return automatic;
+  const handle = placement === "PRODUCT" ? "product-reward" : "cart-reward";
+  const themeExtension = extensions.find((item) => item.type === "theme_app_extension");
+  const fallback = themeExtension?.activations?.find((item) => item.handle === handle);
+  if (fallback?.status === "active") return { label: "Manual block active", tone: "success" };
+  if (fallback?.status === "unavailable") return { label: "Unavailable", tone: "danger" };
+  if (automatic.tone === "warning") return automatic;
+  return { label: "Advanced setup available", tone: "neutral" };
 }
 
 export default function PromotionalWidgetsPage() {
@@ -725,6 +736,8 @@ export default function PromotionalWidgetsPage() {
   const currentWidget = data.widgets.find((widget) => widget.placements.includes(editingPlacement));
   const currentDraft = draft ?? (currentWidget ? makeDraft(currentWidget) : null);
   const setCurrentDraft = useCallback((next: DesignDraft) => setDraft(next), []);
+  const automaticStatus = getAutomaticSetupStatus(extensions);
+  const automaticEnabled = automaticStatus.label === "Automatic placement on";
 
   function selectPlacement(page: typeof PAGE_CONFIGS[number], widget: WidgetRecord) {
     setEditingPlacement(page.placement);
@@ -748,7 +761,32 @@ export default function PromotionalWidgetsPage() {
           </div>
         ) : null}
 
-        <section className="cfpw-placement-grid" aria-label="Widget placements">
+        <section className="cfpw-auto-setup" aria-label="Automatic storefront installation">
+          <div className="cfpw-auto-setup-main">
+            <span className="cfpw-auto-setup-icon" aria-hidden="true">✦</span>
+            <div className="cfpw-auto-setup-copy">
+              <span className="cfpw-eyebrow">RECOMMENDED · ONE-TIME SETUP</span>
+              <h3>Install Storefront Widgets automatically</h3>
+              <p>Enable one app embed to place your reward strip on product pages, the full cart page and the slide-out cart drawer. Pikmora detects existing manual blocks and skips those locations to prevent duplicates.</p>
+            </div>
+            <div className="cfpw-auto-setup-action">
+              <span className={"cfpw-placement-status cfpw-placement-status--" + automaticStatus.tone}>{automaticStatus.label}</span>
+              <a className="cfpw-auto-setup-button" href={data.setupLinks.AUTOMATIC} target="_top" rel="noreferrer">
+                {automaticEnabled ? "Manage in Theme Editor" : "Enable automatic widgets"} <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+          <details className="cfpw-manual-setup">
+            <summary>Advanced: manual app-block setup</summary>
+            <p>Use manual app blocks only when automatic placement does not match your theme layout. If an app block exists on a page, automatic placement will leave that location alone.</p>
+            <div className="cfpw-manual-setup-links">
+              <a href={data.setupLinks.MANUAL_PRODUCT} target="_top" rel="noreferrer">Add Product reward block <span aria-hidden="true">↗</span></a>
+              <a href={data.setupLinks.MANUAL_CART} target="_top" rel="noreferrer">Add Cart reward block <span aria-hidden="true">↗</span></a>
+            </div>
+          </details>
+        </section>
+
+        <section className="cfpw-placement-grid" aria-label="Widget design settings">
           {PAGE_CONFIGS.map((page) => {
             const widget = data.widgets.find((item) => item.placements.includes(page.placement));
             if (!widget) return null;
@@ -793,31 +831,13 @@ export default function PromotionalWidgetsPage() {
                   </div>
                 </div>
                 <div className="cfpw-placement-card-actions">
-                  <a
-                    className="cfpw-placement-setup"
-                    href={data.setupLinks[page.placement]}
-                    target="_top"
-                    rel="noreferrer"
-                  >
-                    {page.placement === "PRODUCT" ? "Set up product" : "Set up cart page"} <span aria-hidden="true">↗</span>
-                  </a>
-                  {page.placement === "CART" ? (
-                    <a
-                      className="cfpw-placement-setup"
-                      href={data.setupLinks.CART_DRAWER}
-                      target="_top"
-                      rel="noreferrer"
-                    >
-                      Set up drawer <span aria-hidden="true">↗</span>
-                    </a>
-                  ) : null}
                   <button
                     type="button"
                     className="cfpw-placement-customize"
                     aria-pressed={selected}
                     onClick={() => selectPlacement(page, widget)}
                   >
-                    Customize
+                    Customize this widget
                   </button>
                 </div>
               </article>
@@ -838,7 +858,7 @@ export default function PromotionalWidgetsPage() {
             ) : null}
 
           </section>
-          {currentDraft ? <DevicePreview draft={currentDraft} page={currentPage} /> : null}
+          {currentDraft ? <DevicePreview key={editingPlacement} draft={currentDraft} page={currentPage} /> : null}
         </div>
       </main>
     </s-page>
