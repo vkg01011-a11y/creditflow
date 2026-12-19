@@ -125,39 +125,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") return jsonResponse(emptyPayload(), 405);
   const url = new URL(request.url);
   const surface = String(url.searchParams.get("surface") || "").toUpperCase();
-  if (surface === "CUSTOMER_PROFILE") {
-    const { sessionToken, cors } = await authenticate.public.customerAccount(request);
-    const shop = shopFromDestination(sessionToken.dest);
-    const { admin } = await unauthenticated.admin(shop);
-
-    let input: Record<string, unknown> | null;
-    try { input = await readLimitedJson(request, 12000); }
-    catch (error) {
-      const response = jsonResponse(emptyPayload(), error instanceof RangeError ? 413 : 400);
-      return cors(response);
-    }
-    if (!input) input = {};
-
-    try {
-      const result = await getPromotionalWidgetPayload({
-        shop,
-        admin,
-        placement: "CUSTOMER_PROFILE",
-        input: {
-          placement: "CUSTOMER_PROFILE",
-          widgetId: input.widgetId,
-        },
-        customerGid: customerGid(sessionToken.sub),
-      });
-      return cors(jsonResponse(result));
-    } catch (error) {
-      console.error("[Pikmora Perks] Customer-account promotional widget failed.", {
-        shop,
-        errorName: error instanceof Error ? error.name : "UnknownError",
-      });
-      return cors(jsonResponse(emptyPayload()));
-    }
-  }
+  if (surface === "CUSTOMER_PROFILE") return jsonResponse(emptyPayload());
   if (surface !== "CHECKOUT") return jsonResponse(emptyPayload(), 404);
 
   if (surface === "CHECKOUT") {
