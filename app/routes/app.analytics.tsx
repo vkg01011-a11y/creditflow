@@ -80,6 +80,46 @@ function humanizeEvent(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function grantStatusLabel(value: string | null) {
+  return ({
+    ISSUED: "Issued",
+    PARTIALLY_REVERSED: "Partially reversed",
+    REVERSED: "Reversed",
+    REVIEW_REQUIRED: "Review required",
+    FAILED: "Failed",
+    PROCESSING: "Processing",
+  } as Record<string, string>)[value ?? ""] ?? (value ? humanizeEvent(value) : "Unknown");
+}
+
+function grantStatusTone(value: string | null) {
+  if (value === "ISSUED") return "success";
+  if (value === "REVERSED" || value === "PARTIALLY_REVERSED") return "warning";
+  if (value === "FAILED" || value === "REVIEW_REQUIRED") return "critical";
+  return "pending";
+}
+
+function notificationStatusLabel(value: string | null) {
+  return ({
+    QUEUED: "Queued",
+    PROCESSING: "Processing",
+    ACCEPTED: "Accepted",
+    SENT: "Sent",
+    DELIVERED: "Delivered",
+    BOUNCED: "Bounced",
+    SUPPRESSED: "Suppressed",
+    SKIPPED: "Skipped",
+    FAILED: "Failed",
+  } as Record<string, string>)[value ?? ""] ?? (value ? humanizeEvent(value) : "Not tracked");
+}
+
+function notificationStatusTone(value: string | null) {
+  if (value === "DELIVERED") return "success";
+  if (value === "BOUNCED" || value === "FAILED") return "critical";
+  if (value === "SUPPRESSED" || value === "SKIPPED" || !value) return "muted";
+  if (value === "QUEUED" || value === "PROCESSING") return "pending";
+  return "neutral";
+}
+
 function totalsForCategories(
   byCurrency: Record<string, Record<string, { amount: string; count: number }>>,
   categories: string[],
@@ -171,6 +211,84 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     pageSize: TRANSACTION_PAGE_SIZE,
   });
 
+  const transactionIds = transactionSummary.recent.map((row) => row.id).filter(Boolean);
+  const rewardGrants = transactionIds.length
+    ? await db.creditGrant.findMany({
+        where: { shop: session.shop, shopifyTransactionGid: { in: transactionIds } },
+        select: {
+          id: true,
+          shopifyTransactionGid: true,
+          customerGid: true,
+          ruleNameSnapshot: true,
+          status: true,
+          expiresAt: true,
+        },
+      })
+    : [];
+  const grantIds = rewardGrants.map((grant) => grant.id);
+  const notificationKeys = rewardGrants.map((grant) => `credit-issued:${session.shop}:${grant.id}`);
+  const [notificationRows, executionRows] = grantIds.length
+    ? await Promise.all([
+        db.notification.findMany({
+          where: { shop: session.shop, dedupeKey: { in: notificationKeys } },
+          select: { dedupeKey: true, status: true, provider: true, providerStatusAt: true, sentAt: true, updatedAt: true },
+        }),
+        db.automationExecution.findMany({
+          where: { shop: session.shop, creditGrantId: { in: grantIds } },
+          select: { creditGrantId: true, orderName: true },
+        }),
+      ])
+    : [[], []];
+
+  const customerNames = new Map<string, string>();
+  const customerGids = [...new Set(rewardGrants.map((grant) => grant.customerGid).filter(Boolean))];
+  if (customerGids.length) {
+    try {
+      const customerResponse = await admin.graphql(`#graphql
+        query PikmoraTransactionCustomers($ids: [ID!]!) {
+          nodes(ids: $ids) {
+            ... on Customer { id displayName }
+          }
+        }
+      `, { variables: { ids: customerGids } });
+      const customerBody = await customerResponse.json() as {
+        errors?: Array<{ message?: string }>;
+        data?: { nodes?: Array<{ id?: string; displayName?: string | null } | null> };
+      };
+      if (customerResponse.ok && !customerBody.errors?.length) {
+        for (const customer of customerBody.data?.nodes ?? []) {
+          if (customer?.id && customer.displayName && customer.displayName !== "•••") {
+            customerNames.set(customer.id, customer.displayName);
+          }
+        }
+      }
+    } catch {
+      // Customer names are supplementary; a customer lookup must not hide ledger activity.
+    }
+  }
+
+  const grantsByTransaction = new Map(
+    rewardGrants
+      .filter((grant) => grant.shopifyTransactionGid)
+      .map((grant) => [grant.shopifyTransactionGid as string, grant]),
+  );
+  const notificationsByKey = new Map(notificationRows.map((notification) => [notification.dedupeKey, notification]));
+  const orderNamesByGrant = new Map(executionRows.map((execution) => [execution.creditGrantId, execution.orderName]));
+  const recentTransactions = transactionSummary.recent.map((row) => {
+    const grant = grantsByTransaction.get(row.id);
+    const notification = grant ? notificationsByKey.get(`credit-issued:${session.shop}:${grant.id}`) : undefined;
+    return {
+      ...row,
+      rewardName: grant?.ruleNameSnapshot ?? null,
+      customerName: grant ? customerNames.get(grant.customerGid) ?? null : null,
+      orderName: row.orderName || (grant ? orderNamesByGrant.get(grant.id) : null) || null,
+      grantStatus: grant?.status ?? null,
+      expiresAt: grant?.expiresAt?.toISOString() ?? null,
+      emailStatus: notification?.status ?? null,
+      emailProvider: notification?.provider ?? null,
+    };
+  });
+
   return {
     shop: session.shop,
     host: url.searchParams.get("host"),
@@ -186,7 +304,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     balanceAsOf: new Date().toISOString(),
     balances: aggregateNativeStoreCreditBalances(analytics.accounts),
     transactionsByCurrency: transactionSummary.byCurrency,
-    recentTransactions: transactionSummary.recent,
+    recentTransactions,
     transactionCount: transactionSummary.recentCount,
     transactionPage: transactionSummary.recentPage,
     transactionPageCount: transactionSummary.recentPageCount,
@@ -726,6 +844,46 @@ export default function StoreCreditAnalyticsPage() {
             }
           }
 
+
+          .ppa-summary-grid { gap: 9px; }
+          .ppa-summary-card { min-height: 108px; padding: 12px 14px; gap: 7px; }
+          .ppa-summary-title { font-size: 12px; }
+          .ppa-summary-foot, .ppa-note { font-size: 11px; }
+          .ppa-toolbar { padding: 11px 14px; }
+          .ppa-history-head { padding: 14px 16px 12px; }
+          .ppa-table-wrap { overflow-x: auto; }
+          .ppa-table { min-width: 860px; }
+          .ppa-table th, .ppa-table td { padding: 12px 13px; vertical-align: middle; }
+          .ppa-table tbody tr:hover td { background: #fcfbfe; }
+          .ppa-date-cell { display: block; color: #59655d; white-space: normal; line-height: 1.45; }
+          .ppa-activity-content { display: flex; align-items: center; justify-content: space-between; gap: 9px; min-width: 0; }
+          .ppa-activity-primary { display: grid; gap: 4px; min-width: 0; }
+          .ppa-activity-primary .ppa-transaction-description { overflow-wrap: anywhere; }
+          .ppa-activity-subtitle { color: #818b84; font-size: 11px; line-height: 1.35; }
+          .ppa-reference-cell { display: grid; gap: 4px; min-width: 0; }
+          .ppa-reference-cell strong { color: #364239; font-size: 12px; font-weight: 620; overflow-wrap: anywhere; }
+          .ppa-reference-cell span { color: #7b857e; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+          .ppa-status-stack { display: grid; justify-items: start; gap: 5px; }
+          .ppa-status-chip { display: inline-flex; align-items: center; min-height: 21px; max-width: 100%; padding: 2px 8px; border: 1px solid #e5e7eb; border-radius: 999px; background: #f8faf9; color: #536057; font-size: 10px; font-weight: 650; line-height: 1.25; white-space: nowrap; }
+          .ppa-status-chip--success { border-color: #d7e9dc; background: #f0f8f2; color: #27633e; }
+          .ppa-status-chip--warning { border-color: #eadfca; background: #fff9ed; color: #825d24; }
+          .ppa-status-chip--critical { border-color: #f0d8d8; background: #fff4f3; color: #a23d38; }
+          .ppa-status-chip--pending { border-color: #e0d8ee; background: #f7f3fc; color: #5c4285; }
+          .ppa-status-chip--muted { border-color: #e5e7eb; background: #f8f9fa; color: #68736c; }
+          .ppa-status-chip--neutral { border-color: #e5e7eb; background: #f8faf9; color: #536057; }
+          .ppa-amount-cell { text-align: right; white-space: nowrap; }
+          .ppa-mobile-activity { display: grid; gap: 4px; min-width: 0; }
+          .ppa-mobile-activity strong { overflow-wrap: anywhere; }
+          .ppa-mobile-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #6b756e; font-size: 11px; }
+          .ppa-mobile-meta > span:first-child { margin-right: auto; }
+          .ppa-mobile-bottom { font-size: 11px; }
+          .ppa-dialog-note { margin: 0; color: #7b857e; font-size: 11px; line-height: 1.5; }
+          @media (max-width: 680px) {
+            .ppa-summary-card { min-height: 108px; }
+            .ppa-mobile-transaction { gap: 9px; }
+            .ppa-mobile-top { align-items: flex-start; }
+            .ppa-mobile-meta { gap: 6px; }
+          }
         `}</style>
 
         <header className="ppa-page-head">
@@ -836,7 +994,7 @@ export default function StoreCreditAnalyticsPage() {
               <input type="hidden" name="to" value={data.to} />
               <input type="hidden" name="type" value={data.transactionFilter} />
               <div className="ppa-search-copy">
-                <label htmlFor="ppa-reference-search">Search by ID or activity</label>
+                <label htmlFor="ppa-reference-search">Search by ID, order or activity</label>
               </div>
               <input
                 id="ppa-reference-search"
@@ -844,7 +1002,7 @@ export default function StoreCreditAnalyticsPage() {
                 type="search"
                 name="q"
                 defaultValue={data.referenceQuery}
-                placeholder="Transaction ID or activity"
+                placeholder="Transaction ID, order number or activity"
                 maxLength={120}
               />
               <button className="ppa-button" type="submit" disabled={isPending}>Search</button>
@@ -864,7 +1022,13 @@ export default function StoreCreditAnalyticsPage() {
               <div className="ppa-table-wrap">
                 <table className="ppa-table">
                   <thead>
-                    <tr><th>Date &amp; Time</th><th>Activity</th><th>Type</th><th>Amount</th></tr>
+                    <tr>
+                      <th style={{ width: "16%" }}>Date &amp; time</th>
+                      <th style={{ width: "25%" }}>Activity</th>
+                      <th style={{ width: "22%" }}>Customer / order</th>
+                      <th style={{ width: "21%" }}>Status</th>
+                      <th style={{ width: "16%", textAlign: "right" }}>Amount</th>
+                    </tr>
                   </thead>
                   <tbody>
                     {data.recentTransactions.map((row, index) => {
@@ -874,22 +1038,44 @@ export default function StoreCreditAnalyticsPage() {
                       const key = row.id || row.createdAt + "-" + row.category + "-" + index;
                       return (
                         <tr key={key}>
-                          <td>{formatTimestamp(row.createdAt, data.timezone)}</td>
+                          <td><span className="ppa-date-cell">{formatTimestamp(row.createdAt, data.timezone)}</span></td>
                           <td className="ppa-activity-cell">
                             <div className="ppa-activity-content">
-                              <span className="ppa-transaction-description">{transactionDescription(row.category)}</span>
+                              <div className="ppa-activity-primary">
+                                <strong className="ppa-transaction-description">{row.rewardName || transactionDescription(row.category)}</strong>
+                                <span className="ppa-activity-subtitle">{row.rewardName ? "Pikmora reward" : humanizeEvent(row.event)}</span>
+                              </div>
                               {renderTransactionDetailsButton(row)}
                             </div>
                           </td>
-                          <td><span className={isCredit ? "ppa-type ppa-type--credit" : "ppa-type"}>{kind}</span></td>
-                          <td><span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span></td>
+                          <td>
+                            <div className="ppa-reference-cell">
+                              <strong>{row.customerName || (row.grantStatus ? "Customer details unavailable" : "—")}</strong>
+                              <span>{row.orderName ? "Order " + row.orderName : "No order reference"}</span>
+                            </div>
+                          </td>
+                          <td>
+                            {row.grantStatus ? (
+                              <div className="ppa-status-stack">
+                                <span className={"ppa-status-chip ppa-status-chip--" + grantStatusTone(row.grantStatus)}>{grantStatusLabel(row.grantStatus)}</span>
+                                <span
+                                  className={"ppa-status-chip ppa-status-chip--" + notificationStatusTone(row.emailStatus)}
+                                  title={row.emailStatus ? "Pikmora email notification status" : "No app-side email record. Shopify-native email delivery is not tracked here."}
+                                >
+                                  {row.emailStatus ? "Email " + notificationStatusLabel(row.emailStatus) : "Email not tracked"}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className={isCredit ? "ppa-type ppa-type--credit" : "ppa-type"}>{kind}</span>
+                            )}
+                          </td>
+                          <td className="ppa-amount-cell"><span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span></td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
-
               <div className="ppa-mobile-list">
                 {data.recentTransactions.map((row, index) => {
                   const kind = transactionKind(row.category);
@@ -899,11 +1085,25 @@ export default function StoreCreditAnalyticsPage() {
                   return (
                     <article className="ppa-mobile-transaction" key={key}>
                       <div className="ppa-mobile-top">
-                        <span className="ppa-transaction-description">{transactionDescription(row.category)}</span>
+                        <div className="ppa-mobile-activity">
+                          <strong className="ppa-transaction-description">{row.rewardName || transactionDescription(row.category)}</strong>
+                          <span className="ppa-activity-subtitle">{row.orderName ? "Order " + row.orderName : humanizeEvent(row.event)}</span>
+                        </div>
                         <span className={isCredit ? "ppa-amount ppa-amount--credit" : "ppa-amount ppa-amount--debit"}>{sign}{formatMoney(row.amount, row.currencyCode)}</span>
                       </div>
+                      <div className="ppa-mobile-meta">
+                        <span>{row.customerName || (row.grantStatus ? "Customer details unavailable" : "Customer —")}</span>
+                        {row.grantStatus ? (
+                          <>
+                            <span className={"ppa-status-chip ppa-status-chip--" + grantStatusTone(row.grantStatus)}>{grantStatusLabel(row.grantStatus)}</span>
+                            <span className={"ppa-status-chip ppa-status-chip--" + notificationStatusTone(row.emailStatus)}>{row.emailStatus ? "Email " + notificationStatusLabel(row.emailStatus) : "Email not tracked"}</span>
+                          </>
+                        ) : (
+                          <span className="ppa-type">{kind}</span>
+                        )}
+                      </div>
                       <div className="ppa-mobile-bottom">
-                        <span>{kind} · {formatTimestamp(row.createdAt, data.timezone)}</span>
+                        <span>{formatTimestamp(row.createdAt, data.timezone)}</span>
                         {renderTransactionDetailsButton(row)}
                       </div>
                     </article>
@@ -959,9 +1159,47 @@ export default function StoreCreditAnalyticsPage() {
                 </div>
                 <div className="ppa-dialog-grid">
                   <div className="ppa-dialog-field ppa-dialog-field--wide">
-                    <span>Transaction</span>
-                    <strong>{transactionDescription(selectedTransaction.category)}</strong>
+                    <span>Activity</span>
+                    <strong>{selectedTransaction.rewardName || transactionDescription(selectedTransaction.category)}</strong>
                   </div>
+                  {selectedTransaction.rewardName ? (
+                    <div className="ppa-dialog-field">
+                      <span>Reward rule</span>
+                      <strong>{selectedTransaction.rewardName}</strong>
+                    </div>
+                  ) : null}
+                  {selectedTransaction.customerName ? (
+                    <div className="ppa-dialog-field">
+                      <span>Customer</span>
+                      <strong>{selectedTransaction.customerName}</strong>
+                    </div>
+                  ) : null}
+                  <div className="ppa-dialog-field">
+                    <span>Order reference</span>
+                    <strong>{selectedTransaction.orderName || "Not available"}</strong>
+                  </div>
+                  {selectedTransaction.grantStatus ? (
+                    <>
+                      <div className="ppa-dialog-field">
+                        <span>Issue status</span>
+                        <strong>{grantStatusLabel(selectedTransaction.grantStatus)}</strong>
+                      </div>
+                      <div className="ppa-dialog-field">
+                        <span>Email status</span>
+                        <strong>{selectedTransaction.emailStatus ? notificationStatusLabel(selectedTransaction.emailStatus) : "Not tracked"}</strong>
+                      </div>
+                      {selectedTransaction.emailProvider ? (
+                        <div className="ppa-dialog-field">
+                          <span>Email provider</span>
+                          <strong>{selectedTransaction.emailProvider}</strong>
+                        </div>
+                      ) : null}
+                      <div className="ppa-dialog-field">
+                        <span>Credit expiry</span>
+                        <strong>{selectedTransaction.expiresAt ? formatTimestamp(selectedTransaction.expiresAt, data.timezone) : "No expiry recorded"}</strong>
+                      </div>
+                    </>
+                  ) : null}
                   <div className="ppa-dialog-field">
                     <span>Date and time</span>
                     <strong>{formatTimestamp(selectedTransaction.createdAt, data.timezone)}</strong>
@@ -981,6 +1219,9 @@ export default function StoreCreditAnalyticsPage() {
                       : <strong>Not provided for this transaction by Shopify</strong>}
                   </div>
                 </div>
+                {selectedTransaction.grantStatus && !selectedTransaction.emailStatus ? (
+                  <p className="ppa-dialog-note">Email delivery is shown only when Pikmora Perks has a delivery record. Shopify-native email delivery is not tracked on this page.</p>
+                ) : null}
               </div>
             </section>
           </div>

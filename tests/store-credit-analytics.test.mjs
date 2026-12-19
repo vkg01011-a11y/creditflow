@@ -69,7 +69,7 @@ test("transaction table filters and paginates rows without changing currency tot
     { id: "reward-1", __typename: "StoreCreditAccountCreditTransaction", createdAt: "2026-11-01T10:00:00Z", amount: { amount: "10.00", currencyCode: "INR" } },
     { id: "other-credit-1", __typename: "StoreCreditAccountCreditTransaction", createdAt: "2026-11-02T10:00:00Z", amount: { amount: "2.00", currencyCode: "INR" } },
     { id: "debit-revert-1", __typename: "StoreCreditAccountDebitRevertTransaction", createdAt: "2026-11-03T10:00:00Z", amount: { amount: "1.00", currencyCode: "INR" } },
-    { id: "redemption-1", __typename: "StoreCreditAccountDebitTransaction", event: "ORDER_PAYMENT", origin: { __typename: "OrderTransaction" }, createdAt: "2026-11-04T10:00:00Z", amount: { amount: "-3.00", currencyCode: "INR" } },
+    { id: "redemption-1", __typename: "StoreCreditAccountDebitTransaction", event: "ORDER_PAYMENT", origin: { __typename: "OrderTransaction", order: { id: "gid://shopify/Order/1004", name: "#1004" } }, createdAt: "2026-11-04T10:00:00Z", amount: { amount: "-3.00", currencyCode: "INR" } },
     { id: "other-debit-1", __typename: "StoreCreditAccountDebitTransaction", event: "ADJUSTMENT", createdAt: "2026-11-05T10:00:00Z", amount: { amount: "-4.00", currencyCode: "INR" } },
   ];
 
@@ -115,11 +115,20 @@ test("transaction table filters and paginates rows without changing currency tot
   assert.deepEqual(allSecondPage.recent.map((row) => row.id), ["debit-revert-1", "other-credit-1"]);
   assert.deepEqual(otherCredits.recent.map((row) => row.id), ["debit-revert-1", "other-credit-1"]);
   assert.equal(otherCredits.recentCount, 2);
+  assert.deepEqual(orderReferenceSearch.recent.map((row) => row.id), ["redemption-1"]);
+  assert.equal(orderReferenceSearch.recent[0].orderName, "#1004");
   assert.deepEqual(referenceSearch.recent.map((row) => row.id), ["other-debit-1"]);
   assert.equal(referenceSearch.recentCount, 1);
   assert.deepEqual(descriptionSearch.recent.map((row) => row.id), ["other-debit-1"]);
   assert.equal(descriptionSearch.recentCount, 1);
   assert.deepEqual(rewardDescriptionSearch.recent.map((row) => row.id), ["reward-1"]);
+
+  const orderReferenceSearch = aggregateStoreCreditTransactions(transactions, {
+    creditFlowTransactionIds,
+    referenceQuery: "#1004",
+    page: 1,
+    pageSize: 10,
+  });
 
   // Filters/pagination only alter the table rows. Overview amounts and counts
   // still include every transaction in the selected date range.

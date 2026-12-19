@@ -71,7 +71,8 @@ function matchesTransactionFilter(category, filter) {
 function matchesTransactionSearch(row, query) {
   if (!query) return true;
 
-  const searchable = `${row.id} ${TRANSACTION_SEARCH_TERMS[row.category] ?? ""}`.toLowerCase();
+  const shortId = String(row.id ?? "").split("/").pop();
+  const searchable = `${row.id} ${shortId} ${row.orderName ?? ""} ${row.event ?? ""} ${TRANSACTION_SEARCH_TERMS[row.category] ?? ""}`.toLowerCase();
   if (searchable.includes(query)) return true;
 
   const queryTerms = query.split(/\s+/).filter(Boolean);
@@ -116,6 +117,7 @@ export function aggregateStoreCreditTransactions(transactions, options = {}) {
       amount: fromMinorUnits(amountMinorUnits, currencyCode),
       category,
       event: String(transaction.event ?? "UNKNOWN"),
+      orderName: String(transaction?.origin?.order?.name ?? ""),
     });
   }
 
