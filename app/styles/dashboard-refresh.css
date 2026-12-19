@@ -464,3 +464,18 @@
   .pp-analytics .ppa-table-wrap { display: none !important; }
   .pp-analytics .ppa-mobile-list { display: block !important; }
 }
+
+/* Keep the transaction overview compact without overriding other app pages. */
+.pp-analytics .ppa-summary-grid { gap: 9px !important; }
+.pp-analytics .ppa-summary-card {
+  min-height: 112px !important;
+  align-content: start !important;
+  gap: 7px !important;
+  padding: 11px 13px !important;
+}
+.pp-analytics .ppa-metric-value-row strong { font-size: clamp(20px, 1.8vw, 24px) !important; }
+.pp-analytics .ppa-toolbar { padding: 11px 14px !important; }
+.pp-analytics .ppa-history-head { padding: 14px 16px 12px !important; }
+@media (max-width: 680px) {
+  .pp-analytics .ppa-summary-card { min-height: 104px !important; padding: 9px !important; }
+}
