@@ -203,6 +203,20 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
   }
 
   var drawerWidgetTemplate = null;
+  var drawerItemsRefreshTimer;
+
+  function observeDrawerItems() {
+    var items = document.getElementById("CartDrawer-CartItems");
+    if (!items || items.dataset.pkwObserved === "true") return;
+    items.dataset.pkwObserved = "true";
+    new MutationObserver(function () {
+      window.clearTimeout(drawerItemsRefreshTimer);
+      drawerItemsRefreshTimer = window.setTimeout(function () {
+        var root = document.getElementById("pkw-cart-drawer-widget");
+        if (root) void update(root);
+      }, 140);
+    }).observe(items, { childList: true, subtree: true, characterData: true });
+  }
 
   function ensureDrawerWidget() {
     var drawerRoot = document.getElementById("pkw-cart-drawer-widget");
@@ -226,6 +240,7 @@ import { cartLineAmountAfterDiscounts } from "../app/domain/cart-discounts.mjs";
       if (subtotal) drawerFooter.insertBefore(drawerRoot, subtotal);
       else drawerFooter.appendChild(drawerRoot);
     }
+    observeDrawerItems();
   }
 
   function init() {
