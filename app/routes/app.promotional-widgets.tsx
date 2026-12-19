@@ -216,18 +216,28 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const { session } = await authenticate.admin(request);
   const widgets = await ensurePageWidgets(session.shop);
   const shopBase = "https://" + session.shop;
-  const themeEditorUrl = (template: string) => {
-    const url = new URL(shopBase + "/admin/themes/current/editor");
-    url.searchParams.set("template", template);
-    return url.toString();
-  };
+  const editorBase = shopBase + "/admin/themes/current/editor";
+
+  const automaticSetupUrl = new URL(editorBase);
+  automaticSetupUrl.searchParams.set("context", "apps");
+  automaticSetupUrl.searchParams.set("activateAppId", "cdf8254d863fe585eb72dbd78a68b732/cart-drawer-reward");
+
+  const manualProductUrl = new URL(editorBase);
+  manualProductUrl.searchParams.set("template", "product");
+  manualProductUrl.searchParams.set("addAppBlockId", "cdf8254d863fe585eb72dbd78a68b732/product-reward");
+  manualProductUrl.searchParams.set("target", "mainSection");
+
+  const manualCartUrl = new URL(editorBase);
+  manualCartUrl.searchParams.set("template", "cart");
+  manualCartUrl.searchParams.set("addAppBlockId", "cdf8254d863fe585eb72dbd78a68b732/cart-reward");
+  manualCartUrl.searchParams.set("target", "sectionId:cart-footer");
 
   return {
     widgets,
     setupLinks: {
-      PRODUCT: themeEditorUrl("product"),
-      CART: themeEditorUrl("cart"),
-      CART_DRAWER: shopBase + "/admin/themes/current/editor?context=apps&activateAppId=cdf8254d863fe585eb72dbd78a68b732/cart-drawer-reward",
+      AUTOMATIC: automaticSetupUrl.toString(),
+      MANUAL_PRODUCT: manualProductUrl.toString(),
+      MANUAL_CART: manualCartUrl.toString(),
     },
   };
 }
