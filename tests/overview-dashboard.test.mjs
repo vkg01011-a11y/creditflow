@@ -6,6 +6,7 @@ import {
   getOverviewRewardIssuedTotal,
   getOverviewRedemptionTotal,
   OVERVIEW_WIDGET_PLACEMENTS,
+  buildOverviewPerformanceSeries,
 } from "../app/domain/overview-dashboard.mjs";
 
 test("overview setup uses verified connection and all required permission statuses", () => {
@@ -139,4 +140,70 @@ test("redemption KPI is unavailable rather than partial when Shopify coverage is
   assert.deepEqual(getOverviewRedemptionTotal(summary, null), {
     amount: null, count: null, available: false,
   });
+});
+
+
+test("overview performance series uses actual reward and redemption transactions", () => {
+  const transactions = [
+    {
+      id: "reward-1",
+      __typename: "StoreCreditAccountCreditTransaction",
+      createdAt: "2026-12-01T10:00:00.000Z",
+      amount: { amount: "2.50", currencyCode: "INR" },
+    },
+    {
+      id: "other-credit",
+      __typename: "StoreCreditAccountCreditTransaction",
+      createdAt: "2026-12-01T11:00:00.000Z",
+      amount: { amount: "9.00", currencyCode: "INR" },
+    },
+    {
+      id: "redemption-1",
+      __typename: "StoreCreditAccountDebitTransaction",
+      event: "ORDER_PAYMENT",
+      origin: { __typename: "OrderTransaction" },
+      createdAt: "2026-12-02T10:00:00.000Z",
+      amount: { amount: "-1.25", currencyCode: "INR" },
+    },
+    {
+      id: "other-currency",
+      __typename: "StoreCreditAccountCreditTransaction",
+      createdAt: "2026-12-03T10:00:00.000Z",
+      amount: { amount: "50.00", currencyCode: "USD" },
+    },
+    {
+      id: "outside-range",
+      __typename: "StoreCreditAccountCreditTransaction",
+      createdAt: "2026-12-08T00:00:00.000Z",
+      amount: { amount: "100.00", currencyCode: "INR" },
+    },
+  ];
+
+  const series = buildOverviewPerformanceSeries(transactions, {
+    currencyCode: "INR",
+    start: "2026-12-01T00:00:00.000Z",
+    endExclusive: "2026-12-08T00:00:00.000Z",
+    timeZone: "UTC",
+    creditFlowTransactionIds: new Set(["reward-1"]),
+  });
+
+  assert.equal(series.length, 7);
+  assert.equal(series[0].issued, 2.5);
+  assert.equal(series[1].redeemed, 1.25);
+  assert.equal(series.reduce((total, point) => total + point.issued, 0), 2.5);
+  assert.equal(series.reduce((total, point) => total + point.redeemed, 0), 1.25);
+  assert.ok(series.every((point) => typeof point.label === "string" && point.label.length > 0));
+});
+
+test("overview performance series is unavailable for invalid currency or date bounds", () => {
+  assert.equal(buildOverviewPerformanceSeries([], {
+    currencyCode: null,
+    start: "2026-12-01T00:00:00.000Z",
+    endExclusive: "2026-12-02T00:00:00.000Z",
+  }), null);
+  assert.equal(buildOverviewPerformanceSeries([], {
+    currencyCode: "INR",
+    start: "2026-12-02T00:00:00.000Z",
+    endExclusive: "2026-12-01T00:00:00.000Z",
+  }), null);
 });
