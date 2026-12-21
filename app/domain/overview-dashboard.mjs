@@ -194,6 +194,23 @@ export function getOverviewRedemptionTotal(summary, currencyCode, { available = 
  * Builds a compact seven-point view from complete Shopify Store Credit
  * transaction history. Only Pikmora reward credits and checkout redemptions
  * are included; other account adjustments are deliberately excluded.
+ *
+ * @param {Array<{
+ *   id?: string;
+ *   __typename?: string;
+ *   createdAt?: string;
+ *   amount?: { amount?: string; currencyCode?: string } | null;
+ *   event?: string;
+ *   origin?: { __typename?: string } | null;
+ * }>} transactions
+ * @param {{
+ *   currencyCode?: string | null;
+ *   start?: Date | string;
+ *   endExclusive?: Date | string;
+ *   timeZone?: string;
+ *   creditFlowTransactionIds?: Set<string>;
+ *   refundReversalTransactionIds?: Set<string>;
+ * }} options
  */
 export function buildOverviewPerformanceSeries(transactions, {
   currencyCode,
