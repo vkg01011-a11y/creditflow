@@ -173,7 +173,11 @@ function formatExpiryDate(value: string, timezone?: string | null) {
   }
 }
 
-function senderAddress(storeName: string, senderName?: string | null, settings?: JsonRecord) {
+function senderAddress(
+  storeName: string,
+  senderName?: string | null,
+  settings?: { resendDomainName?: unknown; resendDomainStatus?: unknown; senderEmail?: unknown },
+) {
   const merchantDomain = typeof settings?.resendDomainName === "string"
     ? settings.resendDomainName.toLowerCase()
     : "";
