@@ -167,8 +167,8 @@ export default function ReversalsPage() {
                   <input type="hidden" name="reversalId" value={item.id}/><input type="hidden" name="resolutionType" value="MANUAL_REVERSAL"/>
                   <label>Exact reversal amount ({item.currencyCode})<input name="amount" type="number" min="0" step="any" max={item.remainingRewardAmount} required placeholder="Enter exact amount"/></label>
                   <label>Merchant reason<textarea name="reason" minLength={8} required placeholder="Explain the reviewed merchandise/refund basis."/></label>
-                  <label className="cfr-notify-option">
-                    <input type="checkbox" name="notifyCustomer" value="true" disabled={!canNotifyManualReversal}/>
+                  <label className="cfr-notify-option" htmlFor={"notify-customer-" + item.id}>
+                    <input id={"notify-customer-" + item.id} type="checkbox" name="notifyCustomer" value="true" disabled={!canNotifyManualReversal}/>
                     <span><strong>Notify customer</strong><small>Send a refund-adjustment email after Shopify confirms this manual reversal.</small></span>
                   </label>
                   {!canNotifyManualReversal ? <div className="cfr-muted">To enable this option, turn on Refund adjustment in Reward Emails and select Custom email mode.</div> : null}
