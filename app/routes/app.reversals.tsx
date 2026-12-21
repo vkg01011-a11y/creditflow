@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { Form, Link, useActionData, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
@@ -135,21 +135,21 @@ export default function ReversalsPage() {
         </p>
         <section className="cfr-stats" aria-label="Filter refunds by status">
           {statusCards.map((card) => (
-            <a
+            <Link
               key={card.status}
               className="cfr-stat-link"
-              href={selectedStatus === card.status ? "/app/reversals" : `/app/reversals?status=${card.status}`}
+              to={selectedStatus === card.status ? "/app/reversals" : `/app/reversals?status=${card.status}`}
               aria-current={selectedStatus === card.status ? "page" : undefined}
             >
               <div className="cfr-label">{card.label}</div>
               <div className="cfr-value">{card.count}</div>
-            </a>
+            </Link>
           ))}
         </section>
-        {selectedStatus ? <div className="cfr-muted">Showing {selectedStatus.replaceAll("_", " ").toLowerCase()} refunds<a className="cfr-clear-filter" href="/app/reversals">Show all</a></div> : null}
+        {selectedStatus ? <div className="cfr-muted">Showing {selectedStatus.replaceAll("_", " ").toLowerCase()} refunds<Link className="cfr-clear-filter" to="/app/reversals">Show all</Link></div> : null}
         {needsReview > 0 ? <div className="cfr-alert"><strong>{needsReview} refund reversal(s) need review.</strong>{" "}Pikmora Perks does not automatically retry an uncertain debit. Review Shopify Store Credit history before any manual resolution.</div> : null}
         {actionData ? <div className="cfr-action-result" role="status">{actionData.message}</div> : null}
-        {items.length === 0 ? <div className="cfr-empty">{selectedStatus ? `No refunds with status ${selectedStatus.replaceAll("_", " ").toLowerCase()}.` : "No refund reversals have been recorded yet."}{selectedStatus ? <a className="cfr-clear-filter" href="/app/reversals">Show all refunds</a> : null}</div> : (
+        {items.length === 0 ? <div className="cfr-empty">{selectedStatus ? `No refunds with status ${selectedStatus.replaceAll("_", " ").toLowerCase()}.` : "No refund reversals have been recorded yet."}{selectedStatus ? <Link className="cfr-clear-filter" to="/app/reversals">Show all refunds</Link> : null}</div> : (
           <div className="cfr-table-wrap"><table className="cfr-table">
             <thead><tr>
               <th>Refund</th><th>Order</th><th>Reward reference</th><th>Shopify debit transaction</th>
