@@ -16,6 +16,7 @@ import { getScopeStatuses } from "../domain/onboarding.mjs";
 import { aggregateStoreCreditTransactions } from "../domain/store-credit-analytics.mjs";
 import {
   buildOverviewSetupStatuses,
+  buildOverviewPerformanceSeries,
   getOverviewActivityPresentation,
   getOverviewRedemptionTotal,
 } from "../domain/overview-dashboard.mjs";
@@ -302,6 +303,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     coverage.failedAccountCount > 0 ||
     coverage.transactionHistoryIncompleteCount > 0
   );
+  const performanceSeries = !activityUnavailable && !activityCoverageIncomplete
+    ? buildOverviewPerformanceSeries(nativeActivity?.transactions ?? [], {
+        currencyCode,
+        start: bounds.start,
+        endExclusive: bounds.endExclusive,
+        timeZone,
+        creditFlowTransactionIds: nativeActivity?.creditFlowTransactionIds ?? new Set<string>(),
+        refundReversalTransactionIds: nativeActivity?.refundReversalTransactionIds ?? new Set<string>(),
+      })
+    : null;
   const redemptionTotal = getOverviewRedemptionTotal(transactionSummary, currencyCode, {
     available: !activityUnavailable && !activityCoverageIncomplete,
   });
@@ -504,6 +515,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     setupCompletionCount: setupItems.filter((item) => item.status === "CONNECTED" || item.status === "CONFIGURED").length,
     activeRewardPrograms: programRows,
     recentTransactions,
+    performanceSeries,
     activityUnavailable,
     activityCoverageIncomplete,
     activityCoverage: coverage
@@ -577,9 +589,9 @@ function statusLabel(status: string) {
 }
 
 function statusClass(status: string) {
-  if (status === "CONNECTED" || status === "CONFIGURED") return "pp-status pp-status--success";
-  if (status === "NEEDS_ATTENTION" || status === "NOT_SET_UP" || status === "UNVERIFIED") return "pp-status pp-status--warning";
-  return "pp-status pp-status--neutral";
+  if (status === "CONNECTED" || status === "CONFIGURED") return "pp-ovr-status pp-ovr-status--success";
+  if (status === "NEEDS_ATTENTION" || status === "NOT_SET_UP" || status === "UNVERIFIED") return "pp-ovr-status pp-ovr-status--warning";
+  return "pp-ovr-status pp-ovr-status--neutral";
 }
 
 function rewardDescription(program: {
@@ -589,6 +601,108 @@ function rewardDescription(program: {
 }, currencyCode: string | null) {
   if (program.rewardType === "PERCENTAGE") return (program.percentage ?? "—") + "% cashback";
   return formatMoney(program.fixedAmount, currencyCode) + " store credit";
+}
+
+
+function OverviewIcon({ name }: { name: string }) {
+  const content = (() => {
+    switch (name) {
+      case "emails":
+      case "email-setup":
+        return <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></>;
+      case "billing":
+        return <><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></>;
+      case "refunds":
+        return <><path d="M4 7v5h5"/><path d="M5.5 12a7 7 0 1 0 2-5L4 10"/></>;
+      case "webhooks":
+        return <><path d="M8 7 4 12l4 5M16 7l4 5-4 5M14 5l-4 14"/></>;
+      case "privacy":
+      case "permissions":
+      case "connection":
+        return <><path d="M12 3 20 6v5c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></>;
+      case "widgets":
+        return <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></>;
+      case "program-fixed":
+        return <><path d="M4 10h16v10H4zM3 7h18v3H3z"/><path d="M12 7v13M12 7H8.5a2.5 2.5 0 1 1 2.5-2.5V7ZM12 7h3.5A2.5 2.5 0 1 0 13 4.5V7Z"/></>;
+      case "program-percent":
+        return <><circle cx="12" cy="12" r="9"/><path d="m8 16 8-8M8.5 8.5h.01M15.5 15.5h.01"/></>;
+      case "program-star":
+        return <path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/>;
+      case "store":
+        return <><path d="M4 10h16v10H4zM3 10l2-6h14l2 6"/><path d="M8 20v-6h8v6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></>;
+      case "credit":
+        return <><ellipse cx="9" cy="6" rx="6" ry="3"/><path d="M3 6v4c0 1.7 2.7 3 6 3M3 10v4c0 1.7 2.7 3 6 3M15 9c3.3 0 6 1.3 6 3s-2.7 3-6 3-6-1.3-6-3 2.7-3 6-3Z"/><path d="M9 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></>;
+      case "debit":
+        return <><circle cx="12" cy="12" r="9"/><path d="M12 7v10M8 13l4 4 4-4"/></>;
+      default:
+        return <><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4M12 16.5h.01"/></>;
+    }
+  })();
+
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{content}</svg>;
+}
+
+function OverviewPerformanceChart({ series }: {
+  series: Array<{ label: string; issued: number; redeemed: number }> | null;
+}) {
+  if (!series) {
+    return (
+      <div className="pp-ovr-chart-empty">
+        <strong>Performance chart unavailable</strong>
+        <span>Shopify transaction history for this period is incomplete. The chart is hidden rather than showing partial figures.</span>
+      </div>
+    );
+  }
+
+  const hasActivity = series.some((point) => point.issued > 0 || point.redeemed > 0);
+  if (!hasActivity) {
+    return (
+      <div className="pp-ovr-chart-empty">
+        <strong>No reward activity in this period</strong>
+        <span>Credits issued and redeemed will appear here when Shopify has matching transactions.</span>
+      </div>
+    );
+  }
+
+  const maximum = Math.max(1, ...series.flatMap((point) => [point.issued, point.redeemed]));
+  const chartMaximum = Math.max(4, Math.ceil(maximum / 4) * 4);
+  const xStart = 48;
+  const xEnd = 598;
+  const yTop = 14;
+  const yBottom = 142;
+  const positions = series.map((point, index) => {
+    const x = series.length === 1 ? (xStart + xEnd) / 2 : xStart + ((xEnd - xStart) * index) / (series.length - 1);
+    const issuedY = yBottom - (point.issued / chartMaximum) * (yBottom - yTop);
+    const redeemedY = yBottom - (point.redeemed / chartMaximum) * (yBottom - yTop);
+    return { ...point, x, issuedY, redeemedY };
+  });
+  const issuedPoints = positions.map((point) => point.x + "," + point.issuedY).join(" ");
+  const redeemedPoints = positions.map((point) => point.x + "," + point.redeemedY).join(" ");
+  const numberFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+
+  return (
+    <svg className="pp-ovr-chart" viewBox="0 0 620 186" role="img" aria-label="Actual store credit issued and redeemed from Shopify transaction history">
+      {[0, 1, 2, 3, 4].map((tick) => {
+        const y = yTop + ((yBottom - yTop) * tick) / 4;
+        const value = chartMaximum * (1 - tick / 4);
+        return (
+          <g key={tick}>
+            <line x1={xStart} x2={xEnd} y1={y} y2={y} className="pp-ovr-chart-gridline"/>
+            <text x="38" y={y + 4} textAnchor="end" className="pp-ovr-chart-axis">{numberFormat.format(value)}</text>
+          </g>
+        );
+      })}
+      <polyline points={issuedPoints} className="pp-ovr-chart-line pp-ovr-chart-line--issued"/>
+      <polyline points={redeemedPoints} className="pp-ovr-chart-line pp-ovr-chart-line--redeemed"/>
+      {positions.map((point, index) => (
+        <g key={index}>
+          <circle cx={point.x} cy={point.issuedY} r="3" className="pp-ovr-chart-dot pp-ovr-chart-dot--issued"/>
+          <circle cx={point.x} cy={point.redeemedY} r="3" className="pp-ovr-chart-dot pp-ovr-chart-dot--redeemed"/>
+          <text x={point.x} y="169" textAnchor="middle" className="pp-ovr-chart-axis">{point.label}</text>
+        </g>
+      ))}
+    </svg>
+  );
 }
 
 export default function Dashboard() {
@@ -603,13 +717,13 @@ export default function Dashboard() {
 
   return (
     <s-page heading="Overview" inlineSize="large">
-      <main className="pp-overview">
-        <header className="pp-overview-head">
+      <main className="pp-ovr-shell">
+        <header className="pp-ovr-header">
           <div>
-            <h1 className="pp-overview-title">Overview</h1>
-            <p className="pp-overview-description">Your store credit rewards at a glance.</p>
+            <h1 className="pp-ovr-title">Overview</h1>
+            <p className="pp-ovr-description">Your store credit rewards at a glance.</p>
           </div>
-          <Form method="get" className="pp-overview-range-form">
+          <Form method="get" className="pp-ovr-range-form">
             {context.shop ? <input type="hidden" name="shop" value={context.shop}/> : null}
             {context.host ? <input type="hidden" name="host" value={context.host}/> : null}
             {context.embedded ? <input type="hidden" name="embedded" value={context.embedded}/> : null}
@@ -621,169 +735,212 @@ export default function Dashboard() {
               <option value="last_90_days">Last 90 days</option>
               <option value="custom">Custom date range</option>
             </select>
-            {selectedRange==="custom"?(
-              <div className="pp-overview-range-custom">
-                <input type="date" name="from" aria-label="Start date" defaultValue={data.from} required/>
-                <input type="date" name="to" aria-label="End date" defaultValue={data.to} required/>
+            {selectedRange === "custom" ? (
+              <div className="pp-ovr-range-custom">
+                <label><span>From</span><input type="date" name="from" aria-label="Start date" defaultValue={data.from} required/></label>
+                <label><span>To</span><input type="date" name="to" aria-label="End date" defaultValue={data.to} required/></label>
               </div>
-            ):null}
+            ) : null}
             <button type="submit">Apply</button>
-            {data.rangeError?<p className="pp-overview-range-error" role="alert">{data.rangeError}</p>:null}
+            {data.rangeError ? <p className="pp-ovr-range-error" role="alert">{data.rangeError}</p> : null}
           </Form>
         </header>
 
-        <section className="pp-overview-stats" aria-label={"Performance for "+data.rangeLabel}>
-          <article className="pp-overview-stat">
-            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="9" cy="6" rx="6" ry="3"/><path d="M3 6v4c0 1.7 2.7 3 6 3 1.1 0 2.1-.1 3-.4M3 10v4c0 1.7 2.7 3 6 3M15 9c3.3 0 6 1.3 6 3s-2.7 3-6 3-6-1.3-6-3 2.7-3 6-3Z"/><path d="M9 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg></span>
-            <span className="pp-overview-stat-label">Credit issued</span>
-            <strong className="pp-overview-stat-value">{creditIssuedFormat}</strong>
-            <span className="pp-overview-stat-note">{data.creditIssuedCount.toLocaleString("en-IN")} reward transactions</span>
+        <section className="pp-ovr-kpis" aria-label={"Performance for " + data.rangeLabel}>
+          <article className="pp-ovr-kpi">
+            <span className="pp-ovr-kpi-icon"><OverviewIcon name="credit"/></span>
+            <div className="pp-ovr-kpi-copy">
+              <span className="pp-ovr-kpi-label">Credit issued</span>
+              <strong className="pp-ovr-kpi-value">{creditIssuedFormat}</strong>
+              <span className="pp-ovr-kpi-note">{data.creditIssuedCount.toLocaleString("en-IN")} reward transactions</span>
+            </div>
           </article>
-          <article className="pp-overview-stat">
-            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16l-1.5 12h-13L4 7Z"/><path d="M8 7a4 4 0 0 1 8 0M8 12h8M8 15h5"/></svg></span>
-            <span className="pp-overview-stat-label">Credit redeemed</span>
-            <strong className="pp-overview-stat-value">{creditRedeemedFormat}</strong>
-            <span className="pp-overview-stat-note">{data.redemptionAvailable?data.creditRedeemedCount.toLocaleString("en-IN")+" redemption transactions":"Unavailable · incomplete Shopify history"}</span>
+          <article className="pp-ovr-kpi">
+            <span className="pp-ovr-kpi-icon"><OverviewIcon name="program-fixed"/></span>
+            <div className="pp-ovr-kpi-copy">
+              <span className="pp-ovr-kpi-label">Credit redeemed</span>
+              <strong className="pp-ovr-kpi-value">{creditRedeemedFormat}</strong>
+              <span className="pp-ovr-kpi-note">{data.redemptionAvailable ? data.creditRedeemedCount.toLocaleString("en-IN") + " redemption transactions" : "Unavailable · incomplete Shopify history"}</span>
+            </div>
           </article>
-          <article className="pp-overview-stat">
-            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h2l2.2 10.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.5L21 9H7"/><circle cx="10" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg></span>
-            <span className="pp-overview-stat-label">Orders rewarded</span>
-            <strong className="pp-overview-stat-value">{data.ordersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Unique orders that earned credit</span>
+          <article className="pp-ovr-kpi">
+            <span className="pp-ovr-kpi-icon"><OverviewIcon name="widgets"/></span>
+            <div className="pp-ovr-kpi-copy">
+              <span className="pp-ovr-kpi-label">Orders rewarded</span>
+              <strong className="pp-ovr-kpi-value">{data.ordersRewarded.toLocaleString("en-IN")}</strong>
+              <span className="pp-ovr-kpi-note">Unique orders that earned credit</span>
+            </div>
           </article>
-          <article className="pp-overview-stat">
-            <span className="pp-overview-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 5.5a3.5 3.5 0 0 1 0 6.8M18 14a4.5 4.5 0 0 1 3.5 4.4V20"/></svg></span>
-            <span className="pp-overview-stat-label">Customers rewarded</span>
-            <strong className="pp-overview-stat-value">{data.customersRewarded.toLocaleString("en-IN")}</strong>
-            <span className="pp-overview-stat-note">Unique customers who earned credit</span>
+          <article className="pp-ovr-kpi">
+            <span className="pp-ovr-kpi-icon"><OverviewIcon name="privacy"/></span>
+            <div className="pp-ovr-kpi-copy">
+              <span className="pp-ovr-kpi-label">Customers rewarded</span>
+              <strong className="pp-ovr-kpi-value">{data.customersRewarded.toLocaleString("en-IN")}</strong>
+              <span className="pp-ovr-kpi-note">Unique customers who earned credit</span>
+            </div>
           </article>
         </section>
-        <p className="pp-overview-footnote">The selected period is {data.rangeLabel} ({reportRange}) in {data.timeZone}. Credit issued counts successfully issued reward grants; credit redeemed counts successful checkout redemption transactions only.</p>
 
-        <div className="pp-overview-layout">
-          <div className="pp-overview-main-column">
-            <section className="pp-overview-card" aria-labelledby="pp-overview-attention-title">
-              <div className="pp-overview-card-head">
-                <div><h2 id="pp-overview-attention-title">Needs attention</h2><p>Items that need your review or setup.</p></div>
-                {data.needsAttentionItems.length>0?<span className="pp-status pp-status--warning">{data.needsAttentionItems.length} items</span>:null}
-              </div>
-              {data.needsAttentionItems.length>0?(
-                <div className="pp-overview-attention-list">
-                  {data.needsAttentionItems.map(item=>(
-                    <article className="pp-overview-attention-row" key={item.key}>
-                      <span className="pp-overview-alert-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4M12 16.5h.01"/></svg></span>
-                      <div className="pp-overview-copy">
-                        <span className="pp-overview-row-title">{item.title}</span>
-                        <span className="pp-overview-row-detail">{item.description}</span>
-                      </div>
-                      {item.count!==null?<span className="pp-overview-count">{item.count.toLocaleString("en-IN")}</span>:null}
-                      <Link className="pp-overview-link" to={item.href}>{item.action} ›</Link>
-                    </article>
-                  ))}
-                </div>
-              ):(
-                <div className="pp-overview-empty"><strong>Everything is looking good.</strong><span>No items currently need your attention.</span></div>
-              )}
-            </section>
+        <p className="pp-ovr-footnote">The selected period is {data.rangeLabel} ({reportRange}) in {data.timeZone}. Issued credit reflects successfully issued reward grants; redeemed credit reflects successful checkout redemptions only.</p>
 
-            <section className="pp-overview-card" aria-labelledby="pp-overview-programs-title">
-              <div className="pp-overview-card-head">
-                <div><h2 id="pp-overview-programs-title">Reward programs</h2><p>{data.activeRewardCount.toLocaleString("en-IN")} active reward programs</p></div>
-                <Link className="pp-overview-link" to="/app/automations">View all programs ›</Link>
+        <div className="pp-ovr-primary-grid">
+          <section className="pp-ovr-panel" aria-labelledby="pp-ovr-attention-title">
+            <div className="pp-ovr-panel-head">
+              <div className="pp-ovr-panel-heading">
+                <span className="pp-ovr-heading-icon pp-ovr-heading-icon--warning"><OverviewIcon name="attention"/></span>
+                <div><h2 id="pp-ovr-attention-title">Needs attention</h2><p>Items that need your review or setup.</p></div>
               </div>
-              {data.activeRewardPrograms.length>0?(
-                <div className="pp-overview-program-list">
-                  {data.activeRewardPrograms.map(program=>(
-                    <article className="pp-overview-program-row" key={program.id}>
-                      <div className="pp-overview-program-main">
-                        <span className="pp-overview-program-name" title={program.name}>{program.name}</span>
-                        <span className="pp-overview-program-meta">Trigger: {humanize(program.trigger)}</span>
-                      </div>
-                      <div className="pp-overview-program-side">
-                        <span className="pp-overview-program-reward">{rewardDescription(program,data.currencyCode)}</span>
-                        <span className="pp-status pp-status--success">Active</span>
-                      </div>
-                      <div className="pp-overview-program-performance">
-                        <span>Credit issued: <strong>{formatMoney(program.creditIssued,data.currencyCode)}</strong></span>
-                        <span>Orders rewarded: <strong>{program.ordersRewarded.toLocaleString("en-IN")}</strong></span>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ):(
-                <div className="pp-overview-empty"><strong>No active reward programs yet.</strong><Link className="pp-overview-link" to="/app/automations">Create a reward ›</Link></div>
-              )}
-            </section>
-          </div>
-
-          <aside className="pp-overview-card pp-overview-setup-card" aria-labelledby="pp-overview-setup-title">
-            <div className="pp-overview-card-head">
-              <div><h2 id="pp-overview-setup-title">Store setup</h2><p>Get the most out of Pikmora Perks.</p></div>
-              <div className="pp-overview-setup-progress">
-                <strong>{data.setupCompletionCount} of 4 completed</strong>
-                <span className="pp-overview-progress-track" aria-hidden="true"><span style={{width:(data.setupCompletionCount/4*100)+"%"}}/></span>
-              </div>
+              <span className="pp-ovr-count-total">{data.needsAttentionItems.length > 0 ? data.needsAttentionItems.length + " items" : "All clear"}</span>
             </div>
-            <div className="pp-overview-setup-list">
-              {data.setupItems.map(item=>(
-                <article className="pp-overview-setup-row" key={item.key}>
-                  <div className="pp-overview-copy">
-                    <span className="pp-overview-row-title">{item.label}</span>
-                    <span className="pp-overview-setup-detail">{item.description}</span>
-                  </div>
-                  <div className="pp-overview-setup-side">
-                    <span className={statusClass(item.status)}>{statusLabel(item.status)}</span>
-                    {item.status==="CONNECTED"||item.status==="CONFIGURED"?null:<Link className="pp-overview-link" to={item.href}>{item.action} ›</Link>}
-                  </div>
-                </article>
-              ))}
+            {data.needsAttentionItems.length > 0 ? (
+              <div className="pp-ovr-attention-list">
+                {data.needsAttentionItems.map((item) => (
+                  <article className="pp-ovr-attention-row" key={item.key}>
+                    <span className="pp-ovr-row-icon"><OverviewIcon name={item.key}/></span>
+                    <div className="pp-ovr-row-copy">
+                      <strong>{item.title}</strong>
+                      <span>{item.description}</span>
+                    </div>
+                    {item.count !== null ? <span className="pp-ovr-count">{item.count.toLocaleString("en-IN")}</span> : <span/>}
+                    <Link className="pp-ovr-row-arrow" to={item.href} aria-label={item.action} title={item.action}>›</Link>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="pp-ovr-empty"><strong>Everything is looking good.</strong><span>No items currently need your attention.</span></div>
+            )}
+            <Link className="pp-ovr-review-refunds" to="/app/reversals">
+              <span className="pp-ovr-row-icon"><OverviewIcon name="refunds"/></span>
+              <span>Review refunds</span>
+              <span aria-hidden="true">›</span>
+            </Link>
+          </section>
+
+          <section className="pp-ovr-panel" aria-labelledby="pp-ovr-programs-title">
+            <div className="pp-ovr-panel-head">
+              <div className="pp-ovr-panel-heading">
+                <span className="pp-ovr-heading-icon"><OverviewIcon name="program-star"/></span>
+                <div><h2 id="pp-ovr-programs-title">Reward programs</h2><p>{data.activeRewardCount.toLocaleString("en-IN")} active reward programs</p></div>
+              </div>
+              <Link className="pp-ovr-panel-link" to="/app/automations">View all programs <span aria-hidden="true">›</span></Link>
             </div>
-          </aside>
+            {data.activeRewardPrograms.length > 0 ? (
+              <div className="pp-ovr-program-list">
+                {data.activeRewardPrograms.map((program) => (
+                  <article className="pp-ovr-program-row" key={program.id}>
+                    <span className="pp-ovr-program-icon"><OverviewIcon name={program.rewardType === "PERCENTAGE" ? "program-percent" : "program-fixed"}/></span>
+                    <div className="pp-ovr-program-main">
+                      <strong title={program.name}>{program.name}</strong>
+                      <span>Trigger: {humanize(program.trigger)}</span>
+                    </div>
+                    <div className="pp-ovr-program-performance">
+                      <span>Credit issued <strong>{formatMoney(program.creditIssued, data.currencyCode)}</strong></span>
+                      <span>Orders rewarded <strong>{program.ordersRewarded.toLocaleString("en-IN")}</strong></span>
+                    </div>
+                    <div className="pp-ovr-program-side">
+                      <strong>{rewardDescription(program, data.currencyCode)}</strong>
+                      <span className="pp-ovr-status pp-ovr-status--success">Active</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="pp-ovr-empty"><strong>No active reward programs yet.</strong><Link className="pp-ovr-panel-link" to="/app/automations">Create a reward ›</Link></div>
+            )}
+          </section>
         </div>
 
-        <section className="pp-overview-card pp-overview-activity" aria-labelledby="pp-overview-activity-title">
-          <div className="pp-overview-card-head">
-            <div><h2 id="pp-overview-activity-title">Recent activity</h2><p>The latest Store Credit transactions in your store.</p></div>
-            <Link className="pp-overview-link" to="/app/analytics">View all transactions ›</Link>
-          </div>
-          {data.activityUnavailable?(
-            <div className="pp-overview-empty"><span>Recent Store Credit activity is temporarily unavailable.</span><Link className="pp-overview-link" to="/app/analytics">Open transactions</Link></div>
-          ):data.recentTransactions.length>0?(
-            <div className="pp-overview-table-wrap">
-              <table className="pp-overview-table">
-                <thead><tr><th>Activity</th><th>Order / Reference</th><th>Date &amp; time</th><th>Amount</th></tr></thead>
-                <tbody>
-                  {data.recentTransactions.map(entry=>{
-                    const amountClass=entry.kind==="CREDIT"?"pp-overview-credit":entry.kind==="DEBIT"?"pp-overview-debit":"pp-overview-unknown";
-                    const sign=entry.kind==="CREDIT"?"+":entry.kind==="DEBIT"?"−":"";
-                    return (
-                      <tr key={entry.id}>
-                        <td><div className="pp-overview-activity-main"><span className="pp-overview-activity-title">{entry.description}</span><span className="pp-overview-activity-detail">{entry.detail}</span></div></td>
-                        <td>{entry.orderReference&&entry.orderUrl?<a className="pp-overview-order" href={entry.orderUrl} target="_top" rel="noreferrer">{entry.orderReference}</a>:<span className="pp-overview-order-muted">{entry.orderReference??"—"}</span>}</td>
-                        <td className="pp-overview-date">{formatTimestamp(entry.createdAt,data.timeZone)}</td>
-                        <td className={"pp-overview-amount "+amountClass}>{sign}{formatMoney(entry.amount,entry.currencyCode)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+        <div className="pp-ovr-bottom-grid">
+          <section className="pp-ovr-panel pp-ovr-setup-panel" aria-labelledby="pp-ovr-setup-title">
+            <div className="pp-ovr-panel-head">
+              <div className="pp-ovr-panel-heading">
+                <span className="pp-ovr-heading-icon"><OverviewIcon name="store"/></span>
+                <div><h2 id="pp-ovr-setup-title">Store setup</h2><p>Get the most out of Pikmora Perks.</p></div>
+              </div>
+              <div className="pp-ovr-setup-progress">
+                <strong>{data.setupCompletionCount} of 4 completed</strong>
+                <span className="pp-ovr-progress-track"><span style={{width: (data.setupCompletionCount / 4 * 100) + "%"}}/></span>
+              </div>
             </div>
-          ):(
-            <div className="pp-overview-empty"><strong>No Store Credit activity in this period.</strong><span>Transactions will appear here when store credit is issued, redeemed or adjusted.</span></div>
-          )}
-        </section>
+            <div className="pp-ovr-setup-list">
+              {data.setupItems.map((item) => {
+                const complete = item.status === "CONNECTED" || item.status === "CONFIGURED";
+                return (
+                  <article className="pp-ovr-setup-row" key={item.key}>
+                    <span className={"pp-ovr-setup-check" + (complete ? " is-complete" : "")}>{complete ? "✓" : "○"}</span>
+                    <div className="pp-ovr-setup-copy">
+                      <strong>{item.label}</strong>
+                      <span>{item.description}</span>
+                    </div>
+                    <div className="pp-ovr-setup-side">
+                      <span className={statusClass(item.status)}>{statusLabel(item.status)}</span>
+                      {item.key === "widgets" || (!complete && item.key !== "widgets") ? <Link className="pp-ovr-panel-link" to={item.href}>{item.action} ›</Link> : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
 
-        {data.activityCoverageIncomplete?(
-          <p className="pp-overview-caveat" role="note">
-            Some Shopify account histories could not be fully checked. The redemption KPI is therefore unavailable rather than estimated from a partial sample.
-            {data.activityCoverage?.cappedAccountCount? " "+data.activityCoverage.cappedAccountCount+" older customer account(s) were not queried.":""}
-            {data.activityCoverage?.failedAccountCount? " "+data.activityCoverage.failedAccountCount+" account history(ies) could not be loaded.":""}
-            {data.activityCoverage?.incompleteHistoryCount? " "+data.activityCoverage.incompleteHistoryCount+" account history(ies) have more transactions to load.":""}
+          <section className="pp-ovr-panel pp-ovr-performance-panel" aria-labelledby="pp-ovr-performance-title">
+            <div className="pp-ovr-panel-head">
+              <div className="pp-ovr-panel-heading">
+                <span className="pp-ovr-heading-icon"><OverviewIcon name="program-percent"/></span>
+                <div><h2 id="pp-ovr-performance-title">Reward performance</h2><p>Credits issued vs. redeemed</p></div>
+              </div>
+              <div className="pp-ovr-legend">
+                <span><i className="pp-ovr-legend-dot pp-ovr-legend-dot--issued"/>Issued</span>
+                <span><i className="pp-ovr-legend-dot pp-ovr-legend-dot--redeemed"/>Redeemed</span>
+              </div>
+            </div>
+            <div className="pp-ovr-chart-wrap"><OverviewPerformanceChart series={data.performanceSeries}/></div>
+          </section>
+
+          <section className="pp-ovr-panel pp-ovr-recent-panel" aria-labelledby="pp-ovr-recent-title">
+            <div className="pp-ovr-panel-head">
+              <div className="pp-ovr-panel-heading">
+                <span className="pp-ovr-heading-icon"><OverviewIcon name="credit"/></span>
+                <div><h2 id="pp-ovr-recent-title">Recent activity</h2><p>Latest Store Credit transactions.</p></div>
+              </div>
+              <Link className="pp-ovr-panel-link" to="/app/analytics">View all transactions <span aria-hidden="true">›</span></Link>
+            </div>
+            {data.activityUnavailable ? (
+              <div className="pp-ovr-empty"><strong>Activity temporarily unavailable</strong><span>Open Transactions to review the latest records.</span></div>
+            ) : data.recentTransactions.length > 0 ? (
+              <div className="pp-ovr-recent-list">
+                {data.recentTransactions.map((entry) => {
+                  const amountClass = entry.kind === "CREDIT" ? "pp-ovr-amount--credit" : entry.kind === "DEBIT" ? "pp-ovr-amount--debit" : "pp-ovr-amount--unknown";
+                  const sign = entry.kind === "CREDIT" ? "+" : entry.kind === "DEBIT" ? "−" : "";
+                  return (
+                    <article className="pp-ovr-recent-row" key={entry.id}>
+                      <span className={"pp-ovr-recent-icon " + amountClass}><OverviewIcon name={entry.kind === "CREDIT" ? "credit" : entry.kind === "DEBIT" ? "debit" : "attention"}/></span>
+                      <div className="pp-ovr-recent-copy">
+                        <strong>{entry.description}</strong>
+                        <span>{entry.orderReference ?? "No order reference"} · {formatTimestamp(entry.createdAt, data.timeZone)}</span>
+                      </div>
+                      <strong className={"pp-ovr-recent-amount " + amountClass}>{sign}{formatMoney(entry.amount, entry.currencyCode)}</strong>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="pp-ovr-empty"><strong>No Store Credit activity in this period.</strong><span>Transactions will appear here when store credit is issued, redeemed or adjusted.</span></div>
+            )}
+          </section>
+        </div>
+
+        {data.activityCoverageIncomplete ? (
+          <p className="pp-ovr-caveat" role="note">
+            Some Shopify account histories could not be fully checked. Redemption and performance history are therefore not presented as complete.
+            {data.activityCoverage?.cappedAccountCount ? " " + data.activityCoverage.cappedAccountCount + " older customer account(s) were not queried." : ""}
+            {data.activityCoverage?.failedAccountCount ? " " + data.activityCoverage.failedAccountCount + " account history(ies) could not be loaded." : ""}
+            {data.activityCoverage?.incompleteHistoryCount ? " " + data.activityCoverage.incompleteHistoryCount + " account history(ies) have more transactions to load." : ""}
           </p>
-        ):null}
+        ) : null}
       </main>
     </s-page>
   );
 }
+
 
 export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
