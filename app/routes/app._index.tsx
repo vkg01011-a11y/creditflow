@@ -909,7 +909,7 @@ export default function Dashboard() {
               <Link className="pp-ovr-panel-link" to="/app/analytics">View all transactions <span aria-hidden="true">›</span></Link>
             </div>
             {data.activityUnavailable ? (
-              <div className="pp-ovr-empty"><strong>Activity temporarily unavailable</strong><span>Open Transactions to review the latest records.</span></div>
+              <div className="pp-ovr-empty"><strong>Activity temporarily unavailable</strong><span>Open Transactions to review the latest records.</span><Link className="pp-ovr-panel-link" to="/app/analytics">Open transactions ›</Link></div>
             ) : data.recentTransactions.length > 0 ? (
               <div className="pp-ovr-recent-list">
                 {data.recentTransactions.map((entry) => {
@@ -920,7 +920,7 @@ export default function Dashboard() {
                       <span className={"pp-ovr-recent-icon " + amountClass}><OverviewIcon name={entry.kind === "CREDIT" ? "credit" : entry.kind === "DEBIT" ? "debit" : "attention"}/></span>
                       <div className="pp-ovr-recent-copy">
                         <strong>{entry.description}</strong>
-                        <span>{entry.orderReference ?? "No order reference"} · {formatTimestamp(entry.createdAt, data.timeZone)}</span>
+                        <span>{entry.orderReference && entry.orderUrl ? <a className="pp-ovr-recent-order" href={entry.orderUrl} target="_top" rel="noreferrer">{entry.orderReference}</a> : (entry.orderReference ?? "No order reference")} · {formatTimestamp(entry.createdAt, data.timeZone)}</span>
                       </div>
                       <strong className={"pp-ovr-recent-amount " + amountClass}>{sign}{formatMoney(entry.amount, entry.currencyCode)}</strong>
                     </article>
