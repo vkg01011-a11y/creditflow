@@ -119,6 +119,7 @@ type FormState = {
   conditions: ConditionGroup;
   requirePrepaid: boolean;
   expiryDays: string;
+  expiryDaysCustom: boolean;
   notifyCustomer: boolean;
   priority: string;
   collectionMode: "ALL" | "INCLUDE" | "EXCLUDE";
@@ -141,7 +142,7 @@ type Notice = {
   message: string;
 };
 
-type BuilderField = "name" | "minimumOrderValue" | "productIds" | "collectionIds" | "conditions" | "rewardValue" | "maximumReward" | "startsOn" | "endsOn" | "priority";
+type BuilderField = "name" | "minimumOrderValue" | "productIds" | "collectionIds" | "conditions" | "rewardValue" | "maximumReward" | "startsOn" | "endsOn" | "priority" | "expiryDays";
 type BuilderFieldErrors = Partial<Record<BuilderField, string>>;
 
 type ConfirmationDialog = {
@@ -155,6 +156,7 @@ type ConfirmationDialog = {
 type Filter = "ALL" | "ACTIVE" | "PAUSED" | "ARCHIVED";
 
 const MAX_SELECTED_PRODUCTS = 500;
+const PRESET_EXPIRY_DAYS = ["1", "7", "30", "60", "90", "180", "365", "730"];
 const RULE_TEMPLATES = listRewardRuleTemplates();
 
 const CONDITION_FIELDS: Array<{
@@ -285,6 +287,7 @@ function initialForm(timeZone = "UTC", priority = "100"): FormState {
     conditions: emptyConditions(),
     requirePrepaid: false,
     expiryDays: "90",
+    expiryDaysCustom: false,
     notifyCustomer: true,
     priority,
   };
@@ -941,6 +944,7 @@ export default function AutomationsPage() {
       conditions: normalizeConditions(rule.conditions),
       requirePrepaid: rule.requirePrepaid,
       expiryDays: rule.expiryDays?.toString() ?? "",
+      expiryDaysCustom: rule.expiryDays != null && !PRESET_EXPIRY_DAYS.includes(rule.expiryDays.toString()),
       notifyCustomer: rule.notifyCustomer,
       priority: String(rule.priority),
     });
@@ -1204,7 +1208,7 @@ export default function AutomationsPage() {
         name: "cf-name", minimumOrderValue: "cf-minimum", productIds: "cf-product-mode",
         collectionIds: "cf-collection-mode", conditions: "cf-conditions-heading",
         rewardValue: "cf-value", maximumReward: "cf-cap", startsOn: "cf-starts-on",
-        endsOn: "cf-ends-on", priority: "cf-priority",
+        endsOn: "cf-ends-on", priority: "cf-priority", expiryDays: "cf-expiry-custom",
       };
       setFocusFieldId(fieldId[firstField]);
       return false;
@@ -1238,6 +1242,9 @@ export default function AutomationsPage() {
     if (form.maximumReward && (!Number.isFinite(Number(form.maximumReward)) || Number(form.maximumReward) <= 0)) {
       errors.maximumReward = "Maximum reward must be greater than zero.";
     }
+    if (form.expiryDaysCustom && (!Number.isInteger(Number(form.expiryDays)) || Number(form.expiryDays) < 1 || Number(form.expiryDays) > 3650)) {
+      errors.expiryDays = "Enter a whole number of days from 1 to 3650.";
+    }
     if (form.startsOn && form.endsOn && form.startsOn > form.endsOn) {
       errors.endsOn = "The end date must be on or after the start date.";
     }
@@ -1253,7 +1260,7 @@ export default function AutomationsPage() {
         name: "cf-name", minimumOrderValue: "cf-minimum", productIds: "cf-product-mode",
         collectionIds: "cf-collection-mode", conditions: "cf-conditions-heading",
         rewardValue: "cf-value", maximumReward: "cf-cap", startsOn: "cf-starts-on",
-        endsOn: "cf-ends-on", priority: "cf-priority",
+        endsOn: "cf-ends-on", priority: "cf-priority", expiryDays: "cf-expiry-custom",
       };
       setFocusFieldId(fieldId[firstField]);
       return false;
@@ -1266,6 +1273,7 @@ export default function AutomationsPage() {
       delete next.startsOn;
       delete next.endsOn;
       delete next.priority;
+      delete next.expiryDays;
       return next;
     });
     setBuilderError(null);
@@ -3971,9 +3979,40 @@ export default function AutomationsPage() {
                         </div>
                         <div className="cfa-field">
                           <label className="cfa-label" htmlFor="cf-expiry">Credit expiry</label>
-                          <select id="cf-expiry" value={form.expiryDays} onChange={(event) => setForm((current) => ({ ...current, expiryDays: event.target.value }))}>
-                            <option value="">Never expires</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days</option><option value="730">2 years</option>
+                          <select
+                            id="cf-expiry"
+                            value={form.expiryDaysCustom ? "custom" : form.expiryDays}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              clearFieldError("expiryDays");
+                              setForm((current) => ({
+                                ...current,
+                                expiryDaysCustom: value === "custom",
+                                expiryDays: value === "custom"
+                                  ? (PRESET_EXPIRY_DAYS.includes(current.expiryDays) ? "" : current.expiryDays)
+                                  : value,
+                              }));
+                            }}
+                          >
+                            <option value="">Never expires</option>
+                            <option value="1">1 day</option>
+                            <option value="7">7 days</option>
+                            <option value="30">30 days</option>
+                            <option value="60">60 days</option>
+                            <option value="90">90 days</option>
+                            <option value="180">180 days</option>
+                            <option value="365">365 days</option>
+                            <option value="730">2 years</option>
+                            <option value="custom">Custom days</option>
                           </select>
+                          {form.expiryDaysCustom && (
+                            <div className="cfa-field">
+                              <label className="cfa-label" htmlFor="cf-expiry-custom">Custom days</label>
+                              <input id="cf-expiry-custom" type="number" min="1" max="3650" step="1" value={form.expiryDays} aria-invalid={Boolean(fieldErrors.expiryDays)} onChange={(event) => { clearFieldError("expiryDays"); setForm((current) => ({ ...current, expiryDays: event.target.value })); }} placeholder="Enter number of days" />
+                              {fieldErrors.expiryDays && <span className="cfa-field-error">{fieldErrors.expiryDays}</span>}
+                              <span className="cfa-help">Enter a whole number from 1 to 3650 days.</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </details>

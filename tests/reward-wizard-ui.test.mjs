@@ -47,6 +47,16 @@ test("advanced settings are collapsed by default and retain existing supported c
   assert.match(route, /id="cf-priority"/);
 });
 
+test("credit expiry supports 1-day and 7-day presets plus custom day values", () => {
+  assert.match(route, /<option value="1">1 day<\/option>/);
+  assert.match(route, /<option value="7">7 days<\/option>/);
+  assert.match(route, /<option value="custom">Custom days<\/option>/);
+  assert.match(route, /id="cf-expiry-custom" type="number" min="1" max="3650" step="1"/);
+  assert.match(route, /form\.expiryDaysCustom/);
+  assert.match(route, /Number\(form\.expiryDays\) < 1/);
+  assert.match(api, /expiryDays < 1/);
+});
+
 test("reward example still uses the existing reward calculator", () => {
   assert.match(route, /import \{ calculateReward \} from "\.\.\/domain\/reward-engine\.mjs";/);
   assert.match(route, /calculateReward\(\{/);
