@@ -622,6 +622,10 @@ function OverviewIcon({ name }: { name: string }) {
         return <><path d="M12 3 20 6v5c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></>;
       case "widgets":
         return <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></>;
+      case "cart":
+        return <><path d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 1.9-1.5L21 8H7"/><circle cx="10" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></>;
+      case "customers":
+        return <><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M16 5.5a3.5 3.5 0 0 1 0 6.8M18 14a4.5 4.5 0 0 1 3.5 4.4V20"/></>;
       case "program-fixed":
         return <><path d="M4 10h16v10H4zM3 7h18v3H3z"/><path d="M12 7v13M12 7H8.5a2.5 2.5 0 1 1 2.5-2.5V7ZM12 7h3.5A2.5 2.5 0 1 0 13 4.5V7Z"/></>;
       case "program-percent":
@@ -764,7 +768,7 @@ export default function Dashboard() {
             </div>
           </article>
           <article className="pp-ovr-kpi">
-            <span className="pp-ovr-kpi-icon"><OverviewIcon name="widgets"/></span>
+            <span className="pp-ovr-kpi-icon"><OverviewIcon name="cart"/></span>
             <div className="pp-ovr-kpi-copy">
               <span className="pp-ovr-kpi-label">Orders rewarded</span>
               <strong className="pp-ovr-kpi-value">{data.ordersRewarded.toLocaleString("en-IN")}</strong>
@@ -772,7 +776,7 @@ export default function Dashboard() {
             </div>
           </article>
           <article className="pp-ovr-kpi">
-            <span className="pp-ovr-kpi-icon"><OverviewIcon name="privacy"/></span>
+            <span className="pp-ovr-kpi-icon"><OverviewIcon name="customers"/></span>
             <div className="pp-ovr-kpi-copy">
               <span className="pp-ovr-kpi-label">Customers rewarded</span>
               <strong className="pp-ovr-kpi-value">{data.customersRewarded.toLocaleString("en-IN")}</strong>
