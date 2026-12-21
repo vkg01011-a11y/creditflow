@@ -37,6 +37,7 @@ type ExpiryScanGrant = {
 };
 
 const EXPIRY_SCAN_PAGE_SIZE = 500;
+const EXPIRY_SCAN_INTERVAL_MS = 4 * 60 * 1000;
 const MAX_EXPIRY_SCAN_PAGES_PER_RUN = 2;
 
 type ShopifyNotificationContext = {
@@ -408,7 +409,9 @@ export async function queueExpiringCreditNotifications(
   now = new Date(),
   excludedShops: string[] = [],
 ) {
-  const scanThreshold = new Date(now.getTime() - 23 * 60 * 60 * 1000);
+  // The worker runs every five minutes. Re-scan often enough that short (1-day)
+  // reminders are queued near their intended send time rather than almost a day late.
+  const scanThreshold = new Date(now.getTime() - EXPIRY_SCAN_INTERVAL_MS);
   const staleScanThreshold = new Date(now.getTime() - 5 * 60 * 1000);
   const settingsRows = await db.emailNotificationSettings.findMany({
     where: {
