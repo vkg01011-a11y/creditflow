@@ -90,8 +90,14 @@ function makeAdmin({ balanceAmount = "33.00", remainingAmount = "8.00", expiresA
 }
 
 function makeDb({ settings = {}, suppression = null, reversal = null } = {}) {
+  const resolvedSettings = {
+    resendDomainName: "mail.brand.com",
+    resendDomainStatus: "verified",
+    senderEmail: "rewards@mail.brand.com",
+    ...settings,
+  };
   return {
-    emailNotificationSettings: { findUnique: async () => settings },
+    emailNotificationSettings: { findUnique: async () => resolvedSettings },
     emailSuppression: { findFirst: async () => suppression },
     creditReversal: { findFirst: async () => reversal },
   };
@@ -416,7 +422,7 @@ test("a verified merchant sending domain is used as the From address", async () 
   });
 });
 
-test("an unverified merchant sending domain never overrides the platform sender", async () => {
+test("an unverified merchant sending domain cannot send custom emails", async () => {
   await withProvider({}, async (requests) => {
     const settings = {
       issuedEmailMode: "CREDITFLOW_CUSTOM",
@@ -424,10 +430,12 @@ test("an unverified merchant sending domain never overrides the platform sender"
       resendDomainStatus: "pending",
       senderEmail: "rewards@mail.brand.com",
     };
-    const result = await processCreditEmailNotification({
-      db: makeDb({ settings }), admin: makeAdmin(), notification: makeNotification(),
-    });
-    assert.equal(result.status, "ACCEPTED");
-    assert.equal(requests[0].body.from, "North & Co <rewards@example.com>");
+    await assert.rejects(
+      processCreditEmailNotification({
+        db: makeDb({ settings }), admin: makeAdmin(), notification: makeNotification(),
+      }),
+      /Connect and verify your own sending domain/,
+    );
+    assert.equal(requests.length, 0);
   });
 });

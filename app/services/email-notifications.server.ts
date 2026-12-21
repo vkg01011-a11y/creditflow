@@ -190,17 +190,10 @@ function senderAddress(
     merchantSender.toLowerCase().endsWith("@" + merchantDomain)
       ? merchantSender
       : "";
-  const configured = (verifiedMerchantSender || process.env.CREDITFLOW_EMAIL_FROM?.trim());
-  if (!configured) {
-    throw new Error("Pikmora Perks email sender is not configured.");
+  if (!verifiedMerchantSender) {
+    throw new Error("Connect and verify your own sending domain before using custom reward emails.");
   }
-
-  const match = configured.match(/<([^<>]+)>/);
-  const address = match?.[1]?.trim() ?? configured;
-
-  if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(address)) {
-    throw new Error("Pikmora Perks email sender address is invalid.");
-  }
+  const address = merchantSender;
 
   const name = (senderName?.trim() || storeName || "Store credit")
     .replace(/[\r\n<>"]/g, "")

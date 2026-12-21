@@ -164,7 +164,7 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
     developerEmailTestAccess,
     emailTrackingConfigured:Boolean(process.env.RESEND_WEBHOOK_SECRET),
     billingUrl:getPlanSelectionUrl(session.shop),
-    emailProviderConfigured:Boolean(process.env.RESEND_API_KEY&&(process.env.CREDITFLOW_EMAIL_FROM||verifiedMerchantSender)),
+    emailProviderConfigured:Boolean(process.env.RESEND_API_KEY&&verifiedMerchantSender),
   };
 };
 
@@ -207,8 +207,8 @@ export const action = async ({request}: ActionFunctionArgs) => {
         typeof existingDomain.senderEmail === "string" &&
         typeof existingDomain.resendDomainName === "string" &&
         existingDomain.senderEmail.toLowerCase().endsWith("@" + existingDomain.resendDomainName.toLowerCase());
-      if(!process.env.RESEND_API_KEY||(!process.env.CREDITFLOW_EMAIL_FROM&&!verifiedMerchantSender)) {
-        throw new Error("Branded email delivery needs a verified sending domain or Pikmora's configured sender. Contact support.");
+      if(!process.env.RESEND_API_KEY||!verifiedMerchantSender) {
+        throw new Error("To use your own email domain, connect it above and finish DNS verification first. Otherwise choose Shopify notifications.");
       }
     }
 
@@ -369,17 +369,17 @@ export default function NotificationsPage() {
               </section>
 
               <section className="re-section">
-                <label className="re-field"><span>Email mode</span>
+                <label className="re-field"><span>How should reward emails be sent?</span>
                   <select name="issuedEmailMode" value={settings.issuedEmailMode}
                     onChange={event=>update("issuedEmailMode",event.currentTarget.value as EmailMode)}>
-                    <option value="SHOPIFY_NATIVE">Shopify default email</option>
-                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Custom email</option>
+                    <option value="SHOPIFY_NATIVE">Use Shopify notifications (recommended)</option>
+                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Use my own email domain</option>
                   </select>
                 </label>
                 <div className="re-mode-note"><span className="re-info-icon" aria-hidden="true">i</span>
                   <span>{settings.issuedEmailMode==="CREDITFLOW_CUSTOM"
-                    ? "Customers receive your custom branded email; Shopify's native store-credit issue email is suppressed in this mode."
-                    : "Customers receive Shopify&apos;s standard store-credit confirmation email."}</span>
+                    ? "Your own sender address is used after your domain is verified. Until then, Shopify's standard credit email remains the fallback."
+                    : "No setup needed. Shopify sends the standard store-credit email from your store's notification settings. Expiry and refund emails that Shopify does not support stay off."}</span>
                 </div>
                 {!settings.emailNotificationsEnabled?<p className="re-hint">Email notifications are paused. Your selected mode and saved templates are retained.</p>:null}
               </section>
@@ -473,14 +473,16 @@ export default function NotificationsPage() {
                     </div>
                     <Field label="Email footer" value={settings.footerText} onChange={value=>update("footerText",value)} maxLength={240}/>
                   </section>
-                  <details className="re-advanced">
-                    <summary>Advanced settings</summary>
-                    <div className="re-brand-grid">
+                  <section className="re-section">
+                    <div className="re-section-heading"><div><h3>Where should customer replies go?</h3><p>This can be different from the address used to send emails.</p></div></div>
+                    <Field label="Reply-to email (optional)" type="email" placeholder="support@yourstore.com"
+                      value={settings.replyToEmail} onChange={value=>update("replyToEmail",value)} maxLength={254}
+                      hint="When a customer presses Reply, their message goes to this inbox. Leave blank to use the sender address."/>
+                    <details className="re-advanced">
+                      <summary>More sender settings</summary>
                       <Field label="Sender name" value={settings.senderName} onChange={value=>update("senderName",value)} maxLength={100}/>
-                      <Field label="Reply-to email" type="email" value={settings.replyToEmail} onChange={value=>update("replyToEmail",value)} maxLength={254}/>
-                    </div>
-                    <p className="re-hint">The sender address is managed by your verified email sending domain.</p>
-                  </details>
+                    </details>
+                  </section>
                 </>
               ):null}
 
@@ -565,7 +567,7 @@ export default function NotificationsPage() {
                       </button>
                     </domainFetcher.Form>
                     {!data.customEmailEntitled?<p className="re-hint">An eligible paid plan is required to connect a sending domain.</p>:null}
-                    <p className="re-hint">Pikmora will show the DNS records required for verification. No email password or provider login is needed.</p>
+                    <p className="re-hint">You only need access to your domain&apos;s DNS settings. Do not enter your mailbox password.</p>
                   </div>
                 )}
               </section>
