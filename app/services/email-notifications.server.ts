@@ -592,7 +592,7 @@ export async function processCreditEmailNotification({
   db: PrismaClient;
   admin: ShopifyAdmin;
   notification: NotificationLike;
-}): Promise<{ status: "ACCEPTED" | "SKIPPED" | "SUPPRESSED"; providerMessageId?: string }> {
+}): Promise<{ status: "ACCEPTED" | "SKIPPED" | "SUPPRESSED"; providerMessageId?: string; subject?: string }> {
   const metadata = asRecord(notification.metadata);
   const isIssued = notification.type === "CREDIT_ISSUED";
   const isExpiring = notification.type === "CREDIT_EXPIRING";
@@ -804,7 +804,7 @@ export async function processCreditEmailNotification({
     notificationId: notification.id,
   });
 
-  return { status: "ACCEPTED", providerMessageId };
+  return { status: "ACCEPTED", providerMessageId, subject: email.subject };
 }
 
 export function getNotificationRetryAt(attemptCount: number, now = Date.now()) {
