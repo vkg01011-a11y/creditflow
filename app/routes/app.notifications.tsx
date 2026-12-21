@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useFetcher, useLoaderData } from "react-router";
+import { Link, useFetcher, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import "../styles/reward-emails.css";
 
@@ -304,8 +304,8 @@ export default function NotificationsPage() {
           <div><h2>Reward Emails</h2><p>Send branded emails to customers when they earn store credit.</p></div>
         </header>
         <nav aria-label="Reward email pages" style={{display:"flex",gap:"8px",margin:"0 0 18px",borderBottom:"1px solid #e8ece9"}}>
-          <a href="/app/notifications" aria-current="page" style={{display:"inline-flex",padding:"10px 12px",color:"#5b35a6",textDecoration:"none",fontSize:"12px",fontWeight:650,borderBottom:"2px solid #5b35a6"}}>Email settings</a>
-          <a href="/app/email-logs" style={{display:"inline-flex",padding:"10px 12px",color:"#69746d",textDecoration:"none",fontSize:"12px",fontWeight:650,borderBottom:"2px solid transparent"}}>Reward Email Logs</a>
+          <Link to="/app/notifications" aria-current="page" style={{display:"inline-flex",padding:"10px 12px",color:"#5b35a6",textDecoration:"none",fontSize:"12px",fontWeight:650,borderBottom:"2px solid #5b35a6"}}>Email settings</Link>
+          <Link to="/app/email-logs" style={{display:"inline-flex",padding:"10px 12px",color:"#69746d",textDecoration:"none",fontSize:"12px",fontWeight:650,borderBottom:"2px solid transparent"}}>Reward Email Logs</Link>
         </nav>
         {fetcher.data?.error?<div className="re-alert re-alert--error" role="alert">{fetcher.data.error}</div>:null}
         {fetcher.data?.message?<div className="re-alert re-alert--success" role="status">{fetcher.data.message}</div>:null}
