@@ -739,14 +739,19 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
           },
         });
 
-        if (reservation.notifyCustomer) {
-          const emailSettings = await tx.emailNotificationSettings.findUnique({
+      });
+
+      // Queue the email after the financial ledger transaction has committed.
+      // A provider/queue failure must not unwind a confirmed Shopify debit.
+      if (reservation.notifyCustomer) {
+        try {
+          const emailSettings = await db.emailNotificationSettings.findUnique({
             where: { shop },
             select: { emailNotificationsEnabled: true, issuedEmailMode: true, reversalEmailEnabled: true },
           });
           if (isEmailTypeEnabled(emailSettings, "CREDIT_REVERSED") &&
               emailSettings?.issuedEmailMode === "CREDITFLOW_CUSTOM") {
-            await tx.notification.create({
+            await db.notification.create({
               data: {
                 shop,
                 customerGid: reservation.customerGid,
@@ -767,8 +772,14 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
               },
             });
           }
+        } catch (notificationError) {
+          console.error("[CreditFlow] Automatic refund adjustment email could not be queued", {
+            shop,
+            reversalId: reservation.reversalId,
+            errorName: notificationError instanceof Error ? notificationError.name : "UnknownError",
+          });
         }
-      });
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown Shopify debit or persistence error";
       try {
@@ -1122,7 +1133,7 @@ export async function resolveRefundManually(input: ManualResolutionInput): Promi
       return { status: "REVIEW_REQUIRED", message: "Shopify confirmed a debit, but the application could not save its reservation reference. Reconcile Shopify before any further action." };
     }
 
-    const notificationQueued = await input.db.$transaction(async (tx) => {
+    await input.db.$transaction(async (tx) => {
       await tx.creditReversal.update({
         where: { id: reservation.reversalId },
         data: {
@@ -1176,37 +1187,50 @@ export async function resolveRefundManually(input: ManualResolutionInput): Promi
           },
         },
       });
+    });
 
-      const emailSettings = await tx.emailNotificationSettings.findUnique({
-        where: { shop: input.shop },
-        select: { emailNotificationsEnabled: true, issuedEmailMode: true, reversalEmailEnabled: true },
-      });
-      const shouldQueueEmail = shouldQueueManualReversalEmail(emailSettings, input.notifyCustomer);
-      if (shouldQueueEmail) {
-        await tx.notification.create({
-          data: {
-            shop: input.shop,
-            customerGid: reservation.customerGid,
-            dedupeKey: "credit-reversed:" + input.shop + ":" + reservation.reversalId,
-            type: "CREDIT_REVERSED",
-            status: "QUEUED",
-            templateKey: "CREDIT_REVERSED",
-            creditReversalId: reservation.reversalId,
-            refundGid: reservation.refundGid,
-            metadata: {
+    // Email delivery is independent of the committed financial reversal.
+    let notificationQueued = false;
+    let notificationQueueFailed = false;
+    if (input.notifyCustomer === true) {
+      try {
+        const emailSettings = await input.db.emailNotificationSettings.findUnique({
+          where: { shop: input.shop },
+          select: { emailNotificationsEnabled: true, issuedEmailMode: true, reversalEmailEnabled: true },
+        });
+        if (shouldQueueManualReversalEmail(emailSettings, true)) {
+          await input.db.notification.create({
+            data: {
+              shop: input.shop,
+              customerGid: reservation.customerGid,
+              dedupeKey: "credit-reversed:" + input.shop + ":" + reservation.reversalId,
+              type: "CREDIT_REVERSED",
+              status: "QUEUED",
+              templateKey: "CREDIT_REVERSED",
               creditReversalId: reservation.reversalId,
-              creditGrantId: reservation.grantId,
               refundGid: reservation.refundGid,
-              amount: reservation.amount,
-              currencyCode: reservation.currencyCode,
-              manualResolution: true,
+              metadata: {
+                creditReversalId: reservation.reversalId,
+                creditGrantId: reservation.grantId,
+                refundGid: reservation.refundGid,
+                amount: reservation.amount,
+                currencyCode: reservation.currencyCode,
+                manualResolution: true,
+              },
+              scheduledAt: new Date(),
             },
-            scheduledAt: new Date(),
-          },
+          });
+          notificationQueued = true;
+        }
+      } catch (notificationError) {
+        notificationQueueFailed = true;
+        console.error("[CreditFlow] Manual refund adjustment email could not be queued", {
+          shop: input.shop,
+          reversalId: reservation.reversalId,
+          errorName: notificationError instanceof Error ? notificationError.name : "UnknownError",
         });
       }
-      return shouldQueueEmail;
-    });
+    }
 
     return {
       status: "RESOLVED",
@@ -1214,7 +1238,9 @@ export async function resolveRefundManually(input: ManualResolutionInput): Promi
       shopifyTransactionGid: transactionId,
       message: notificationQueued
         ? "The manual Store Credit reversal was confirmed and saved. The refund-adjustment email has been queued for the customer."
-        : "The manual Store Credit reversal was confirmed by Shopify and saved to the reward ledger and audit history. No customer email was sent.",
+        : notificationQueueFailed
+          ? "The manual Store Credit reversal was confirmed and saved, but the refund-adjustment email could not be queued. Check email notifications before retrying."
+          : "The manual Store Credit reversal was confirmed by Shopify and saved to the reward ledger and audit history. No customer email was sent.",
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown manual Store Credit debit or persistence error.";
