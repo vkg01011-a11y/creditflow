@@ -8,6 +8,7 @@ import {
 import { fromMinorUnits, toMinorUnits } from "../domain/money.mjs";
 import { resolveRefundRuleConfiguration } from "../domain/automation-rule-snapshot.mjs";
 import { isEmailTypeEnabled, shouldQueueManualReversalEmail } from "../domain/email-preferences.mjs";
+import { isManuallyResolvableReviewCode, reviewCodeFromMessage } from "../domain/refund-review.mjs";
 
 type ShopifyAdmin = NonNullable<
   Awaited<ReturnType<typeof authenticate.webhook>>["admin"]
@@ -819,21 +820,6 @@ type ManualResolutionResult =
   | { status: "RESOLVED"; message: string; amount: string; shopifyTransactionGid: string | null }
   | { status: "REVIEW_REQUIRED" | "CONFLICT" | "REJECTED"; message: string };
 
-const MANUALLY_RESOLVABLE_REVIEW_CODES = new Set([
-  "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS",
-  "SHIPPING_ONLY_REFUND_NO_LINE_ITEMS",
-  "TAX_OR_ADJUSTMENT_ONLY_REFUND_NO_LINE_ITEMS",
-  "REFUND_NO_MERCHANDISE_LINES",
-  "REFUND_DETAILS_INCOMPLETE",
-  "MANUAL_RESOLUTION_REJECTED",
-  "MANUAL_RESOLUTION_INSUFFICIENT_STORE_CREDIT",
-  "MANUAL_BALANCE_LOOKUP_FAILED",
-]);
-
-function reviewCodeFromMessage(value: string | null | undefined) {
-  return /^([A-Z0-9_]+):/.exec(value ?? "")?.[1] ?? null;
-}
-
 /**
  * Merchant resolution is serialized on the original grant row. A review row
  * can transition only once from REVIEW_REQUIRED to PROCESSING/NO_REVERSAL.
@@ -871,7 +857,7 @@ export async function resolveRefundManually(input: ManualResolutionInput): Promi
     }
 
     const reviewCode = reviewCodeFromMessage(reversal.errorMessage);
-    if (!reviewCode || !MANUALLY_RESOLVABLE_REVIEW_CODES.has(reviewCode)) {
+    if (!reviewCode || !isManuallyResolvableReviewCode(reviewCode)) {
       return { kind: "CONFLICT" as const };
     }
 
