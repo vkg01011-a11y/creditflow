@@ -1,5 +1,5 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData } from "react-router";
+import { Form, Link, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
 import { authenticate } from "../shopify.server";
@@ -246,8 +246,8 @@ export default function RewardEmailLogsPage() {
           Review customer reward emails sent by Pikmora Perks, including their delivery status, send time and provider events.
         </p>
         <nav className="rel-nav" aria-label="Reward email pages">
-          <a href="/app/notifications">Email settings</a>
-          <a href="/app/email-logs" aria-current="page">Reward Email Logs</a>
+          <Link to="/app/notifications">Email settings</Link>
+          <Link to="/app/email-logs" aria-current="page">Reward Email Logs</Link>
         </nav>
         <div className="rel-note">
           This log tracks custom reward emails sent through Pikmora Perks. Shopify&apos;s native store-credit emails are sent and tracked by Shopify, so their delivery details are not available in this app log. Recipient email addresses are looked up from Shopify when this page loads and are not stored separately by the log.
@@ -340,7 +340,7 @@ export default function RewardEmailLogsPage() {
             </table>
           </div>
         )}
-        {nextPageUrl ? <div className="rel-pager"><a href={nextPageUrl}>Load older emails →</a></div> : null}
+        {nextPageUrl ? <div className="rel-pager"><Link to={nextPageUrl}>Load older emails →</Link></div> : null}
       </main>
     </s-page>
   );
