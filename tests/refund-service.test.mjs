@@ -174,20 +174,27 @@ function createHarness({ grant = makeGrant(), fulfillmentProcessed = false, admi
     },
   };
 
+  const emailNotificationSettings = {
+    findUnique: async () => ({
+      emailNotificationsEnabled: true,
+      issuedEmailMode: state.emailMode,
+      reversalEmailEnabled: true,
+    }),
+  };
+  const notification = {
+    create: async ({ data }) => {
+      const created = { id: `notification-${state.notifications.length + 1}`, ...data };
+      state.notifications.push(created);
+      return created;
+    },
+  };
+
   const makeTx = () => ({
     creditGrant,
     creditReversal,
     creditLedgerEntry,
-    emailNotificationSettings: {
-      findUnique: async () => ({ issuedEmailMode: state.emailMode }),
-    },
-    notification: {
-      create: async ({ data }) => {
-        const notification = { id: `notification-${state.notifications.length + 1}`, ...data };
-        state.notifications.push(notification);
-        return notification;
-      },
-    },
+    emailNotificationSettings,
+    notification,
     $queryRawUnsafe: async () => [],
   });
 
@@ -195,6 +202,8 @@ function createHarness({ grant = makeGrant(), fulfillmentProcessed = false, admi
     creditGrant,
     creditReversal,
     creditLedgerEntry,
+    emailNotificationSettings,
+    notification,
     webhookEvent: {
       findFirst: async () => state.fulfillmentProcessed ? { id: "fulfilled-event" } : null,
     },

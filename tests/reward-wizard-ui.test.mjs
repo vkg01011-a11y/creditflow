@@ -74,3 +74,30 @@ test("priority reorder is shop-scoped, complete-list validated and persisted ato
   assert.ok(api.includes("db.$transaction(async (tx)"));
   assert.ok(api.includes('{ createdAt: "asc" },'), "API list tie-break must match evaluator priority order");
 });
+
+
+test("fixed store credit hides the example order value and calculation block", () => {
+  assert.match(
+    route,
+    /\{form\.rewardType === "PERCENTAGE" && \(\s*<div className="cfa-field cfa-field--full">\s*<div className="cfa-preview-input-grid">[\s\S]*?id="cf-sample-order"[\s\S]*?Example calculation/,
+  );
+  assert.match(route, /<div className="cfa-preview-description">\{form\.percentage \|\| "0"\}% of \{previewBasisLabel\}<\/div>/);
+});
+
+test("reward expiry appears directly after the reward value and shows its configured lifetime", () => {
+  const rewardHeader = route.indexOf("<th>Reward</th>");
+  const expiryHeader = route.indexOf("<th>Expiry</th>", rewardHeader);
+  const statusHeader = route.indexOf("<th>Status</th>", expiryHeader);
+  assert.ok(rewardHeader >= 0 && expiryHeader > rewardHeader && statusHeader > expiryHeader);
+  assert.match(route, /data-label="Expiry">[\s\S]{0,300}rule\.expiryDays == null \? "No expiry" : `\$\{rule\.expiryDays\} days`/);
+  assert.match(route, /Credit expires \$\{rule\.expiryDays\} days after it is issued\./);
+});
+
+test("Duplicate is available in the three-dot menus rather than as a main row action", () => {
+  const actionCellStart = route.indexOf('<td data-label="Actions">');
+  const actionCellEnd = route.indexOf("</td>", actionCellStart);
+  const actions = route.slice(actionCellStart, actionCellEnd);
+  assert.doesNotMatch(actions, /cfa-button cfa-button--quiet[^>]*duplicateRule\(rule\)/);
+  assert.match(actions, /<div className="cfa-more-menu">[\s\S]*?duplicateRule\(rule\)[\s\S]*?>Duplicate<\/button>/);
+  assert.match(route, /className="cfa-more-menu">\s*<button type="button" disabled=\{busy\} onClick=\{\(event\) => \{ event\.currentTarget\.closest\("details"\)\?\.removeAttribute\("open"\); duplicateRule\(rule\); \}\}>Duplicate<\/button>/);
+});

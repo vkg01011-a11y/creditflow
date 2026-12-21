@@ -2496,7 +2496,7 @@ export default function AutomationsPage() {
             .cfa-table tbody tr:last-child { border-bottom:0; }
             .cfa-table td { display:block; min-width:0; padding:2px 0; border:0; font-size:11px; overflow-wrap:anywhere; }
             .cfa-table td[data-label="Program"], .cfa-table td[data-label="Actions"] { grid-column:1 / -1; }
-            .cfa-table td[data-label="Trigger"]::before, .cfa-table td[data-label="Reward"]::before, .cfa-table td[data-label="Status"]::before { display:block; margin-bottom:4px; color:#797e84; content:attr(data-label); font-size:9px; text-transform:uppercase; letter-spacing:.04em; }
+            .cfa-table td[data-label="Trigger"]::before, .cfa-table td[data-label="Reward"]::before, .cfa-table td[data-label="Expiry"]::before, .cfa-table td[data-label="Status"]::before { display:block; margin-bottom:4px; color:#797e84; content:attr(data-label); font-size:9px; text-transform:uppercase; letter-spacing:.04em; }
             .cfa-actions { flex-wrap:wrap; }
             .cfa-next-step { align-items:flex-start; flex-direction:column; }
           }
@@ -2706,20 +2706,25 @@ export default function AutomationsPage() {
             overflow-wrap: anywhere;
           }
           .cfa-page .cfa-table th:nth-child(1),
-          .cfa-page .cfa-table td:nth-child(1) { width: 33%; }
+          .cfa-page .cfa-table td:nth-child(1) { width: 23%; }
           .cfa-page .cfa-table th:nth-child(2),
           .cfa-page .cfa-table td:nth-child(2) { width: 17%; }
           .cfa-page .cfa-table th:nth-child(3),
-          .cfa-page .cfa-table td:nth-child(3) { width: 19%; }
+          .cfa-page .cfa-table td:nth-child(3) { width: 15%; }
           .cfa-page .cfa-table th:nth-child(4),
           .cfa-page .cfa-table td:nth-child(4) { width: 13%; }
           .cfa-page .cfa-table th:nth-child(5),
-          .cfa-page .cfa-table td:nth-child(5) { width: 18%; }
+          .cfa-page .cfa-table td:nth-child(5) { width: 11%; }
+          .cfa-page .cfa-table th:nth-child(6),
+          .cfa-page .cfa-table td:nth-child(6) { width: 8%; }
+          .cfa-page .cfa-table th:nth-child(7),
+          .cfa-page .cfa-table td:nth-child(7) { width: 13%; }
           .cfa-page .cfa-table th:last-child,
           .cfa-page .cfa-table td:last-child { white-space: nowrap; }
           .cfa-page .cfa-rule-name { color: #252a30; font-size: 12px; font-weight: 650; }
           .cfa-page .cfa-rule-desc { max-width: 100%; color: #737a81; font-size: 11px; }
           .cfa-page .cfa-reward-value { color: #30363c; font-weight: 650; white-space: nowrap; }
+          .cfa-page .cfa-expiry-value { color: #59616a; font-size: 11px; white-space: nowrap; }
           .cfa-page .cfa-status { font-size: 10px; }
           .cfa-page .cfa-actions {
             display: inline-flex;
@@ -3100,7 +3105,7 @@ export default function AutomationsPage() {
           }
 
 
-          /* Rewards table: keep all six columns inside the available row width. */
+          /* Rewards table: keep all seven columns inside the available row width. */
           .cfa-page .cfa-table-wrap {
             width: 100% !important;
             max-width: 100% !important;
@@ -3123,14 +3128,16 @@ export default function AutomationsPage() {
           .cfa-page .cfa-table th:nth-child(2),
           .cfa-page .cfa-table td:nth-child(2) { width: 17% !important; }
           .cfa-page .cfa-table th:nth-child(3),
-          .cfa-page .cfa-table td:nth-child(3) { width: 14% !important; }
+          .cfa-page .cfa-table td:nth-child(3) { width: 13% !important; }
           .cfa-page .cfa-table th:nth-child(4),
-          .cfa-page .cfa-table td:nth-child(4) { width: 15% !important; }
+          .cfa-page .cfa-table td:nth-child(4) { width: 13% !important; }
           .cfa-page .cfa-table th:nth-child(5),
-          .cfa-page .cfa-table td:nth-child(5) { width: 12% !important; }
+          .cfa-page .cfa-table td:nth-child(5) { width: 10% !important; }
           .cfa-page .cfa-table th:nth-child(6),
-          .cfa-page .cfa-table td:nth-child(6) {
-            width: 25% !important;
+          .cfa-page .cfa-table td:nth-child(6) { width: 10% !important; }
+          .cfa-page .cfa-table th:nth-child(7),
+          .cfa-page .cfa-table td:nth-child(7) {
+            width: 20% !important;
             white-space: nowrap !important;
           }
           .cfa-page .cfa-priority-cell {
@@ -3168,7 +3175,8 @@ export default function AutomationsPage() {
             .cfa-page .cfa-table td:nth-child(3),
             .cfa-page .cfa-table td:nth-child(4),
             .cfa-page .cfa-table td:nth-child(5),
-            .cfa-page .cfa-table td:nth-child(6) {
+            .cfa-page .cfa-table td:nth-child(6),
+            .cfa-page .cfa-table td:nth-child(7) {
               width: auto !important;
             }
             .cfa-page .cfa-actions { justify-content: flex-start !important; }
@@ -3316,6 +3324,7 @@ export default function AutomationsPage() {
                     <th>Program</th>
                     <th>Trigger</th>
                     <th>Reward</th>
+                    <th>Expiry</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -3379,6 +3388,14 @@ export default function AutomationsPage() {
                         </td>
                         <td data-label="Trigger">{formatTrigger(rule.trigger)}</td>
                         <td data-label="Reward"><span className="cfa-reward-value">{formatReward(rule, data.currencyCode)}</span></td>
+                        <td data-label="Expiry">
+                          <span
+                            className="cfa-expiry-value"
+                            title={rule.expiryDays == null ? "Store credit does not expire." : `Credit expires ${rule.expiryDays} days after it is issued.`}
+                          >
+                            {rule.expiryDays == null ? "No expiry" : `${rule.expiryDays} days`}
+                          </span>
+                        </td>
                         <td data-label="Status">
                           <span className={"cfa-status " + (archived ? "cfa-status--archived" : rule.enabled ? "" : "cfa-status--paused")}>
                             {archived ? "Archived" : rule.enabled ? "Active" : "Paused"}
@@ -3389,10 +3406,10 @@ export default function AutomationsPage() {
                             {!archived ? (
                               <>
                                 <button type="button" className="cfa-button cfa-button--primary cfa-edit-button" disabled={busy} onClick={() => openEdit(rule)}>Edit</button>
-                                <button type="button" className="cfa-button cfa-button--quiet" disabled={busy} onClick={() => duplicateRule(rule)}>Duplicate</button>
                                 <details className="cfa-more">
                                   <summary aria-label={"More actions for " + rule.name} title="More actions">•••</summary>
                                   <div className="cfa-more-menu">
+                                    <button type="button" disabled={busy} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); duplicateRule(rule); }}>Duplicate</button>
                                     <button type="button" disabled={busy} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); toggleRule(rule); }}>{rule.enabled ? "Pause reward" : "Activate reward"}</button>
                                     <button type="button" disabled={busy} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); archiveRule(rule); }}>Archive</button>
                                     <button type="button" className="is-danger" disabled={busy || rule.enabled} title={rule.enabled ? "Pause this reward before deleting it." : "Financial grant and transaction history will be retained."} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); deleteRule(rule); }}>Delete permanently</button>
@@ -3405,6 +3422,7 @@ export default function AutomationsPage() {
                                 <details className="cfa-more">
                                   <summary aria-label={"More actions for " + rule.name} title="More actions">•••</summary>
                                   <div className="cfa-more-menu">
+                                    <button type="button" disabled={busy} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); duplicateRule(rule); }}>Duplicate</button>
                                     <button type="button" className="is-danger" disabled={busy || rule.enabled} title="Financial grant and transaction history will be retained." onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); deleteRule(rule); }}>Delete permanently</button>
                                   </div>
                                 </details>
@@ -3884,6 +3902,7 @@ export default function AutomationsPage() {
                         {fieldErrors.rewardValue && <span className="cfa-field-error" id="cf-value-error">{fieldErrors.rewardValue}</span>}
                       </div>
 
+                      {form.rewardType === "PERCENTAGE" && (
                       <div className="cfa-field cfa-field--full">
                         <div className="cfa-preview-input-grid">
                           <div className="cfa-field">
@@ -3901,13 +3920,14 @@ export default function AutomationsPage() {
                         <div className="cfa-preview">
                           <div>
                             <div className="cfa-preview-label">Example calculation · {formatMoney(sampleOrderSubtotal, data.currencyCode)}</div>
-                            <div className="cfa-preview-description">{form.rewardType === "PERCENTAGE" ? `${form.percentage || "0"}% of ${previewBasisLabel}` : `Fixed credit · ${previewBasisLabel}`}</div>
+                            <div className="cfa-preview-description">{form.percentage || "0"}% of {previewBasisLabel}</div>
                             <div className="cfa-preview-result-note" aria-live="polite">{previewResultText}</div>
                           </div>
                           <div className="cfa-preview-amount">{previewInputIsValid && previewCalculation ? formatMoney(previewReward, data.currencyCode) : "—"}</div>
                         </div>
                         <span className="cfa-help">Example only. Uses the same reward calculator, minimum, cap, currency precision and rounding as issuance. It does not test customer conditions, actual Shopify catalogue membership or the schedule.</span>
                       </div>
+                      )}
 
                       <div className="cfa-field cfa-field--full">
                         <div className="cfa-check-row">
