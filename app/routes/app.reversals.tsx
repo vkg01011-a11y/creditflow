@@ -167,10 +167,21 @@ export default function ReversalsPage() {
                   <input type="hidden" name="reversalId" value={item.id}/><input type="hidden" name="resolutionType" value="MANUAL_REVERSAL"/>
                   <label>Exact reversal amount ({item.currencyCode})<input name="amount" type="number" min="0" step="any" max={item.remainingRewardAmount} required placeholder="Enter exact amount"/></label>
                   <label>Merchant reason<textarea name="reason" minLength={8} required placeholder="Explain the reviewed merchandise/refund basis."/></label>
-                  <label className="cfr-notify-option" htmlFor={"notify-customer-" + item.id}>
-                    <input id={"notify-customer-" + item.id} type="checkbox" name="notifyCustomer" value="true" disabled={!canNotifyManualReversal}/>
-                    <span><strong>Notify customer</strong><small>Send a refund-adjustment email after Shopify confirms this manual reversal.</small></span>
-                  </label>
+                  <div className="cfr-notify-option">
+                    <input
+                      id={"notify-customer-" + item.id}
+                      type="checkbox"
+                      name="notifyCustomer"
+                      value="true"
+                      aria-labelledby={"notify-customer-label-" + item.id}
+                      aria-describedby={"notify-customer-help-" + item.id}
+                      disabled={!canNotifyManualReversal}
+                    />
+                    <span>
+                      <strong id={"notify-customer-label-" + item.id}>Notify customer</strong>
+                      <small id={"notify-customer-help-" + item.id}>Send a refund-adjustment email after Shopify confirms this manual reversal.</small>
+                    </span>
+                  </div>
                   {!canNotifyManualReversal ? <div className="cfr-muted">To enable this option, turn on Refund adjustment in Reward Emails and select Custom email mode.</div> : null}
                   <button type="submit" disabled={submitting}>Apply manual reversal</button>
                 </Form>
