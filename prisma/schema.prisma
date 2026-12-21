@@ -538,6 +538,14 @@ model EmailNotificationSettings {
   reversalEmailEnabled  Boolean                @default(true)
   expiryReminderDays    Json                   @default("[7,1]")
 
+  // Each merchant can connect one verified Resend sending domain.
+  resendDomainId        String?                @unique @db.VarChar(128)
+  resendDomainName      String?                @unique @db.VarChar(253)
+  resendDomainStatus    String?                @db.VarChar(32)
+  resendDomainRecords   Json?
+  resendDomainVerifiedAt DateTime?
+  senderEmail           String?                @db.VarChar(254)
+
   senderName            String?                @db.VarChar(100)
   replyToEmail          String?                @db.VarChar(254)
   logoUrl               String?                @db.VarChar(2048)

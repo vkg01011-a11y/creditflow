@@ -70,3 +70,23 @@
 .re-email-preference p{margin:3px 0 0;color:#777984;font-size:10px;line-height:1.4}
 .re-email-preference .re-switch{margin-left:auto}
 .re-email-preferences+.re-hint{margin-top:-3px}
+
+
+.re-domain-card{border:1px solid #e4e9e5;border-radius:12px;padding:14px;background:#fff;display:grid;gap:12px}
+.re-domain-summary{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.re-domain-summary strong{font-size:13px;color:#25342b;overflow-wrap:anywhere}
+.re-domain-status{display:inline-flex;align-items:center;border-radius:20px;padding:5px 9px;background:#fff3dc;color:#805515;font-size:10px;font-weight:700;text-transform:capitalize;white-space:nowrap}
+.re-domain-status--verified{background:#e8f4ec;color:#24633f}
+.re-domain-from{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:8px;background:#f7f8f7}
+.re-domain-from span{font-size:11px;color:#718077}
+.re-domain-from strong{font-size:12px;color:#29372f;overflow-wrap:anywhere}
+.re-domain-form,.re-domain-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.re-domain-actions .re-field{grid-column:1/-1}
+.re-domain-records{display:grid;gap:8px}
+.re-domain-records>strong{font-size:12px;color:#26352c}
+.re-domain-record{display:grid;gap:5px;padding:10px;border:1px solid #e8ece9;border-radius:8px;min-width:0}
+.re-domain-record span{font-size:11px;font-weight:700;color:#4e5d53}
+.re-domain-record small{font-size:10px;color:#849087}
+.re-domain-record code{display:block;white-space:normal;overflow-wrap:anywhere;background:#f5f7f5;padding:6px 7px;border-radius:5px;font-size:10px;color:#34443a}
+@media(max-width:600px){.re-domain-form,.re-domain-actions{grid-template-columns:1fr}}
+

@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const cacheDirectory = path.resolve("node_modules/.cache/creditflow-tests");
+await mkdir(cacheDirectory, { recursive: true });
+const bundlePath = path.join(cacheDirectory, "email-domains-" + process.pid + ".mjs");
+await build({
+  entryPoints: [path.resolve("app/services/email-domains.server.ts")],
+  outfile: bundlePath,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  packages: "external",
+});
+const {
+  buildSenderEmail,
+  createResendSendingDomain,
+  getResendSendingDomain,
+  normalizeSenderLocalPart,
+  normalizeSendingDomain,
+  verifyResendSendingDomain,
+} = await import(pathToFileURL(bundlePath).href);
+
+async function withProvider(callback) {
+  const previousKey = process.env.RESEND_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  process.env.RESEND_API_KEY = "test-resend-domain-key";
+  globalThis.fetch = async (input, init = {}) => {
+    requests.push({ url: String(input), method: init.method, body: init.body ? JSON.parse(String(init.body)) : null });
+    const url = String(input);
+    if (url.endsWith("/domains") && init.method === "POST") {
+      return Response.json({ id: "domain_test123", name: "mail.example.com", status: "pending", records: [
+        { record: "DKIM", type: "TXT", name: "resend._domainkey.mail.example.com", value: "key-material", status: "not_started" },
+        { record: "SPF", type: "MX", name: "mail.example.com", value: "feedback-smtp.us-east-1.amazonses.com", priority: 10 },
+      ] });
+    }
+    if (url.endsWith("/domains/domain_test123/verify")) return Response.json({ id: "domain_test123" });
+    if (url.endsWith("/domains/domain_test123")) {
+      return Response.json({ id: "domain_test123", name: "mail.example.com", status: "verified", records: [] });
+    }
+    throw new Error("Unexpected provider request: " + url);
+  };
+  try {
+    await callback(requests);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+  }
+}
+
+test("normalizes public sending domains and sender local parts", () => {
+  assert.equal(normalizeSendingDomain(" Mail.Brand.COM "), "mail.brand.com");
+  assert.equal(normalizeSenderLocalPart("Rewards"), "rewards");
+  assert.equal(buildSenderEmail("rewards", "mail.brand.com"), "rewards@mail.brand.com");
+  assert.throws(() => normalizeSendingDomain("https://mail.brand.com"));
+  assert.throws(() => normalizeSendingDomain("user@mail.brand.com"));
+  assert.throws(() => normalizeSendingDomain("bad..brand.com"));
+  assert.throws(() => normalizeSenderLocalPart("bad name"));
+  assert.throws(() => normalizeSenderLocalPart(".rewards"));
+});
+
+test("creates a Resend domain with tracking disabled and returns DNS instructions", async () => {
+  await withProvider(async (requests) => {
+    const domain = await createResendSendingDomain("mail.example.com");
+    assert.equal(domain.id, "domain_test123");
+    assert.equal(domain.status, "pending");
+    assert.equal(domain.records.length, 2);
+    assert.equal(requests[0].url, "https://api.resend.com/domains");
+    assert.equal(requests[0].body.name, "mail.example.com");
+    assert.equal(requests[0].body.open_tracking, false);
+    assert.equal(requests[0].body.click_tracking, false);
+  });
+});
+
+test("verifies and refreshes provider domain status", async () => {
+  await withProvider(async (requests) => {
+    await verifyResendSendingDomain("domain_test123");
+    const domain = await getResendSendingDomain("domain_test123");
+    assert.equal(domain.status, "verified");
+    assert.equal(requests[0].url, "https://api.resend.com/domains/domain_test123/verify");
+    assert.equal(requests[1].url, "https://api.resend.com/domains/domain_test123");
+  });
+});
+
+test.after(async () => {
+  await rm(bundlePath, { force: true });
+});

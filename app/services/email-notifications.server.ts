@@ -173,8 +173,20 @@ function formatExpiryDate(value: string, timezone?: string | null) {
   }
 }
 
-function senderAddress(storeName: string, senderName?: string | null) {
-  const configured = process.env.CREDITFLOW_EMAIL_FROM?.trim();
+function senderAddress(storeName: string, senderName?: string | null, settings?: JsonRecord) {
+  const merchantDomain = typeof settings?.resendDomainName === "string"
+    ? settings.resendDomainName.toLowerCase()
+    : "";
+  const merchantSender = typeof settings?.senderEmail === "string"
+    ? settings.senderEmail.trim()
+    : "";
+  const verifiedMerchantSender = settings?.resendDomainStatus === "verified" &&
+    merchantDomain &&
+    /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(merchantSender) &&
+    merchantSender.toLowerCase().endsWith("@" + merchantDomain)
+      ? merchantSender
+      : "";
+  const configured = (verifiedMerchantSender || process.env.CREDITFLOW_EMAIL_FROM?.trim());
   if (!configured) {
     throw new Error("Pikmora Perks email sender is not configured.");
   }
@@ -394,7 +406,7 @@ export async function sendCreditEmailPreview({
   });
   const providerMessageId = await sendWithResend({
     to: recipient,
-    from: senderAddress(shopName, typeof settings.senderName === "string" ? settings.senderName : null),
+    from: senderAddress(shopName, typeof settings.senderName === "string" ? settings.senderName : null, settings),
     replyTo: typeof settings.replyToEmail === "string" ? settings.replyToEmail : null,
     subject: email.subject,
     html: email.html,
@@ -795,7 +807,7 @@ export async function processCreditEmailNotification({
 
   const providerMessageId = await sendWithResend({
     to: customerEmail,
-    from: senderAddress(shopName, settings?.senderName),
+    from: senderAddress(shopName, settings?.senderName, settings ?? undefined),
     replyTo: settings?.replyToEmail,
     subject: email.subject,
     html: email.html,

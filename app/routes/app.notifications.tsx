@@ -48,6 +48,9 @@ type Settings = {
   reversalCtaLabel: string;
   footerText: string;
 };
+type EmailDomainRecord = {record:string;type:string;name:string;value:string;status:string;ttl:string;priority:string};
+type EmailDomain = {name:string;status:string;senderEmail:string;verifiedAt:string|null;records:EmailDomainRecord[]};
+type DomainActionResponse = {success?:boolean;error?:string;message?:string;domain?:EmailDomain};
 type ActionResponse = { success?: boolean; error?: string; message?: string; settings?: Settings };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -142,13 +145,26 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
   if(!billing?.emailEntitled&&!developerEmailTestAccess&&settings.issuedEmailMode==="CREDITFLOW_CUSTOM") {
     settings.issuedEmailMode="SHOPIFY_NATIVE";
   }
+  const emailDomain: EmailDomain | null = stored.resendDomainName ? {
+    name: stored.resendDomainName,
+    status: stored.resendDomainStatus ?? "pending",
+    senderEmail: stored.senderEmail ?? "",
+    verifiedAt: stored.resendDomainVerifiedAt?.toISOString() ?? null,
+    records: Array.isArray(stored.resendDomainRecords)
+      ? stored.resendDomainRecords as unknown as EmailDomainRecord[]
+      : [],
+  } : null;
+  const verifiedMerchantSender = emailDomain?.status === "verified" &&
+    /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(emailDomain.senderEmail) &&
+    emailDomain.senderEmail.toLowerCase().endsWith("@" + emailDomain.name);
   return {
     settings,
+    emailDomain,
     customEmailEntitled:Boolean(billing?.emailEntitled||developerEmailTestAccess),
     developerEmailTestAccess,
     emailTrackingConfigured:Boolean(process.env.RESEND_WEBHOOK_SECRET),
     billingUrl:getPlanSelectionUrl(session.shop),
-    emailProviderConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.CREDITFLOW_EMAIL_FROM),
+    emailProviderConfigured:Boolean(process.env.RESEND_API_KEY&&(process.env.CREDITFLOW_EMAIL_FROM||verifiedMerchantSender)),
   };
 };
 
@@ -183,8 +199,16 @@ export const action = async ({request}: ActionFunctionArgs) => {
       if(!process.env.RESEND_WEBHOOK_SECRET&&!developerEmailTestAccess) {
         throw new Error("Branded email delivery tracking is not configured. Contact support before enabling custom delivery.");
       }
-      if(!process.env.RESEND_API_KEY||!process.env.CREDITFLOW_EMAIL_FROM) {
-        throw new Error("Branded email delivery is not configured in this environment. Contact support.");
+      const existingDomain = await db.emailNotificationSettings.findUnique({
+        where:{shop:session.shop},
+        select:{resendDomainName:true,resendDomainStatus:true,senderEmail:true},
+      });
+      const verifiedMerchantSender = existingDomain?.resendDomainStatus === "verified" &&
+        typeof existingDomain.senderEmail === "string" &&
+        typeof existingDomain.resendDomainName === "string" &&
+        existingDomain.senderEmail.toLowerCase().endsWith("@" + existingDomain.resendDomainName.toLowerCase());
+      if(!process.env.RESEND_API_KEY||(!process.env.CREDITFLOW_EMAIL_FROM&&!verifiedMerchantSender)) {
+        throw new Error("Branded email delivery needs a verified sending domain or Pikmora's configured sender. Contact support.");
       }
     }
 
@@ -256,6 +280,8 @@ export default function NotificationsPage() {
   const data=useLoaderData<typeof loader>();
   const fetcher=useFetcher<ActionResponse>();
   const testFetcher=useFetcher<{error?:string;message?:string}>();
+  const domainFetcher=useFetcher<DomainActionResponse>();
+  const [emailDomain,setEmailDomain]=useState<EmailDomain|null>(data.emailDomain??null);
   const [settings,setSettings]=useState<Settings>(data.settings??DEFAULT_SETTINGS);
   const [savedSettings,setSavedSettings]=useState<Settings>(data.settings??DEFAULT_SETTINGS);
   const [templateType,setTemplateType]=useState<TemplateType>("issued");
@@ -266,6 +292,9 @@ export default function NotificationsPage() {
   useEffect(()=>{
     if(fetcher.data?.settings){setSettings(fetcher.data.settings);setSavedSettings(fetcher.data.settings);}
   },[fetcher.data]);
+  useEffect(()=>{
+    if(domainFetcher.data?.domain){setEmailDomain(domainFetcher.data.domain);}
+  },[domainFetcher.data]);
   useEffect(()=>{setSubmissionId(window.crypto.randomUUID());},[testFetcher.data]);
 
   const update=<K extends keyof Settings>(key:K,value:Settings[K])=>setSettings(current=>({...current,[key]:value}));
@@ -475,6 +504,72 @@ export default function NotificationsPage() {
                 </div>
               </div>
             </fetcher.Form>
+
+            {custom?(
+              <section className="re-section" aria-label="Sending domain">
+                <div className="re-section-heading">
+                  <div><h3>Send from your domain</h3><p>Use your store's own email address for reward notifications.</p></div>
+                </div>
+                {domainFetcher.data?.error?<div className="re-alert re-alert--error" role="alert">{domainFetcher.data.error}</div>:null}
+                {domainFetcher.data?.message?<div className="re-alert re-alert--success" role="status">{domainFetcher.data.message}</div>:null}
+                {emailDomain?(
+                  <div className="re-domain-card">
+                    <div className="re-domain-summary">
+                      <div><strong>{emailDomain.name}</strong><p className="re-hint">Sending domain</p></div>
+                      <span className={"re-domain-status"+(emailDomain.status==="verified"?" re-domain-status--verified":"")}>{emailDomain.status.replaceAll("_"," ")}</span>
+                    </div>
+                    <p className="re-hint">{emailDomain.status==="verified"
+                      ? "Your custom reward emails can now use the sender address below."
+                      : "Add the DNS records at your domain provider. Pikmora will keep using its configured sender until this domain is verified."}</p>
+                    <div className="re-domain-from"><span>Sender address</span><strong>{emailDomain.senderEmail||("rewards@"+emailDomain.name)}</strong></div>
+                    {emailDomain.records.length>0?(
+                      <div className="re-domain-records">
+                        <strong>DNS records to add</strong>
+                        <p className="re-hint">Copy each record exactly into your domain provider's DNS settings. Do not remove existing website or mailbox records.</p>
+                        {emailDomain.records.map((record,index)=>(
+                          <div className="re-domain-record" key={record.record+"-"+record.name+"-"+index}>
+                            <span>{record.record||record.type||"DNS"}{record.status?" · "+record.status:""}</span>
+                            <small>Type: {record.type||"—"}{record.ttl?" · TTL: "+record.ttl:""}{record.priority?" · Priority: "+record.priority:""}</small>
+                            <code>{record.name||"—"}</code>
+                            <code>{record.value||"—"}</code>
+                          </div>
+                        ))}
+                      </div>
+                    ):null}
+                    <domainFetcher.Form method="post" action="/api/email-domain" className="re-domain-actions">
+                      {emailDomain.status==="verified"?(
+                        <>
+                          <label className="re-field"><span>Sender address name</span>
+                            <input name="senderLocalPart" defaultValue={emailDomain.senderEmail.split("@")[0]||"rewards"} maxLength={64}/>
+                          </label>
+                          <button type="submit" name="intent" value="save-sender" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"}>Save sender address</button>
+                        </>
+                      ):(
+                        <button type="submit" name="intent" value="verify" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"}>{domainFetcher.state!=="idle"?"Checking…":"Verify DNS records"}</button>
+                      )}
+                      <button type="submit" name="intent" value="refresh" className="re-button" disabled={domainFetcher.state!=="idle"}>Refresh status</button>
+                    </domainFetcher.Form>
+                  </div>
+                ):(
+                  <div className="re-domain-card">
+                    <p className="re-hint">We recommend a dedicated subdomain such as <strong>mail.yourstore.com</strong>. This keeps your existing website and business email setup separate.</p>
+                    <domainFetcher.Form method="post" action="/api/email-domain" className="re-domain-form">
+                      <label className="re-field"><span>Sending domain</span>
+                        <input name="domain" type="text" maxLength={253} required placeholder="mail.yourstore.com"/>
+                      </label>
+                      <label className="re-field"><span>Sender address name</span>
+                        <input name="senderLocalPart" type="text" maxLength={64} defaultValue="rewards" required/>
+                      </label>
+                      <button type="submit" name="intent" value="create" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"||!data.customEmailEntitled}>
+                        {domainFetcher.state!=="idle"?"Connecting…":"Connect domain"}
+                      </button>
+                    </domainFetcher.Form>
+                    {!data.customEmailEntitled?<p className="re-hint">An eligible paid plan is required to connect a sending domain.</p>:null}
+                    <p className="re-hint">Pikmora will show the DNS records required for verification. No email password or provider login is needed.</p>
+                  </div>
+                )}
+              </section>
+            ):null}
 
             <details className="re-test">
               <summary>Send a test email</summary>

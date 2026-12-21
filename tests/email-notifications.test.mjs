@@ -398,3 +398,36 @@ test("a paused master email setting suppresses queued expiry and refund emails",
 after(async () => {
   await rm(serviceBundle, { force: true });
 });
+
+
+test("a verified merchant sending domain is used as the From address", async () => {
+  await withProvider({}, async (requests) => {
+    const settings = {
+      issuedEmailMode: "CREDITFLOW_CUSTOM",
+      resendDomainName: "mail.brand.com",
+      resendDomainStatus: "verified",
+      senderEmail: "rewards@mail.brand.com",
+    };
+    const result = await processCreditEmailNotification({
+      db: makeDb({ settings }), admin: makeAdmin(), notification: makeNotification(),
+    });
+    assert.equal(result.status, "ACCEPTED");
+    assert.equal(requests[0].body.from, "North & Co <rewards@mail.brand.com>");
+  });
+});
+
+test("an unverified merchant sending domain never overrides the platform sender", async () => {
+  await withProvider({}, async (requests) => {
+    const settings = {
+      issuedEmailMode: "CREDITFLOW_CUSTOM",
+      resendDomainName: "mail.brand.com",
+      resendDomainStatus: "pending",
+      senderEmail: "rewards@mail.brand.com",
+    };
+    const result = await processCreditEmailNotification({
+      db: makeDb({ settings }), admin: makeAdmin(), notification: makeNotification(),
+    });
+    assert.equal(result.status, "ACCEPTED");
+    assert.equal(requests[0].body.from, "North & Co <rewards@example.com>");
+  });
+});
