@@ -532,8 +532,10 @@ model EmailNotificationSettings {
   id                    String                 @id @default(cuid())
   shop                  String                 @unique
   emailNotificationsEnabled Boolean             @default(true)
+  issuedEmailEnabled     Boolean                @default(true)
   issuedEmailMode       CreditIssuedEmailMode  @default(SHOPIFY_NATIVE)
   expiryReminderEnabled Boolean                @default(false)
+  reversalEmailEnabled  Boolean                @default(true)
   expiryReminderDays    Json                   @default("[7,1]")
 
   senderName            String?                @db.VarChar(100)

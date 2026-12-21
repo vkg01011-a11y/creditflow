@@ -7,6 +7,7 @@ import {
 } from "../domain/refund-reversal.mjs";
 import { fromMinorUnits, toMinorUnits } from "../domain/money.mjs";
 import { resolveRefundRuleConfiguration } from "../domain/automation-rule-snapshot.mjs";
+import { isEmailTypeEnabled, shouldQueueManualReversalEmail } from "../domain/email-preferences.mjs";
 
 type ShopifyAdmin = NonNullable<
   Awaited<ReturnType<typeof authenticate.webhook>>["admin"]
@@ -741,9 +742,9 @@ export async function processRefund({ db, admin, shop, webhookId, refund }: {
         if (reservation.notifyCustomer) {
           const emailSettings = await tx.emailNotificationSettings.findUnique({
             where: { shop },
-            select: { emailNotificationsEnabled: true, issuedEmailMode: true },
+            select: { emailNotificationsEnabled: true, issuedEmailMode: true, reversalEmailEnabled: true },
           });
-          if (emailSettings?.emailNotificationsEnabled !== false &&
+          if (isEmailTypeEnabled(emailSettings, "CREDIT_REVERSED") &&
               emailSettings?.issuedEmailMode === "CREDITFLOW_CUSTOM") {
             await tx.notification.create({
               data: {
@@ -801,6 +802,7 @@ type ManualResolutionInput = {
   amount?: string;
   reason: string;
   actorId?: string | null;
+  notifyCustomer?: boolean;
 };
 type ManualResolutionResult =
   | { status: "RESOLVED"; message: string; amount: string; shopifyTransactionGid: string | null }
@@ -1120,7 +1122,7 @@ export async function resolveRefundManually(input: ManualResolutionInput): Promi
       return { status: "REVIEW_REQUIRED", message: "Shopify confirmed a debit, but the application could not save its reservation reference. Reconcile Shopify before any further action." };
     }
 
-    await input.db.$transaction(async (tx) => {
+    const notificationQueued = await input.db.$transaction(async (tx) => {
       await tx.creditReversal.update({
         where: { id: reservation.reversalId },
         data: {
@@ -1170,16 +1172,49 @@ export async function resolveRefundManually(input: ManualResolutionInput): Promi
             currencyCode: reservation.currencyCode,
             shopifyTransactionGid: transactionId,
             shopifyAccountGid: reservation.shopifyAccountGid,
+            notifyCustomerRequested: input.notifyCustomer === true,
           },
         },
       });
+
+      const emailSettings = await tx.emailNotificationSettings.findUnique({
+        where: { shop: input.shop },
+        select: { emailNotificationsEnabled: true, issuedEmailMode: true, reversalEmailEnabled: true },
+      });
+      const shouldQueueEmail = shouldQueueManualReversalEmail(emailSettings, input.notifyCustomer);
+      if (shouldQueueEmail) {
+        await tx.notification.create({
+          data: {
+            shop: input.shop,
+            customerGid: reservation.customerGid,
+            dedupeKey: "credit-reversed:" + input.shop + ":" + reservation.reversalId,
+            type: "CREDIT_REVERSED",
+            status: "QUEUED",
+            templateKey: "CREDIT_REVERSED",
+            creditReversalId: reservation.reversalId,
+            refundGid: reservation.refundGid,
+            metadata: {
+              creditReversalId: reservation.reversalId,
+              creditGrantId: reservation.grantId,
+              refundGid: reservation.refundGid,
+              amount: reservation.amount,
+              currencyCode: reservation.currencyCode,
+              manualResolution: true,
+            },
+            scheduledAt: new Date(),
+          },
+        });
+      }
+      return shouldQueueEmail;
     });
 
     return {
       status: "RESOLVED",
       amount: reservation.amount,
       shopifyTransactionGid: transactionId,
-      message: "The manual Store Credit reversal was confirmed by Shopify and saved to the reward ledger and audit history.",
+      message: notificationQueued
+        ? "The manual Store Credit reversal was confirmed and saved. The refund-adjustment email has been queued for the customer."
+        : "The manual Store Credit reversal was confirmed by Shopify and saved to the reward ledger and audit history. No customer email was sent.",
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown manual Store Credit debit or persistence error.";

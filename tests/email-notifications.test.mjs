@@ -167,6 +167,33 @@ test("credit-issued notification is provider-accepted with a stable key and even
   });
 });
 
+test("an individually disabled credit-issued email is skipped even when the master switch is on", async () => {
+  await withProvider({}, async (requests) => {
+    const result = await processCreditEmailNotification({
+      db: makeDb({ settings: { emailNotificationsEnabled: true, issuedEmailEnabled: false, issuedEmailMode: "CREDITFLOW_CUSTOM" } }),
+      admin: makeAdmin(), notification: makeNotification(),
+    });
+    assert.equal(result.status, "SKIPPED");
+    assert.equal(requests.length, 0);
+  });
+});
+
+test("an individually disabled refund adjustment is skipped even when custom email mode is active", async () => {
+  const notification = makeNotification({
+    type: "CREDIT_REVERSED",
+    metadata: { creditReversalId: "reversal-disabled", refundGid: "gid://shopify/Refund/125" },
+  });
+  const reversal = { amount: { toString: () => "2.50" }, currencyCode: "USD", shopifyTransactionGid: "gid://shopify/StoreCreditAccountDebitTransaction/79" };
+  await withProvider({}, async (requests) => {
+    const result = await processCreditEmailNotification({
+      db: makeDb({ settings: { emailNotificationsEnabled: true, reversalEmailEnabled: false, issuedEmailMode: "CREDITFLOW_CUSTOM" }, reversal }),
+      admin: makeAdmin(), notification,
+    });
+    assert.equal(result.status, "SKIPPED");
+    assert.equal(requests.length, 0);
+  });
+});
+
 test("Shopify-native and disabled issue preferences never send a second branded email", async () => {
   await withProvider({}, async (requests) => {
     for (const mode of ["SHOPIFY_NATIVE", "DISABLED"]) {

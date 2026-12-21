@@ -62,3 +62,11 @@
 @media(max-width:620px){.re-page{padding:14px 10px 22px}.re-heading{align-items:flex-start}.re-heading-icon{width:48px;height:48px}.re-heading h2{font-size:22px}.re-layout{gap:12px}.re-config,.re-preview{padding:13px}.re-brand-grid,.re-test-grid{grid-template-columns:1fr}.re-preview-heading{align-items:flex-start;flex-direction:column}.re-device{width:100%}.re-device button{flex:1}.re-email{padding:12px 8px}.re-email-main h4{font-size:21px}}
 
 .re-dev-note{margin-bottom:14px;padding:10px 12px;border:1px solid #d8e8dc;border-radius:8px;background:#f2faf4;color:#285d39;font-size:11px;line-height:1.55}
+
+.re-email-preferences{display:grid;border:1px solid #ececf1;border-radius:10px;overflow:hidden;background:#fff}
+.re-email-preference{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 13px;border-bottom:1px solid #f0f0f3}
+.re-email-preference:last-child{border-bottom:0}
+.re-email-preference strong{display:block;color:#2a2b32;font-size:12px;font-weight:700}
+.re-email-preference p{margin:3px 0 0;color:#777984;font-size:10px;line-height:1.4}
+.re-email-preference .re-switch{margin-left:auto}
+.re-email-preferences+.re-hint{margin-top:-3px}

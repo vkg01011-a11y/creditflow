@@ -25,8 +25,10 @@ type TemplateType = "issued" | "expiry" | "reversed";
 type EmailMode = "SHOPIFY_NATIVE" | "CREDITFLOW_CUSTOM";
 type Settings = {
   emailNotificationsEnabled: boolean;
+  issuedEmailEnabled: boolean;
   issuedEmailMode: EmailMode;
   expiryReminderEnabled: boolean;
+  reversalEmailEnabled: boolean;
   expiryReminderDays: number[];
   senderName: string;
   replyToEmail: string;
@@ -50,8 +52,10 @@ type ActionResponse = { success?: boolean; error?: string; message?: string; set
 
 const DEFAULT_SETTINGS: Settings = {
   emailNotificationsEnabled: true,
+  issuedEmailEnabled: true,
   issuedEmailMode: "SHOPIFY_NATIVE",
   expiryReminderEnabled: false,
+  reversalEmailEnabled: true,
   expiryReminderDays: [7, 1],
   senderName: "",
   replyToEmail: "",
@@ -108,8 +112,10 @@ function serializeSettings(stored: Awaited<ReturnType<typeof db.emailNotificatio
     ? stored.expiryReminderDays.map(Number).filter(day=>[1,3,7].includes(day)) : [7,1];
   return {
     emailNotificationsEnabled:stored.emailNotificationsEnabled!==false&&!legacyDisabled,
+    issuedEmailEnabled:stored.issuedEmailEnabled!==false,
     issuedEmailMode:stored.issuedEmailMode==="CREDITFLOW_CUSTOM"?"CREDITFLOW_CUSTOM":"SHOPIFY_NATIVE",
     expiryReminderEnabled:stored.expiryReminderEnabled,
+    reversalEmailEnabled:stored.reversalEmailEnabled!==false,
     expiryReminderDays:days,
     senderName:stored.senderName??"", replyToEmail:stored.replyToEmail??"", logoUrl:stored.logoUrl??"",
     accentColor:stored.accentColor,
@@ -152,6 +158,8 @@ export const action = async ({request}: ActionFunctionArgs) => {
   const form=await request.formData();
   try {
     const emailNotificationsEnabled=form.get("emailNotificationsEnabled")==="true";
+    const issuedEmailEnabled=form.get("issuedEmailEnabled")==="true";
+    const reversalEmailEnabled=form.get("reversalEmailEnabled")==="true";
     const issuedEmailMode=String(form.get("issuedEmailMode")??"");
     if(issuedEmailMode!=="SHOPIFY_NATIVE"&&issuedEmailMode!=="CREDITFLOW_CUSTOM") {
       throw new Error("Choose Shopify default email or Custom branded email.");
@@ -182,9 +190,11 @@ export const action = async ({request}: ActionFunctionArgs) => {
 
     const data={
       emailNotificationsEnabled,
+      issuedEmailEnabled,
       issuedEmailMode:issuedEmailMode as Settings["issuedEmailMode"],
       // Do not discard reminder schedules when the merchant changes delivery mode.
       expiryReminderEnabled,
+      reversalEmailEnabled,
       expiryReminderDays:days.length?days:[7,1],
       senderName:safeText(form,"senderName")||null,
       replyToEmail:replyToEmail||null,
@@ -206,7 +216,7 @@ export const action = async ({request}: ActionFunctionArgs) => {
     };
     const previous=await db.emailNotificationSettings.findUnique({
       where:{shop:session.shop},
-      select:{emailNotificationsEnabled:true,issuedEmailMode:true,expiryReminderEnabled:true,expiryReminderDays:true},
+      select:{emailNotificationsEnabled:true,issuedEmailEnabled:true,issuedEmailMode:true,expiryReminderEnabled:true,reversalEmailEnabled:true,expiryReminderDays:true},
     });
     const changed=hasExpiryReminderScheduleChanged(previous,{emailNotificationsEnabled,issuedEmailMode,expiryReminderEnabled,expiryReminderDays:days});
     const saved=await db.emailNotificationSettings.upsert({
@@ -306,6 +316,8 @@ export default function NotificationsPage() {
           <section className="re-config" aria-label="Email configuration">
             <fetcher.Form method="post" className="re-form">
               <input type="hidden" name="emailNotificationsEnabled" value={String(settings.emailNotificationsEnabled)}/>
+              <input type="hidden" name="issuedEmailEnabled" value={String(settings.issuedEmailEnabled)}/>
+              <input type="hidden" name="reversalEmailEnabled" value={String(settings.reversalEmailEnabled)}/>
               <input type="hidden" name="senderName" value={settings.senderName}/>
               <input type="hidden" name="replyToEmail" value={settings.replyToEmail}/>
               <input type="hidden" name="logoUrl" value={settings.logoUrl}/>
@@ -340,11 +352,38 @@ export default function NotificationsPage() {
               </section>
 
               <section className="re-section">
-                <div className="re-section-heading"><div><h3>Email type</h3><p>Edit each notification without leaving this page.</p></div></div>
-                <div className="re-tabs" role="group" aria-label="Email type">
-                  <button type="button" aria-pressed={templateType==="issued"} onClick={()=>{setTemplateType("issued");setTestType("issued");}}>Credit issued</button>
-                  <button type="button" aria-pressed={templateType==="expiry"} onClick={()=>{setTemplateType("expiry");setTestType("expiring");}}>Expiry reminder</button>
-                  <button type="button" aria-pressed={templateType==="reversed"} onClick={()=>{setTemplateType("reversed");setTestType("reversed");}}>Refund adjustment</button>
+                <div className="re-section-heading"><div><h3>Automated email preferences</h3><p>Choose which customer emails your store sends automatically.</p></div></div>
+                <div className="re-email-preferences">
+                  <div className="re-email-preference">
+                    <div><strong>Credit issued</strong><p>{settings.issuedEmailMode==="CREDITFLOW_CUSTOM"?"Send your branded email when store credit is added.":"Control Shopify's store-credit issue notification."}</p></div>
+                    <label className="re-switch" aria-label="Enable credit issued email">
+                      <input type="checkbox" checked={settings.issuedEmailEnabled} disabled={!settings.emailNotificationsEnabled}
+                        onChange={event=>update("issuedEmailEnabled",event.currentTarget.checked)}/>
+                      <span aria-hidden="true"/>
+                    </label>
+                  </div>
+                  <div className="re-email-preference">
+                    <div><strong>Expiry reminder</strong><p>Remind customers before their remaining credit expires.</p></div>
+                    <label className="re-switch" aria-label="Enable expiry reminder email">
+                      <input type="checkbox" checked={settings.expiryReminderEnabled} disabled={!settings.emailNotificationsEnabled||!custom}
+                        onChange={event=>update("expiryReminderEnabled",event.currentTarget.checked)}/>
+                      <span aria-hidden="true"/>
+                    </label>
+                  </div>
+                  <div className="re-email-preference">
+                    <div><strong>Refund adjustment</strong><p>Email customers after an automatic reward-credit reversal.</p></div>
+                    <label className="re-switch" aria-label="Enable refund adjustment email">
+                      <input type="checkbox" checked={settings.reversalEmailEnabled} disabled={!settings.emailNotificationsEnabled||!custom}
+                        onChange={event=>update("reversalEmailEnabled",event.currentTarget.checked)}/>
+                      <span aria-hidden="true"/>
+                    </label>
+                  </div>
+                </div>
+                {!settings.emailNotificationsEnabled?<p className="re-hint">All automated email types are paused by the master switch.</p>:!custom?<p className="re-hint">Expiry reminders and refund adjustments require Custom email mode. Your saved choices are retained while Shopify default email mode is selected.</p>:null}
+                <div className="re-tabs" role="group" aria-label="Edit email template">
+                  <button type="button" aria-pressed={templateType==="issued"} onClick={()=>{setTemplateType("issued");setTestType("issued");}}>Credit issued template</button>
+                  <button type="button" aria-pressed={templateType==="expiry"} onClick={()=>{setTemplateType("expiry");setTestType("expiring");}}>Expiry template</button>
+                  <button type="button" aria-pressed={templateType==="reversed"} onClick={()=>{setTemplateType("reversed");setTestType("reversed");}}>Refund template</button>
                 </div>
               </section>
 
@@ -363,15 +402,7 @@ export default function NotificationsPage() {
 
                   {templateType==="expiry"?(
                     <div className="re-reminders">
-                      <div className="re-reminder-toggle">
-                        <div><strong>Expiry reminders</strong><p>Only sent while the remaining credit is still available.</p></div>
-                        <label className="re-switch" aria-label="Enable expiry reminders">
-                          <input type="checkbox" checked={settings.expiryReminderEnabled}
-                            disabled={!settings.emailNotificationsEnabled}
-                            onChange={event=>update("expiryReminderEnabled",event.currentTarget.checked)}/>
-                          <span aria-hidden="true"/>
-                        </label>
-                      </div>
+                      <div><strong>When should the reminder be sent?</strong><p className="re-hint">Only sent while the remaining credit is still available.</p></div>
                       <div className="re-days">
                         {[7,3,1].map(day=><label key={day}>
                           <input type="checkbox" checked={settings.expiryReminderDays.includes(day)}

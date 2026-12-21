@@ -7,6 +7,9 @@ import { resolveRefundManually } from "../services/refund-reversal.server";
 import { getShopMetadata } from "../services/merchant.server";
 import { formatShopDateTime } from "../domain/shop-date-format.mjs";
 
+const STAGING_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
+const TEST_SHOP = "creditflow-dev-vivek.myshopify.com";
+
 const MANUAL_REVIEW_CODES = new Set([
   "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS", "SHIPPING_ONLY_REFUND_NO_LINE_ITEMS",
   "TAX_OR_ADJUSTMENT_ONLY_REFUND_NO_LINE_ITEMS", "REFUND_NO_MERCHANDISE_LINES",
@@ -21,7 +24,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
   const shopMetadata = await getShopMetadata(shop, () => admin.graphql("query PikmoraReversalsShop { shop { name currencyCode ianaTimezone } }"));
-  const [items, counts] = await Promise.all([
+  const [items, counts, emailSettings] = await Promise.all([
     db.creditReversal.findMany({
       where: { shop }, orderBy: { createdAt: "desc" }, take: 50,
       select: {
@@ -32,6 +35,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       },
     }),
     db.creditReversal.groupBy({ by: ["status"], where: { shop }, _count: { _all: true } }),
+    db.emailNotificationSettings.findUnique({
+      where: { shop },
+      select: { emailNotificationsEnabled: true, issuedEmailMode: true, reversalEmailEnabled: true },
+    }),
   ]);
   const ids = items.map((item) => item.id);
   const auditRows = ids.length ? await db.auditLog.findMany({
@@ -45,6 +52,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   return {
     timeZone: shopMetadata.timezone,
+    canNotifyManualReversal: Boolean(
+      emailSettings?.emailNotificationsEnabled !== false &&
+      emailSettings?.reversalEmailEnabled !== false &&
+      emailSettings?.issuedEmailMode === "CREDITFLOW_CUSTOM" &&
+      process.env.RESEND_API_KEY &&
+      process.env.CREDITFLOW_EMAIL_FROM
+    ),
+    showRefundDiagnostics:
+      process.env.RENDER_SERVICE_ID === STAGING_SERVICE_ID && shop === TEST_SHOP,
     items: items.map((item) => {
       const code = reviewCodeFromMessage(item.errorMessage);
       const remaining = Math.max(0, Number(item.creditGrant.amount) - Number(item.creditGrant.reversedAmount ?? 0));
@@ -82,6 +98,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     resolutionType: field("resolutionType") as "NO_REVERSAL" | "MANUAL_REVERSAL",
     amount: field("amount"), reason: field("reason"),
     actorId: session.id,
+    notifyCustomer: field("notifyCustomer") === "true",
   });
   return { status: result.status, message: result.message };
 };
@@ -99,15 +116,18 @@ function paymentOnlyMessage() {
 }
 
 export default function ReversalsPage() {
-  const { items, counts, timeZone } = useLoaderData<typeof loader>();
+  const { items, counts, timeZone, canNotifyManualReversal, showRefundDiagnostics } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const submitting = useNavigation().state !== "idle";
   const needsReview = (counts.REVIEW_REQUIRED ?? 0) + (counts.PROCESSING ?? 0);
   return (
     <s-page heading="Refunds" inlineSize="large">
       <div className="cfr-page">
-        <style>{".cfr-intro{color:#68736c;font-size:13px;line-height:1.6;max-width:920px;margin:0}.cfr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cfr-stat{border:1px solid #e3e8e5;border-radius:12px;background:#fff;padding:15px}.cfr-label{color:#78827b;font-size:11px}.cfr-value{font-size:24px;font-weight:700;margin-top:7px;font-variant-numeric:tabular-nums}.cfr-alert{border:1px solid #ecd9b0;background:#fffaf0;border-radius:11px;padding:13px 15px;color:#654d1c;font-size:12px;line-height:1.55}.cfr-action-result{border:1px solid #d5e6da;background:#f4faf5;border-radius:10px;padding:12px 14px;color:#245d39;font-size:13px}.cfr-table-wrap{overflow-x:auto;border:1px solid #e3e8e5;border-radius:12px;background:#fff}.cfr-table{width:100%;min-width:1080px;border-collapse:collapse;font-size:12px}.cfr-table th{text-align:left;color:#78827b;font-size:10px;text-transform:uppercase;letter-spacing:.05em;background:#fafbfa;padding:12px 14px}.cfr-table td{border-top:1px solid #edf0ed;padding:13px 14px;vertical-align:top}.cfr-id{font-weight:650;color:#27352d}.cfr-muted{color:#78827b;margin-top:4px;font-size:11px}.cfr-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#f0f3f0;font-size:10px;font-weight:650;white-space:nowrap}.cfr-review{background:#fff1d7;color:#805515}.cfr-reversed{background:#e9f4ed;color:#256343}.cfr-empty{border:1px dashed #d9e0db;border-radius:12px;padding:30px;text-align:center;color:#78827b;background:#fff;font-size:13px}.cfr-review-copy{max-width:360px;white-space:normal;line-height:1.55;margin-top:7px;color:#654d1c}.cfr-review-form{display:grid;gap:8px;min-width:250px;max-width:340px;margin-top:10px}.cfr-review-form label{display:grid;gap:4px;color:#465149;font-size:11px;font-weight:600}.cfr-review-form input,.cfr-review-form textarea{width:100%;padding:8px 9px;border:1px solid #cfd8d1;border-radius:7px;font:inherit;font-size:12px}.cfr-review-form textarea{min-height:62px;resize:vertical}.cfr-review-form button{justify-self:start;border:0;border-radius:7px;background:#5b35a6;color:#fff;padding:8px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.cfr-review-form button:disabled{opacity:.55;cursor:wait}.cfr-audit{margin-top:8px;border-top:1px solid #edf0ed;padding-top:7px;color:#78827b;font-size:10px;line-height:1.5}@media(max-width:850px){.cfr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}"}
+        <style>{".cfr-intro{color:#68736c;font-size:13px;line-height:1.6;max-width:920px;margin:0}.cfr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cfr-stat{border:1px solid #e3e8e5;border-radius:12px;background:#fff;padding:15px}.cfr-label{color:#78827b;font-size:11px}.cfr-value{font-size:24px;font-weight:700;margin-top:7px;font-variant-numeric:tabular-nums}.cfr-alert{border:1px solid #ecd9b0;background:#fffaf0;border-radius:11px;padding:13px 15px;color:#654d1c;font-size:12px;line-height:1.55}.cfr-action-result{border:1px solid #d5e6da;background:#f4faf5;border-radius:10px;padding:12px 14px;color:#245d39;font-size:13px}.cfr-table-wrap{overflow-x:auto;border:1px solid #e3e8e5;border-radius:12px;background:#fff}.cfr-table{width:100%;min-width:1080px;border-collapse:collapse;font-size:12px}.cfr-table th{text-align:left;color:#78827b;font-size:10px;text-transform:uppercase;letter-spacing:.05em;background:#fafbfa;padding:12px 14px}.cfr-table td{border-top:1px solid #edf0ed;padding:13px 14px;vertical-align:top}.cfr-id{font-weight:650;color:#27352d}.cfr-muted{color:#78827b;margin-top:4px;font-size:11px}.cfr-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#f0f3f0;font-size:10px;font-weight:650;white-space:nowrap}.cfr-review{background:#fff1d7;color:#805515}.cfr-reversed{background:#e9f4ed;color:#256343}.cfr-empty{border:1px dashed #d9e0db;border-radius:12px;padding:30px;text-align:center;color:#78827b;background:#fff;font-size:13px}.cfr-review-copy{max-width:360px;white-space:normal;line-height:1.55;margin-top:7px;color:#654d1c}.cfr-review-form{display:grid;gap:8px;min-width:250px;max-width:340px;margin-top:10px}.cfr-review-form label{display:grid;gap:4px;color:#465149;font-size:11px;font-weight:600}.cfr-review-form input,.cfr-review-form textarea{width:100%;padding:8px 9px;border:1px solid #cfd8d1;border-radius:7px;font:inherit;font-size:12px}.cfr-review-form textarea{min-height:62px;resize:vertical}.cfr-review-form button{justify-self:start;border:0;border-radius:7px;background:#5b35a6;color:#fff;padding:8px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.cfr-review-form button:disabled{opacity:.55;cursor:wait}.cfr-audit{margin-top:8px;border-top:1px solid #edf0ed;padding-top:7px;color:#78827b;font-size:10px;line-height:1.5}.cfr-tools{display:flex;justify-content:flex-end;min-height:28px;margin-top:10px}.cfr-diagnostics-link{display:inline-flex;align-items:center;border:1px solid #ded8eb;border-radius:7px;padding:6px 10px;color:#5b35a6;background:#fff;font-size:11px;font-weight:650;text-decoration:none}.cfr-diagnostics-link:hover{background:#fbfaff;border-color:#c8b6e8}.cfr-notify-option{display:flex!important;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid #e7e2f0;border-radius:8px;background:#fbfaff}.cfr-notify-option input{width:auto!important;margin-top:2px;accent-color:#5b35a6}.cfr-notify-option span{display:grid;gap:3px}.cfr-notify-option strong{color:#3b3150;font-size:11px}.cfr-notify-option small{color:#77717f;font-size:10px;line-height:1.4}@media(max-width:850px){.cfr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}"}
         </style>
+        <div className="cfr-tools">
+          {showRefundDiagnostics ? <a className="cfr-diagnostics-link" href="/app/refund-reconciliation-diagnostics">Refund diagnostics</a> : null}
+        </div>
         <p className="cfr-intro">
           Refund reversals track cashback debits against Shopify&apos;s native Store Credit account. Eligible merchandise refunds use the immutable reward settings saved when the credit was issued. Payment-only, shipping-only and incomplete refunds are held for review instead of automatically reducing Store Credit.
         </p>
@@ -147,6 +167,11 @@ export default function ReversalsPage() {
                   <input type="hidden" name="reversalId" value={item.id}/><input type="hidden" name="resolutionType" value="MANUAL_REVERSAL"/>
                   <label>Exact reversal amount ({item.currencyCode})<input name="amount" type="number" min="0" step="any" max={item.remainingRewardAmount} required placeholder="Enter exact amount"/></label>
                   <label>Merchant reason<textarea name="reason" minLength={8} required placeholder="Explain the reviewed merchandise/refund basis."/></label>
+                  <label className="cfr-notify-option">
+                    <input type="checkbox" name="notifyCustomer" value="true" disabled={!canNotifyManualReversal}/>
+                    <span><strong>Notify customer</strong><small>Send a refund-adjustment email after Shopify confirms this manual reversal.</small></span>
+                  </label>
+                  {!canNotifyManualReversal ? <div className="cfr-muted">To enable this option, turn on Refund adjustment in Reward Emails and select Custom email mode.</div> : null}
                   <button type="submit" disabled={submitting}>Apply manual reversal</button>
                 </Form>
               </div> : item.status === "REVIEW_REQUIRED" ? <span className="cfr-muted">No manual action is available until this record is independently classified and safe to resolve.</span> : <span className="cfr-muted">—</span>}</td>

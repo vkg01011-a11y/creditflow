@@ -898,11 +898,12 @@ export async function processFulfilledOrder({
 
     const emailSettings = await db.emailNotificationSettings.findUnique({
       where: { shop },
-      select: { emailNotificationsEnabled: true, issuedEmailMode: true },
+      select: { emailNotificationsEnabled: true, issuedEmailEnabled: true, issuedEmailMode: true },
     });
     const emailNotificationsEnabled =
       emailSettings?.emailNotificationsEnabled !== false && emailSettings?.issuedEmailMode !== "DISABLED";
-    let issuedEmailMode = emailNotificationsEnabled
+    const issuedEmailEnabled = emailSettings?.issuedEmailEnabled !== false;
+    let issuedEmailMode = emailNotificationsEnabled && issuedEmailEnabled
       ? (emailSettings?.issuedEmailMode ?? "SHOPIFY_NATIVE")
       : "DISABLED";
     if (issuedEmailMode === "CREDITFLOW_CUSTOM") {
@@ -1031,6 +1032,7 @@ export async function processFulfilledOrder({
         notifyCustomer:
           rule.notifyCustomer &&
           emailNotificationsEnabled &&
+          issuedEmailEnabled &&
           issuedEmailMode === "SHOPIFY_NATIVE",
       });
 
@@ -1066,7 +1068,7 @@ export async function processFulfilledOrder({
           },
         });
 
-        if (rule.notifyCustomer && emailNotificationsEnabled && issuedEmailMode === "CREDITFLOW_CUSTOM") {
+        if (rule.notifyCustomer && emailNotificationsEnabled && issuedEmailEnabled && issuedEmailMode === "CREDITFLOW_CUSTOM") {
           await tx.notification.create({
             data: {
               shop,

@@ -429,3 +429,87 @@ test("concurrent duplicate manual resolutions issue exactly one Shopify debit an
     await db.$disconnect();
   }
 });
+
+
+test("automatic refund reversals queue the refund-adjustment email when merchant preference and reward notification are enabled", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID().replaceAll("-", "");
+  const shop = `refund-auto-email-${suffix}.myshopify.com`;
+  const orderGid = `gid://shopify/Order/${suffix}`;
+  try {
+    await db.merchant.create({ data: { shop } });
+    await db.emailNotificationSettings.create({ data: { shop, issuedEmailMode: "CREDITFLOW_CUSTOM", reversalEmailEnabled: true, emailNotificationsEnabled: true } });
+    const grant = await createGrant(db, { shop, orderGid, suffix });
+    const { admin } = fixtureAdmin();
+    const payload = refund(orderGid, suffix, "25.00");
+    const result = await processRefund({ db, admin, shop, webhookId: `refund-email-webhook-${suffix}`, refund: payload });
+    const notifications = await db.notification.findMany({ where: { shop, type: "CREDIT_REVERSED" } });
+    assert.equal(result.status, "PROCESSED");
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].creditReversalId, (await db.creditReversal.findFirst({ where: { shop, creditGrantId: grant.id } })).id);
+    assert.equal(notifications[0].status, "QUEUED");
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
+});
+
+test("manual reversal queues an adjustment email only after explicit merchant opt-in", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID().replaceAll("-", "");
+  const shop = `refund-manual-email-${suffix}.myshopify.com`;
+  const orderGid = `gid://shopify/Order/${suffix}`;
+  try {
+    await db.merchant.create({ data: { shop } });
+    await db.emailNotificationSettings.create({ data: { shop, issuedEmailMode: "CREDITFLOW_CUSTOM", reversalEmailEnabled: true, emailNotificationsEnabled: true } });
+    const grant = await createGrant(db, { shop, orderGid, suffix });
+    const review = await createReviewReversal(db, { shop, grant, suffix });
+    const { admin } = manualAdmin();
+    const result = await resolveRefundManually({
+      db, admin, shop, reversalId: review.id, resolutionType: "MANUAL_REVERSAL",
+      amount: "4.00", reason: "Reviewed refund lines and confirmed the exact manual reward debit.",
+      actorId: "test-merchant-email-opt-in", notifyCustomer: true,
+    });
+    const notification = await db.notification.findUnique({ where: { creditReversalId: review.id } });
+    assert.equal(result.status, "RESOLVED");
+    assert.match(result.message, /email has been queued/);
+    assert.equal(notification.type, "CREDIT_REVERSED");
+    assert.equal(notification.status, "QUEUED");
+    assert.equal(notification.metadata.manualResolution, true);
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
+});
+
+test("manual reversal does not queue a customer email without opt-in, even if automatic refund emails are enabled", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID().replaceAll("-", "");
+  const shop = `refund-manual-no-email-${suffix}.myshopify.com`;
+  const orderGid = `gid://shopify/Order/${suffix}`;
+  try {
+    await db.merchant.create({ data: { shop } });
+    await db.emailNotificationSettings.create({ data: { shop, issuedEmailMode: "CREDITFLOW_CUSTOM", reversalEmailEnabled: true, emailNotificationsEnabled: true } });
+    const grant = await createGrant(db, { shop, orderGid, suffix });
+    const review = await createReviewReversal(db, { shop, grant, suffix });
+    const { admin } = manualAdmin();
+    const result = await resolveRefundManually({
+      db, admin, shop, reversalId: review.id, resolutionType: "MANUAL_REVERSAL",
+      amount: "4.00", reason: "Reviewed refund lines and confirmed the exact manual reward debit.",
+      actorId: "test-merchant-email-opt-out", notifyCustomer: false,
+    });
+    const notification = await db.notification.findUnique({ where: { creditReversalId: review.id } });
+    assert.equal(result.status, "RESOLVED");
+    assert.equal(notification, null);
+    assert.match(result.message, /No customer email was sent/);
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
+});

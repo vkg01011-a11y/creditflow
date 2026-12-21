@@ -5,6 +5,7 @@ import { renderCreditEmail } from "../domain/email-template.mjs";
 import { getWebhookRetryDelayMs, MAX_WEBHOOK_ATTEMPTS } from "../domain/webhook-retry.mjs";
 import { hashEmailForShop } from "../domain/resend-webhook.mjs";
 import { currencyFractionDigits, fromMinorUnits, toMinorUnits } from "../domain/money.mjs";
+import { isEmailTypeEnabled } from "../domain/email-preferences.mjs";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -606,9 +607,9 @@ export async function processCreditEmailNotification({
     where: { shop: notification.shop },
   });
 
-  // A master pause suppresses queued messages; the per-grant delivery mode
-  // remains snapshotted so Shopify-native and branded messages never overlap.
-  if ((isIssued || isExpiring || isReversed) && settings?.emailNotificationsEnabled === false) {
+  // Master and per-type preferences can suppress queued items before any
+  // customer lookup or provider call, including notifications queued earlier.
+  if (!isEmailTypeEnabled(settings, notification.type)) {
     return { status: "SKIPPED" };
   }
   if (isIssued && metadata.issuedEmailMode !== "CREDITFLOW_CUSTOM") {
