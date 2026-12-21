@@ -26,7 +26,7 @@ export function reviewCodeFromMessage(value) {
   const prefixedCode = /^([A-Z0-9_]+):/.exec(message)?.[1];
   if (prefixedCode) return prefixedCode;
 
-  const normalizedLegacyMessage = message.replace(/\\s+/g, " ").toLowerCase();
+  const normalizedLegacyMessage = message.replace(/\s+/g, " ").toLowerCase();
   return LEGACY_REVIEW_MESSAGES.get(normalizedLegacyMessage) ?? null;
 }
 
