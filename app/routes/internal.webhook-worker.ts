@@ -251,6 +251,7 @@ async function updateNotificationJob(
     scheduledAt?: Date | null;
     provider?: string | null;
     providerMessageId?: string | null;
+    subject?: string | null;
     lastError?: string | null;
   },
 ) {
@@ -624,6 +625,7 @@ async function processNotificationJob(
       sentAt: new Date(),
       provider: "resend",
       providerMessageId: result.providerMessageId ?? null,
+      subject: result.subject ?? null,
       lastError: null,
     });
     counts.notificationsProcessed += 1;
