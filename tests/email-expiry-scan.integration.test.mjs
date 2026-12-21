@@ -27,19 +27,19 @@ function makeShop() {
   return `expiry-scan-${randomUUID().replaceAll("-", "")}.myshopify.com`;
 }
 
-async function createExpiryFixture(db, shop, count, now) {
+async function createExpiryFixture(db, shop, count, now, { expiresInDays = 5, reminderDays = [7, 1] } = {}) {
   await db.merchant.create({ data: { shop } });
   await db.emailNotificationSettings.create({
     data: {
       shop,
       issuedEmailMode: "CREDITFLOW_CUSTOM",
       expiryReminderEnabled: true,
-      expiryReminderDays: [7, 1],
+      expiryReminderDays: reminderDays,
     },
   });
 
   const suffix = randomUUID().replaceAll("-", "");
-  const expiresAt = new Date(now.getTime() + 5 * DAY_MS);
+  const expiresAt = new Date(now.getTime() + expiresInDays * DAY_MS);
   const grants = Array.from({ length: count }, (_value, index) => ({
     shop,
     eventKey: `expiry-scan:${suffix}:${index}`,
@@ -57,6 +57,46 @@ async function createExpiryFixture(db, shop, count, now) {
   }));
   await db.creditGrant.createMany({ data: grants });
 }
+
+test("one-day expiry reminders are rescanned on the five-minute worker cadence", {
+  skip: !runDatabaseIntegrationTests,
+}, async () => {
+  const db = new PrismaClient();
+  const shop = makeShop();
+  const firstRunAt = new Date("2026-12-02T08:00:00.000Z");
+  const tooSoonAt = new Date(firstRunAt.getTime() + 60_000);
+  const nextWorkerRunAt = new Date(firstRunAt.getTime() + 5 * 60_000);
+
+  try {
+    await createExpiryFixture(db, shop, 1, firstRunAt, {
+      expiresInDays: 1,
+      reminderDays: [1],
+    });
+
+    const first = await queueExpiringCreditNotifications(db, firstRunAt);
+    assert.equal(first.queued, 1);
+
+    const tooSoon = await queueExpiringCreditNotifications(db, tooSoonAt);
+    assert.equal(tooSoon.queued, 0);
+    const afterTooSoon = await db.emailNotificationSettings.findUnique({ where: { shop } });
+    assert.equal(afterTooSoon.lastExpiryScanAt.getTime(), firstRunAt.getTime());
+
+    const nextRun = await queueExpiringCreditNotifications(db, nextWorkerRunAt);
+    assert.equal(nextRun.queued, 0);
+    const afterNextRun = await db.emailNotificationSettings.findUnique({ where: { shop } });
+    assert.equal(afterNextRun.lastExpiryScanAt.getTime(), nextWorkerRunAt.getTime());
+
+    const notifications = await db.notification.findMany({
+      where: { shop, type: "CREDIT_EXPIRING" },
+      select: { dedupeKey: true, metadata: true },
+    });
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].metadata.reminderDays, 1);
+  } finally {
+    await db.merchant.deleteMany({ where: { shop } });
+    await db.$disconnect();
+  }
+});
 
 test("expiry reminder scan persists its cursor and completes the next bounded page without duplicates", {
   skip: !runDatabaseIntegrationTests,
