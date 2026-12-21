@@ -1,3 +1,5 @@
+import { classifyStoreCreditTransaction } from "./store-credit-analytics.mjs";
+
 export const OVERVIEW_WIDGET_PLACEMENTS = ["PRODUCT", "CART", "CHECKOUT"];
 
 /**
@@ -185,4 +187,70 @@ export function getOverviewRedemptionTotal(summary, currencyCode, { available = 
     count: Number.isInteger(redeemed?.count) && redeemed.count >= 0 ? redeemed.count : 0,
     available: true,
   };
+}
+
+
+/**
+ * Builds a compact seven-point view from complete Shopify Store Credit
+ * transaction history. Only Pikmora reward credits and checkout redemptions
+ * are included; other account adjustments are deliberately excluded.
+ */
+export function buildOverviewPerformanceSeries(transactions, {
+  currencyCode,
+  start,
+  endExclusive,
+  timeZone = "UTC",
+  creditFlowTransactionIds = new Set(),
+  refundReversalTransactionIds = new Set(),
+} = {}) {
+  const currency = String(currencyCode ?? "").trim().toUpperCase();
+  const startMs = new Date(start ?? "").getTime();
+  const endMs = new Date(endExclusive ?? "").getTime();
+  if (!/^[A-Z]{3}$/.test(currency) || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return null;
+  }
+
+  const days = Math.max(1, Math.ceil((endMs - startMs) / 86400000));
+  const bucketCount = Math.min(7, days);
+  const duration = endMs - startMs;
+  const labelFormatter = new Intl.DateTimeFormat("en-IN", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+  });
+  const buckets = Array.from({ length: bucketCount }, (_, index) => {
+    const bucketStart = startMs + (duration * index) / bucketCount;
+    return {
+      label: labelFormatter.format(new Date(bucketStart)),
+      issued: 0,
+      redeemed: 0,
+    };
+  });
+
+  for (const transaction of transactions ?? []) {
+    const createdAt = new Date(transaction?.createdAt ?? "").getTime();
+    if (!Number.isFinite(createdAt) || createdAt < startMs || createdAt >= endMs) continue;
+    if (String(transaction?.amount?.currencyCode ?? "").toUpperCase() !== currency) continue;
+
+    const category = classifyStoreCreditTransaction(transaction, {
+      creditFlowTransactionIds,
+      refundReversalTransactionIds,
+    });
+    if (category !== "CREDITFLOW_ISSUED" && category !== "REDEMPTION") continue;
+
+    const amount = Math.abs(Number(transaction?.amount?.amount ?? 0));
+    if (!Number.isFinite(amount)) continue;
+    const bucketIndex = Math.min(
+      bucketCount - 1,
+      Math.max(0, Math.floor(((createdAt - startMs) / duration) * bucketCount)),
+    );
+    if (category === "CREDITFLOW_ISSUED") buckets[bucketIndex].issued += amount;
+    if (category === "REDEMPTION") buckets[bucketIndex].redeemed += amount;
+  }
+
+  return buckets.map((bucket) => ({
+    label: bucket.label,
+    issued: Number(bucket.issued.toFixed(2)),
+    redeemed: Number(bucket.redeemed.toFixed(2)),
+  }));
 }
