@@ -508,7 +508,7 @@ export default function NotificationsPage() {
             {custom?(
               <section className="re-section" aria-label="Sending domain">
                 <div className="re-section-heading">
-                  <div><h3>Send from your domain</h3><p>Use your store's own email address for reward notifications.</p></div>
+                  <div><h3>Send from your domain</h3><p>Use your store&apos;s own email address for reward notifications.</p></div>
                 </div>
                 {domainFetcher.data?.error?<div className="re-alert re-alert--error" role="alert">{domainFetcher.data.error}</div>:null}
                 {domainFetcher.data?.message?<div className="re-alert re-alert--success" role="status">{domainFetcher.data.message}</div>:null}
@@ -525,7 +525,7 @@ export default function NotificationsPage() {
                     {emailDomain.records.length>0?(
                       <div className="re-domain-records">
                         <strong>DNS records to add</strong>
-                        <p className="re-hint">Copy each record exactly into your domain provider's DNS settings. Do not remove existing website or mailbox records.</p>
+                        <p className="re-hint">Copy each record exactly into your domain provider&apos;s DNS settings. Do not remove existing website or mailbox records.</p>
                         {emailDomain.records.map((record,index)=>(
                           <div className="re-domain-record" key={record.record+"-"+record.name+"-"+index}>
                             <span>{record.record||record.type||"DNS"}{record.status?" · "+record.status:""}</span>
