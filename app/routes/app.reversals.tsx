@@ -6,27 +6,22 @@ import db from "../db.server";
 import { resolveRefundManually } from "../services/refund-reversal.server";
 import { getShopMetadata } from "../services/merchant.server";
 import { formatShopDateTime } from "../domain/shop-date-format.mjs";
+import { isManuallyResolvableReviewCode, reviewCodeFromMessage } from "../domain/refund-review.mjs";
 
 const STAGING_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
 const TEST_SHOP = "creditflow-dev-vivek.myshopify.com";
 
-const MANUAL_REVIEW_CODES = new Set([
-  "PAYMENT_ONLY_REFUND_NO_LINE_ITEMS", "SHIPPING_ONLY_REFUND_NO_LINE_ITEMS",
-  "TAX_OR_ADJUSTMENT_ONLY_REFUND_NO_LINE_ITEMS", "REFUND_NO_MERCHANDISE_LINES",
-  "REFUND_DETAILS_INCOMPLETE", "MANUAL_RESOLUTION_REJECTED",
-  "MANUAL_RESOLUTION_INSUFFICIENT_STORE_CREDIT", "MANUAL_BALANCE_LOOKUP_FAILED",
-]);
-function reviewCodeFromMessage(value: string | null | undefined) {
-  return /^([A-Z0-9_]+):/.exec(value ?? "")?.[1] ?? null;
-}
-
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const shop = session.shop;
+  const statusFilters = ["REVERSED", "NO_REVERSAL", "PROCESSING", "REVIEW_REQUIRED"] as const;
+  const requestedStatus = new URL(request.url).searchParams.get("status");
+  const selectedStatus = statusFilters.find((status) => status === requestedStatus) ?? null;
   const shopMetadata = await getShopMetadata(shop, () => admin.graphql("query PikmoraReversalsShop { shop { name currencyCode ianaTimezone } }"));
   const [items, counts, emailSettings] = await Promise.all([
     db.creditReversal.findMany({
-      where: { shop }, orderBy: { createdAt: "desc" }, take: 50,
+      where: { shop, ...(selectedStatus ? { status: selectedStatus } : {}) },
+      orderBy: { createdAt: "desc" }, take: 50,
       select: {
         id: true, refundGid: true, orderGid: true, creditGrantId: true,
         shopifyTransactionGid: true, refundedBaseAmount: true, amount: true,
@@ -52,6 +47,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   return {
     timeZone: shopMetadata.timezone,
+    selectedStatus,
     canNotifyManualReversal: Boolean(
       emailSettings?.emailNotificationsEnabled !== false &&
       emailSettings?.reversalEmailEnabled !== false &&
@@ -72,7 +68,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         grantReversedAmount: item.creditGrant.reversedAmount?.toString() ?? "0",
         remainingRewardAmount: remaining.toFixed(3),
         canManualResolve: item.status === "REVIEW_REQUIRED" && item.shopifyTransactionGid === null &&
-          code !== null && MANUAL_REVIEW_CODES.has(code),
+          isManuallyResolvableReviewCode(code),
         reviewCode: code,
         auditHistory: (auditById.get(item.id) ?? []).map((row) => ({
           action: row.action, actorType: row.actorType, actorId: row.actorId,
@@ -116,14 +112,20 @@ function paymentOnlyMessage() {
 }
 
 export default function ReversalsPage() {
-  const { items, counts, timeZone, canNotifyManualReversal, showRefundDiagnostics } = useLoaderData<typeof loader>();
+  const { items, counts, timeZone, selectedStatus, canNotifyManualReversal, showRefundDiagnostics } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const submitting = useNavigation().state !== "idle";
   const needsReview = (counts.REVIEW_REQUIRED ?? 0) + (counts.PROCESSING ?? 0);
+  const statusCards = [
+    { status: "REVERSED", label: "Reversed", count: counts.REVERSED ?? 0 },
+    { status: "NO_REVERSAL", label: "No reversal", count: counts.NO_REVERSAL ?? 0 },
+    { status: "PROCESSING", label: "In progress", count: counts.PROCESSING ?? 0 },
+    { status: "REVIEW_REQUIRED", label: "Needs review", count: counts.REVIEW_REQUIRED ?? 0 },
+  ] as const;
   return (
     <s-page heading="Refunds" inlineSize="large">
       <div className="cfr-page">
-        <style>{".cfr-intro{color:#68736c;font-size:13px;line-height:1.6;max-width:920px;margin:0}.cfr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cfr-stat{border:1px solid #e3e8e5;border-radius:12px;background:#fff;padding:15px}.cfr-label{color:#78827b;font-size:11px}.cfr-value{font-size:24px;font-weight:700;margin-top:7px;font-variant-numeric:tabular-nums}.cfr-alert{border:1px solid #ecd9b0;background:#fffaf0;border-radius:11px;padding:13px 15px;color:#654d1c;font-size:12px;line-height:1.55}.cfr-action-result{border:1px solid #d5e6da;background:#f4faf5;border-radius:10px;padding:12px 14px;color:#245d39;font-size:13px}.cfr-table-wrap{overflow-x:auto;border:1px solid #e3e8e5;border-radius:12px;background:#fff}.cfr-table{width:100%;min-width:1080px;border-collapse:collapse;font-size:12px}.cfr-table th{text-align:left;color:#78827b;font-size:10px;text-transform:uppercase;letter-spacing:.05em;background:#fafbfa;padding:12px 14px}.cfr-table td{border-top:1px solid #edf0ed;padding:13px 14px;vertical-align:top}.cfr-id{font-weight:650;color:#27352d}.cfr-muted{color:#78827b;margin-top:4px;font-size:11px}.cfr-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#f0f3f0;font-size:10px;font-weight:650;white-space:nowrap}.cfr-review{background:#fff1d7;color:#805515}.cfr-reversed{background:#e9f4ed;color:#256343}.cfr-empty{border:1px dashed #d9e0db;border-radius:12px;padding:30px;text-align:center;color:#78827b;background:#fff;font-size:13px}.cfr-review-copy{max-width:360px;white-space:normal;line-height:1.55;margin-top:7px;color:#654d1c}.cfr-review-form{display:grid;gap:8px;min-width:250px;max-width:340px;margin-top:10px}.cfr-review-form label{display:grid;gap:4px;color:#465149;font-size:11px;font-weight:600}.cfr-review-form input,.cfr-review-form textarea{width:100%;padding:8px 9px;border:1px solid #cfd8d1;border-radius:7px;font:inherit;font-size:12px}.cfr-review-form textarea{min-height:62px;resize:vertical}.cfr-review-form button{justify-self:start;border:0;border-radius:7px;background:#5b35a6;color:#fff;padding:8px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.cfr-review-form button:disabled{opacity:.55;cursor:wait}.cfr-audit{margin-top:8px;border-top:1px solid #edf0ed;padding-top:7px;color:#78827b;font-size:10px;line-height:1.5}.cfr-tools{display:flex;justify-content:flex-end;min-height:28px;margin-top:10px}.cfr-diagnostics-link{display:inline-flex;align-items:center;border:1px solid #ded8eb;border-radius:7px;padding:6px 10px;color:#5b35a6;background:#fff;font-size:11px;font-weight:650;text-decoration:none}.cfr-diagnostics-link:hover{background:#fbfaff;border-color:#c8b6e8}.cfr-notify-option{display:flex!important;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid #e7e2f0;border-radius:8px;background:#fbfaff}.cfr-notify-option input{width:auto!important;margin-top:2px;accent-color:#5b35a6}.cfr-notify-option span{display:grid;gap:3px}.cfr-notify-option strong{color:#3b3150;font-size:11px}.cfr-notify-option small{color:#77717f;font-size:10px;line-height:1.4}@media(max-width:850px){.cfr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}"}
+        <style>{".cfr-intro{color:#68736c;font-size:13px;line-height:1.6;max-width:920px;margin:0}.cfr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cfr-stat{border:1px solid #e3e8e5;border-radius:12px;background:#fff;padding:15px}.cfr-label{color:#78827b;font-size:11px}.cfr-value{font-size:24px;font-weight:700;margin-top:7px;font-variant-numeric:tabular-nums}.cfr-alert{border:1px solid #ecd9b0;background:#fffaf0;border-radius:11px;padding:13px 15px;color:#654d1c;font-size:12px;line-height:1.55}.cfr-action-result{border:1px solid #d5e6da;background:#f4faf5;border-radius:10px;padding:12px 14px;color:#245d39;font-size:13px}.cfr-table-wrap{overflow-x:auto;border:1px solid #e3e8e5;border-radius:12px;background:#fff}.cfr-table{width:100%;min-width:1080px;border-collapse:collapse;font-size:12px}.cfr-table th{text-align:left;color:#78827b;font-size:10px;text-transform:uppercase;letter-spacing:.05em;background:#fafbfa;padding:12px 14px}.cfr-table td{border-top:1px solid #edf0ed;padding:13px 14px;vertical-align:top}.cfr-id{font-weight:650;color:#27352d}.cfr-muted{color:#78827b;margin-top:4px;font-size:11px}.cfr-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#f0f3f0;font-size:10px;font-weight:650;white-space:nowrap}.cfr-review{background:#fff1d7;color:#805515}.cfr-reversed{background:#e9f4ed;color:#256343}.cfr-empty{border:1px dashed #d9e0db;border-radius:12px;padding:30px;text-align:center;color:#78827b;background:#fff;font-size:13px}.cfr-review-copy{max-width:360px;white-space:normal;line-height:1.55;margin-top:7px;color:#654d1c}.cfr-review-form{display:grid;gap:8px;min-width:250px;max-width:340px;margin-top:10px}.cfr-review-form label{display:grid;gap:4px;color:#465149;font-size:11px;font-weight:600}.cfr-review-form input,.cfr-review-form textarea{width:100%;padding:8px 9px;border:1px solid #cfd8d1;border-radius:7px;font:inherit;font-size:12px}.cfr-review-form textarea{min-height:62px;resize:vertical}.cfr-review-form button{justify-self:start;border:0;border-radius:7px;background:#5b35a6;color:#fff;padding:8px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.cfr-review-form button:disabled{opacity:.55;cursor:wait}.cfr-audit{margin-top:8px;border-top:1px solid #edf0ed;padding-top:7px;color:#78827b;font-size:10px;line-height:1.5}.cfr-tools{display:flex;justify-content:flex-end;min-height:28px;margin-top:10px}.cfr-diagnostics-link{display:inline-flex;align-items:center;border:1px solid #ded8eb;border-radius:7px;padding:6px 10px;color:#5b35a6;background:#fff;font-size:11px;font-weight:650;text-decoration:none}.cfr-diagnostics-link:hover{background:#fbfaff;border-color:#c8b6e8}.cfr-notify-option{display:flex!important;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid #e7e2f0;border-radius:8px;background:#fbfaff}.cfr-notify-option input{width:auto!important;margin-top:2px;accent-color:#5b35a6}.cfr-notify-option span{display:grid;gap:3px}.cfr-notify-option strong{color:#3b3150;font-size:11px}.cfr-notify-option small{color:#77717f;font-size:10px;line-height:1.4}.cfr-stat-link{display:block;min-width:0;border:1px solid #e3e8e5;border-radius:12px;background:#fff;padding:15px;color:inherit;text-decoration:none;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease}.cfr-stat-link:hover{border-color:#b9a8da;background:#fcfbff}.cfr-stat-link:focus-visible{outline:3px solid #bba8e3;outline-offset:2px}.cfr-stat-link[aria-current=page]{border-color:#7952b8;background:#fbf9ff;box-shadow:0 0 0 1px #7952b8 inset}.cfr-stat-link .cfr-value{color:#5b35a6}.cfr-review-heading{font-size:12px;font-weight:700;color:#3b3150}.cfr-review-guidance{font-size:10px;line-height:1.45;color:#6e6877}.cfr-clear-filter{color:#5b35a6;font-weight:650;text-decoration:none;margin-left:8px}.cfr-clear-filter:hover{text-decoration:underline}@media(max-width:850px){.cfr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}"}
         </style>
         <div className="cfr-tools">
           {showRefundDiagnostics ? <a className="cfr-diagnostics-link" href="/app/refund-reconciliation-diagnostics">Refund diagnostics</a> : null}
@@ -131,15 +133,23 @@ export default function ReversalsPage() {
         <p className="cfr-intro">
           Refund reversals track cashback debits against Shopify&apos;s native Store Credit account. Eligible merchandise refunds use the immutable reward settings saved when the credit was issued. Payment-only, shipping-only and incomplete refunds are held for review instead of automatically reducing Store Credit.
         </p>
-        <section className="cfr-stats">
-          <article className="cfr-stat"><div className="cfr-label">Reversed</div><div className="cfr-value">{counts.REVERSED ?? 0}</div></article>
-          <article className="cfr-stat"><div className="cfr-label">No reversal</div><div className="cfr-value">{counts.NO_REVERSAL ?? 0}</div></article>
-          <article className="cfr-stat"><div className="cfr-label">In progress</div><div className="cfr-value">{counts.PROCESSING ?? 0}</div></article>
-          <article className="cfr-stat"><div className="cfr-label">Needs review</div><div className="cfr-value">{counts.REVIEW_REQUIRED ?? 0}</div></article>
+        <section className="cfr-stats" aria-label="Filter refunds by status">
+          {statusCards.map((card) => (
+            <a
+              key={card.status}
+              className="cfr-stat-link"
+              href={selectedStatus === card.status ? "/app/reversals" : `/app/reversals?status=${card.status}`}
+              aria-current={selectedStatus === card.status ? "page" : undefined}
+            >
+              <div className="cfr-label">{card.label}</div>
+              <div className="cfr-value">{card.count}</div>
+            </a>
+          ))}
         </section>
+        {selectedStatus ? <div className="cfr-muted">Showing {selectedStatus.replaceAll("_", " ").toLowerCase()} refunds<a className="cfr-clear-filter" href="/app/reversals">Show all</a></div> : null}
         {needsReview > 0 ? <div className="cfr-alert"><strong>{needsReview} refund reversal(s) need review.</strong>{" "}Pikmora Perks does not automatically retry an uncertain debit. Review Shopify Store Credit history before any manual resolution.</div> : null}
         {actionData ? <div className="cfr-action-result" role="status">{actionData.message}</div> : null}
-        {items.length === 0 ? <div className="cfr-empty">No refund reversals have been recorded yet.</div> : (
+        {items.length === 0 ? <div className="cfr-empty">{selectedStatus ? `No refunds with status ${selectedStatus.replaceAll("_", " ").toLowerCase()}.` : "No refund reversals have been recorded yet."}{selectedStatus ? <a className="cfr-clear-filter" href="/app/reversals">Show all refunds</a> : null}</div> : (
           <div className="cfr-table-wrap"><table className="cfr-table">
             <thead><tr>
               <th>Refund</th><th>Order</th><th>Reward reference</th><th>Shopify debit transaction</th>
@@ -157,6 +167,8 @@ export default function ReversalsPage() {
                 {item.auditHistory.length > 0 ? <div className="cfr-audit">{item.auditHistory.map((entry, index) => <div key={entry.action + entry.createdAt + index}><strong>{entry.action.replaceAll("_", " ")}</strong>{entry.reason ? ": " + entry.reason : ""}{" · "}{formatDate(entry.createdAt, timeZone)}{entry.actorId ? " · " + entry.actorId : ""}</div>)}</div> : null}
               </td>
               <td>{item.canManualResolve ? <div>
+                <div className="cfr-review-heading">Review and resolve this refund</div>
+                <div className="cfr-review-guidance">Check the refund in Shopify first. Choose no reversal only when no cashback debit is due; use manual reversal only when you have verified the exact reward amount to debit.</div>
                 <div className="cfr-muted">Remaining unreversed reward: {formatMoney(item.remainingRewardAmount, item.currencyCode)}</div>
                 <Form method="post" className="cfr-review-form">
                   <input type="hidden" name="reversalId" value={item.id}/><input type="hidden" name="resolutionType" value="NO_REVERSAL"/>
