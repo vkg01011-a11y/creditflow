@@ -222,7 +222,10 @@ test("upgrades previously saved platform-branded reversal copy", () => {
 
 test("email mode stays labelled Custom email in the merchant editor", () => {
   const route = readFileSync(new URL("../app/routes/app.notifications.tsx", import.meta.url), "utf8");
-  assert.ok(route.includes('<option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Custom email</option>'));
+  assert.ok(route.includes('<span>How should reward emails be sent?</span>'));
+  assert.ok(route.includes('<option value="SHOPIFY_NATIVE">Use Shopify notifications (recommended)</option>'));
+  assert.ok(route.includes('<option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Use my own email domain</option>'));
+  assert.ok(route.includes("Your own sender address is used after your domain is verified."));
   assert.ok(!route.includes("Shopify + custom branded email"));
 });
 
