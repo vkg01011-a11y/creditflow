@@ -501,3 +501,6 @@
 @media (prefers-reduced-motion: reduce) {
   .pp-ovr-shell * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+.pp-ovr-recent-order { color: #5d2b9b; font-weight: 680; text-decoration: none; }
+.pp-ovr-recent-order:hover { text-decoration: underline; }
