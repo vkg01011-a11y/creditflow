@@ -78,7 +78,13 @@ test("email-domain BIMI setup is optional and independent of reward email sendin
   const preview = await readFile(new URL("../app/routes/api.email-preview.ts", import.meta.url), "utf8");
   assert.match(route, /Optional: brand logo in supported inboxes/);
   assert.match(route, /Not now/);
+  assert.match(route, /bimiDismissed/);
+  assert.match(route, /dismissBimiSetup/);
+  assert.match(route, /BIMI setup is skipped/);
   assert.match(route, /BIMI is optional/);
+  const bimiAction = await readFile(new URL("../app/routes/api.bimi.ts", import.meta.url), "utf8");
+  assert.match(bimiAction, /intent === "dismiss"/);
+  assert.match(bimiAction, /bimiDismissed: true/);
   assert.match(preview, /sendCreditEmailPreview/);
   assert.doesNotMatch(preview, /bimiEnabled/);
 });

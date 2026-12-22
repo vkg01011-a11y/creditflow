@@ -9,6 +9,7 @@ import { buildBimiDnsRecord, normalizeBimiAssetUrl } from "../domain/bimi.mjs";
 
 function serializeBimiSettings(settings: {
   bimiEnabled: boolean;
+  bimiDismissed: boolean;
   bimiLogoUrl: string | null;
   bimiCertificateUrl: string | null;
   bimiLastCheckedAt: Date | null;
@@ -16,6 +17,7 @@ function serializeBimiSettings(settings: {
 }) {
   return {
     enabled: settings.bimiEnabled,
+    dismissed: settings.bimiDismissed,
     logoUrl: settings.bimiLogoUrl ?? "",
     certificateUrl: settings.bimiCertificateUrl ?? "",
     lastCheckedAt: settings.bimiLastCheckedAt?.toISOString() ?? null,
@@ -52,6 +54,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         resendDomainName: true,
         resendDomainStatus: true,
         bimiEnabled: true,
+        bimiDismissed: true,
         bimiLogoUrl: true,
         bimiCertificateUrl: true,
         bimiLastCheckedAt: true,
@@ -61,6 +64,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     if (!existing?.resendDomainName || existing.resendDomainStatus !== "verified") {
       return Response.json({ error: "Connect and verify your sending domain before configuring the optional inbox logo." }, { status: 409 });
+    }
+
+    if (intent === "dismiss") {
+      const updated = await db.emailNotificationSettings.update({
+        where: { shop },
+        data: { bimiDismissed: true },
+      });
+      return Response.json({
+        success: true,
+        message: "BIMI setup skipped. Custom email delivery is unchanged; you can reopen this setup any time.",
+        settings: serializeBimiSettings(updated),
+      });
     }
 
     if (intent === "save") {
@@ -73,6 +88,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         where: { shop },
         data: {
           bimiEnabled: true,
+          bimiDismissed: false,
           bimiLogoUrl: logoUrl,
           bimiCertificateUrl: certificateUrl,
           bimiLastCheckedAt: null,

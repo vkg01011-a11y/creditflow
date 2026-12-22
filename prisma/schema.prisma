@@ -540,6 +540,7 @@ model EmailNotificationSettings {
 
   // Optional BIMI inbox-branding setup. These fields never gate email delivery.
   bimiEnabled             Boolean                @default(false)
+  bimiDismissed           Boolean                @default(false)
   bimiLogoUrl             String?                @db.VarChar(2048)
   bimiCertificateUrl      String?                @db.VarChar(2048)
   bimiLastCheckedAt       DateTime?

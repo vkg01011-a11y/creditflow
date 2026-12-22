@@ -57,7 +57,7 @@ type BimiCheckResult = {
   dmarc:{status:string;host:string;record:string|null;message:string;policy?:string;subdomainPolicy?:string;percentage?:number};
   bimi:{status:string;host:string;record:string|null;message:string};
 };
-type BimiSettings = {enabled:boolean;logoUrl:string;certificateUrl:string;lastCheckedAt:string|null;lastCheck:BimiCheckResult|null};
+type BimiSettings = {enabled:boolean;dismissed:boolean;logoUrl:string;certificateUrl:string;lastCheckedAt:string|null;lastCheck:BimiCheckResult|null};
 type BimiActionResponse = {success?:boolean;error?:string;message?:string;settings?:BimiSettings;dnsRecord?:{host:string;value:string};report?:BimiCheckResult};
 type ActionResponse = { success?: boolean; error?: string; message?: string; settings?: Settings };
 
@@ -178,6 +178,7 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
     emailProviderConfigured:Boolean(verifiedMerchantSender),
     bimi:{
       enabled:stored.bimiEnabled===true,
+      dismissed:stored.bimiDismissed===true,
       logoUrl:stored.bimiLogoUrl??"",
       certificateUrl:stored.bimiCertificateUrl??"",
       lastCheckedAt:stored.bimiLastCheckedAt?.toISOString()??null,
@@ -325,7 +326,7 @@ export default function NotificationsPage() {
   const replyToFetcher=useFetcher<DomainActionResponse>();
   const bimiFetcher=useFetcher<BimiActionResponse>();
   const [showBimiSetup,setShowBimiSetup]=useState(data.bimi.enabled);
-  const [bimiDismissed,setBimiDismissed]=useState(false);
+  const [bimiDismissed,setBimiDismissed]=useState(data.bimi.dismissed);
   const [bimiConfig,setBimiConfig]=useState<BimiSettings>(data.bimi);
   const [bimiLogoUrl,setBimiLogoUrl]=useState(data.bimi.logoUrl);
   const [bimiCertificateUrl,setBimiCertificateUrl]=useState(data.bimi.certificateUrl);
@@ -367,6 +368,7 @@ export default function NotificationsPage() {
   useEffect(()=>{
     const result=bimiFetcher.data;
     if(result?.settings){
+      setBimiDismissed(result.settings.dismissed);
       setBimiConfig(result.settings);
       setBimiLogoUrl(result.settings.logoUrl);
       setBimiCertificateUrl(result.settings.certificateUrl);
@@ -385,6 +387,12 @@ export default function NotificationsPage() {
       setReplyToCode("");
     }
   },[replyToFetcher.data]);
+  const dismissBimiSetup=()=>{
+    const form=new FormData();
+    form.set("intent","dismiss");
+    bimiFetcher.submit(form,{method:"post",action:"/api/bimi"});
+    setShowBimiSetup(false);
+  };
   const requestReplyToCode=()=>{
     const form=new FormData();
     form.set("intent","send-reply-to-code");
@@ -609,7 +617,7 @@ export default function NotificationsPage() {
                   </div>
                 )}
               </section>
-              {emailDomain?.status==="verified"&&!bimiDismissed?(
+              {emailDomain?.status==="verified"?(
                 <section className="re-bimi-section" aria-label="Optional brand logo in supported inboxes">
                   <div className="re-section-heading">
                     <div>
@@ -620,10 +628,14 @@ export default function NotificationsPage() {
                   </div>
                   {!showBimiSetup?(
                     <div className="re-bimi-intro">
-                      <p>BIMI is separate from email delivery. You can skip this completely; your verified sender address and custom reward emails will continue working normally.</p>
+                      {bimiDismissed&&!bimiConfig.enabled?(
+                        <p>BIMI setup is skipped. Custom emails continue to work normally. You can configure a brand logo whenever you are ready.</p>
+                      ):(
+                        <p>{bimiConfig.enabled?"Your optional BIMI settings are saved. You can manage them here at any time.":"BIMI is separate from email delivery. You can skip this completely; your verified sender address and custom reward emails will continue working normally."}</p>
+                      )}
                       <div className="re-bimi-actions">
-                        <button type="button" className="re-button re-button--primary" onClick={()=>setShowBimiSetup(true)}>Set up brand logo</button>
-                        <button type="button" className="re-button" onClick={()=>setBimiDismissed(true)}>Not now</button>
+                        <button type="button" className="re-button re-button--primary" onClick={()=>setShowBimiSetup(true)}>{bimiConfig.enabled?"Manage BIMI settings":"Set up brand logo"}</button>
+                        {!bimiDismissed?<button type="button" className="re-button" onClick={dismissBimiSetup}>Not now</button>:null}
                       </div>
                     </div>
                   ):(
@@ -652,7 +664,7 @@ export default function NotificationsPage() {
                             disabled={bimiFetcher.state!=="idle"||!bimiLogoUrl.trim()}>
                             {bimiFetcher.state!=="idle"?"Saving…":"Save and generate DNS record"}
                           </button>
-                          <button type="button" className="re-button" onClick={()=>setShowBimiSetup(false)}>Hide setup</button>
+                          <button type="button" className="re-button" onClick={dismissBimiSetup}>Not now</button>
                         </div>
                       </bimiFetcher.Form>
                       {bimiConfig.enabled&&bimiRecordValue?(
