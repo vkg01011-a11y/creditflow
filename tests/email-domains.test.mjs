@@ -26,12 +26,12 @@ const {
 } = await import(pathToFileURL(bundlePath).href);
 
 async function withProvider(callback) {
-  const previousKey = process.env.RESEND_API_KEY;
+  const previousKey = process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
   const originalFetch = globalThis.fetch;
   const requests = [];
-  process.env.RESEND_API_KEY = "test-resend-domain-key";
+  process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = "test-resend-domain-key";
   globalThis.fetch = async (input, init = {}) => {
-    requests.push({ url: String(input), method: init.method, body: init.body ? JSON.parse(String(init.body)) : null });
+    requests.push({ url: String(input), method: init.method, headers: init.headers, body: init.body ? JSON.parse(String(init.body)) : null });
     const url = String(input);
     if (url.endsWith("/domains") && init.method === "POST") {
       return Response.json({ id: "domain_test123", name: "mail.example.com", status: "pending", records: [
@@ -49,8 +49,8 @@ async function withProvider(callback) {
     await callback(requests);
   } finally {
     globalThis.fetch = originalFetch;
-    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
-    else process.env.RESEND_API_KEY = previousKey;
+    if (previousKey === undefined) delete process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
+    else process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = previousKey;
   }
 }
 
@@ -72,6 +72,7 @@ test("creates a Resend domain with tracking disabled and returns DNS instruction
     assert.equal(domain.status, "pending");
     assert.equal(domain.records.length, 2);
     assert.equal(requests[0].url, "https://api.resend.com/domains");
+    assert.equal(requests[0].headers.Authorization, "Bearer test-resend-domain-key");
     assert.equal(requests[0].body.name, "mail.example.com");
     assert.equal(requests[0].body.open_tracking, false);
     assert.equal(requests[0].body.click_tracking, false);
