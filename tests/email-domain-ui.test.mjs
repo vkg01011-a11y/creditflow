@@ -12,7 +12,7 @@ test("Custom email is the recommended option and default email is not recommende
 });
 
 test("Domain authentication is shown directly after the delivery choice", () => {
-  const mode = route.indexOf('className="re-mode-section"');
+  const mode = route.indexOf("re-mode-section");
   const domain = route.indexOf('aria-label="Domain authentication"');
   const preferences = route.indexOf("Automated email preferences");
   assert.ok(mode >= 0 && domain > mode && preferences > domain);
