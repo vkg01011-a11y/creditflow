@@ -120,7 +120,7 @@ function serializeSettings(stored: Awaited<ReturnType<typeof db.emailNotificatio
     expiryReminderEnabled:stored.expiryReminderEnabled,
     reversalEmailEnabled:stored.reversalEmailEnabled!==false,
     expiryReminderDays:days,
-    senderName:stored.senderName??"", replyToEmail:stored.replyToEmailVerifiedAt?stored.replyToEmail??"":"" , logoUrl:stored.logoUrl??"",
+    senderName:stored.senderName??"", replyToEmail:stored.replyToEmailVerifiedAt ? (stored.replyToEmail??"") : "", logoUrl:stored.logoUrl??"",
     accentColor:stored.accentColor,
     issuedSubject:["A little something for your next order","Your {{ credit_amount }} store credit is ready to use"].includes(stored.issuedSubject)?DEFAULTS.issuedSubject:stored.issuedSubject,
     issuedHeadline:stored.issuedHeadline==="You've got store credit!"?DEFAULTS.issuedHeadline:stored.issuedHeadline,
@@ -344,7 +344,7 @@ export default function NotificationsPage() {
     const result=replyToFetcher.data;
     if(result?.pendingReplyToEmail) setPendingReplyToEmail(result.pendingReplyToEmail);
     if(result?.replyToEmail) {
-      update("replyToEmail",result.replyToEmail);
+      setSettings(current=>({...current,replyToEmail:result.replyToEmail??""}));
       setSavedSettings(current=>({...current,replyToEmail:result.replyToEmail??""}));
       setReplyToDraft(result.replyToEmail);
       setReplyToEmailVerifiedAt(result.replyToEmailVerifiedAt??new Date().toISOString());
@@ -681,7 +681,7 @@ export default function NotificationsPage() {
                     <label className="re-field"><span>Reply-to email address</span>
                       <input type="email" value={replyToDraft} maxLength={254} placeholder="support@yourstore.com"
                         onChange={event=>setReplyToDraft(event.currentTarget.value)}/>
-                      <small>We will send a one-time code to this inbox. An address is not used for replies until the code is confirmed.</small>
+                      <small>We will send a one-time code to this inbox. An address is not used for replies until the code is confirmed. A random or mistyped address cannot be activated without access to its inbox.</small>
                     </label>
                     <div className="re-reply-verify-actions">
                       <button type="button" className="re-button" disabled={!replyToDraft.trim()||replyToFetcher.state!=="idle"||
@@ -736,10 +736,10 @@ export default function NotificationsPage() {
 
             <details className="re-test">
               <summary>Send a test email</summary>
-              <p>Send a sample to your own inbox. Test sending never issues credit or changes customer transactions.</p>
+              <p>Send a sample to an inbox you can access. Test sending never issues credit or changes customer transactions. Provider acceptance does not guarantee final delivery; an invalid or unavailable mailbox may bounce.</p>
               <testFetcher.Form method="post" action="/api/email-preview" className="re-test-grid">
                 <input type="hidden" name="submissionId" value={submissionId}/>
-                <label className="re-field"><span>Send to</span>
+                <label className="re-field"><span>Send to (your test inbox)</span>
                   <input type="email" name="recipient" value={testRecipient} maxLength={254} required placeholder="you@example.com"
                     onChange={event=>setTestRecipient(event.currentTarget.value)}/>
                 </label>
