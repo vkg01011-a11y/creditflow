@@ -1,8 +1,18 @@
+import { randomInt, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { ActionFunctionArgs } from "react-router";
 
 import db from "../db.server";
 import { authenticate } from "../shopify.server";
+import {
+  hashReplyToVerificationCode,
+  normalizeReplyToEmail,
+  verifyReplyToVerificationCode,
+} from "../domain/reply-to-verification.mjs";
+import {
+  safeEmailError,
+  sendReplyToVerificationEmail,
+} from "../services/email-notifications.server";
 import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billing.server";
 import {
   buildSenderEmail,
@@ -22,6 +32,14 @@ type DomainSettings = {
   resendDomainRecords: unknown;
   resendDomainVerifiedAt: Date | null;
   senderEmail: string | null;
+  senderName?: string | null;
+  replyToEmail?: string | null;
+  replyToEmailVerifiedAt?: Date | null;
+  pendingReplyToEmail?: string | null;
+  replyToVerificationCodeHash?: string | null;
+  replyToVerificationExpiresAt?: Date | null;
+  replyToVerificationSentAt?: Date | null;
+  replyToVerificationAttemptCount?: number;
 };
 
 function publicDomain(settings: DomainSettings | null) {
@@ -48,6 +66,14 @@ async function loadSettings(shop: string) {
       resendDomainRecords: true,
       resendDomainVerifiedAt: true,
       senderEmail: true,
+      senderName: true,
+      replyToEmail: true,
+      replyToEmailVerifiedAt: true,
+      pendingReplyToEmail: true,
+      replyToVerificationCodeHash: true,
+      replyToVerificationExpiresAt: true,
+      replyToVerificationSentAt: true,
+      replyToVerificationAttemptCount: true,
     },
   });
 }
@@ -73,11 +99,132 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (!billing.emailEntitled && !developerEmailTestAccess) {
       return Response.json({ error: "Custom sending domains require an eligible paid plan." }, { status: 403 });
     }
+    const existing = await loadSettings(shop);
+
+    if (intent === "send-reply-to-code" || intent === "verify-reply-to-code") {
+      const verifiedSender = existing?.resendDomainStatus === "verified" &&
+        typeof existing.senderEmail === "string" &&
+        typeof existing.resendDomainName === "string" &&
+        existing.senderEmail.toLowerCase().endsWith("@" + existing.resendDomainName.toLowerCase());
+      if (!verifiedSender) {
+        return Response.json({ error: "Verify your sending domain before configuring a customer reply inbox." }, { status: 409 });
+      }
+      if (!process.env.RESEND_API_KEY) {
+        return Response.json({ error: "Pikmora's email sending service is not configured. Contact support." }, { status: 503 });
+      }
+
+      if (intent === "send-reply-to-code") {
+        const recipient = normalizeReplyToEmail(form.get("replyToEmail"));
+        const now = new Date();
+        if (existing.replyToVerificationSentAt &&
+          now.getTime() - existing.replyToVerificationSentAt.getTime() < 60_000) {
+          return Response.json({ error: "Please wait 60 seconds before requesting another verification code." }, { status: 429 });
+        }
+        const code = String(randomInt(100000, 1000000));
+        const challengeId = randomUUID();
+        await sendReplyToVerificationEmail({
+          shop,
+          shopName: shop.split(".")[0] || "Pikmora Perks",
+          settings: existing as unknown as Record<string, unknown>,
+          recipient,
+          code,
+          challengeId,
+        });
+        const secret = process.env.SHOPIFY_API_SECRET;
+        const codeHash = hashReplyToVerificationCode(shop, recipient, code, secret ?? "");
+        await db.emailNotificationSettings.update({
+          where: { shop },
+          data: {
+            pendingReplyToEmail: recipient,
+            replyToVerificationCodeHash: codeHash,
+            replyToVerificationExpiresAt: new Date(now.getTime() + 15 * 60_000),
+            replyToVerificationSentAt: now,
+            replyToVerificationAttemptCount: 0,
+          },
+        });
+        return Response.json({
+          success: true,
+          message: "Verification code sent. Check that inbox and enter the six-digit code here.",
+          pendingReplyToEmail: recipient,
+        });
+      }
+
+      const pendingEmail = existing.pendingReplyToEmail;
+      const codeHash = existing.replyToVerificationCodeHash;
+      const expiresAt = existing.replyToVerificationExpiresAt;
+      const attemptCount = existing.replyToVerificationAttemptCount ?? 0;
+      if (!pendingEmail || !codeHash || !expiresAt) {
+        return Response.json({ error: "Request a new verification code first." }, { status: 409 });
+      }
+      if (expiresAt.getTime() <= Date.now()) {
+        await db.emailNotificationSettings.update({
+          where: { shop },
+          data: {
+            pendingReplyToEmail: null,
+            replyToVerificationCodeHash: null,
+            replyToVerificationExpiresAt: null,
+            replyToVerificationSentAt: null,
+            replyToVerificationAttemptCount: 0,
+          },
+        });
+        return Response.json({ error: "That verification code has expired. Request a new one." }, { status: 410 });
+      }
+      if (attemptCount >= 5) {
+        return Response.json({ error: "Too many incorrect attempts. Request a new verification code." }, { status: 429 });
+      }
+      const code = String(form.get("code") ?? "").trim();
+      if (!verifyReplyToVerificationCode(
+        shop,
+        pendingEmail,
+        code,
+        process.env.SHOPIFY_API_SECRET ?? "",
+        codeHash,
+      )) {
+        const nextAttempts = attemptCount + 1;
+        await db.emailNotificationSettings.update({
+          where: { shop },
+          data: {
+            replyToVerificationAttemptCount: nextAttempts,
+            ...(nextAttempts >= 5 ? {
+              pendingReplyToEmail: null,
+              replyToVerificationCodeHash: null,
+              replyToVerificationExpiresAt: null,
+              replyToVerificationSentAt: null,
+              replyToVerificationAttemptCount: 0,
+            } : {}),
+          },
+        });
+        return Response.json({
+          error: nextAttempts >= 5
+            ? "Too many incorrect attempts. Request a new verification code."
+            : "That code is incorrect. Check the code and try again.",
+        }, { status: nextAttempts >= 5 ? 429 : 400 });
+      }
+      const verifiedAt = new Date();
+      const saved = await db.emailNotificationSettings.update({
+        where: { shop },
+        data: {
+          replyToEmail: pendingEmail,
+          replyToEmailVerifiedAt: verifiedAt,
+          pendingReplyToEmail: null,
+          replyToVerificationCodeHash: null,
+          replyToVerificationExpiresAt: null,
+          replyToVerificationSentAt: null,
+          replyToVerificationAttemptCount: 0,
+        },
+        select: { replyToEmail: true, replyToEmailVerifiedAt: true },
+      });
+      return Response.json({
+        success: true,
+        message: "Customer reply inbox verified. Pikmora will now use this address for replies.",
+        replyToEmail: saved.replyToEmail,
+        replyToEmailVerifiedAt: saved.replyToEmailVerifiedAt?.toISOString() ?? null,
+      });
+    }
+
     if (!process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY) {
       return Response.json({ error: "Pikmora's email provider is not configured for domain management. Contact support." }, { status: 503 });
     }
-
-    const existing = await loadSettings(shop);
 
     if (intent === "create") {
       if (existing?.resendDomainId) {
@@ -173,7 +320,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       : "The provider status is " + providerDomain.status + ". DNS changes can take some time to propagate; refresh this page and verify again.";
     return Response.json({ success: true, message: statusMessage, domain: publicDomain(saved) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to update your sending domain.";
-    return Response.json({ error: message }, { status: 400 });
+    const message = safeEmailError(error) || "Unable to update your sending domain.";
+    const lower = message.toLowerCase();
+    const providerMessage = /only send testing emails to your own email address/.test(lower)
+      ? "Resend is still using its restricted test sender. Verify the exact sending domain in the same Resend account as Pikmora's sending API key before sending to other inboxes."
+      : /domain.{0,40}not verified|not verified.{0,40}domain/.test(lower)
+        ? "Resend does not recognise this sending domain as verified for the API key currently configured in Pikmora. Check that both belong to the same Resend account."
+        : message;
+    return Response.json({ error: providerMessage }, { status: 400 });
   }
 };
