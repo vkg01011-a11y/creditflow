@@ -120,18 +120,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           now.getTime() - existing.replyToVerificationSentAt.getTime() < 60_000) {
           return Response.json({ error: "Please wait 60 seconds before requesting another verification code." }, { status: 429 });
         }
+        const secret = process.env.SHOPIFY_API_SECRET;
+        if (!secret || secret.length < 16) {
+          return Response.json({ error: "Reply-to verification is unavailable because secure verification is not configured. Contact support." }, { status: 503 });
+        }
         const code = String(randomInt(100000, 1000000));
         const challengeId = randomUUID();
+        const codeHash = hashReplyToVerificationCode(shop, recipient, code, secret);
         await sendReplyToVerificationEmail({
           shop,
-          shopName: shop.split(".")[0] || "Pikmora Perks",
+          shopName: "Pikmora Perks",
           settings: existing as unknown as Record<string, unknown>,
           recipient,
           code,
           challengeId,
         });
-        const secret = process.env.SHOPIFY_API_SECRET;
-        const codeHash = hashReplyToVerificationCode(shop, recipient, code, secret ?? "");
         await db.emailNotificationSettings.update({
           where: { shop },
           data: {
