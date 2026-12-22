@@ -404,11 +404,49 @@ export async function sendCreditEmailPreview({
   const providerMessageId = await sendWithResend({
     to: recipient,
     from: senderAddress(shopName, typeof settings.senderName === "string" ? settings.senderName : null, settings),
-    replyTo: typeof settings.replyToEmail === "string" ? settings.replyToEmail : null,
+    replyTo: settings.replyToEmailVerifiedAt instanceof Date && typeof settings.replyToEmail === "string" ? settings.replyToEmail : null,
     subject: email.subject,
     html: email.html,
     text: email.text,
     idempotencyKey: "creditflow-email-preview:" + shop + ":" + submissionId,
+  });
+  return { providerMessageId };
+}
+
+export async function sendReplyToVerificationEmail({
+  shop,
+  shopName,
+  settings,
+  recipient,
+  code,
+  challengeId,
+}: {
+  shop: string;
+  shopName: string;
+  settings: Record<string, unknown>;
+  recipient: string;
+  code: string;
+  challengeId: string;
+}) {
+  const subject = "Confirm your customer reply inbox";
+  const text = [
+    "Use this verification code to confirm that you control the inbox for customer replies:",
+    code,
+    "This code expires in 15 minutes. If you did not request it, you can ignore this email.",
+  ].join("\\n\\n");
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px;color:#202124">
+    <h2 style="font-size:22px;margin:0 0 16px">Confirm your reply inbox</h2>
+    <p style="font-size:15px;line-height:1.6">Use this code in Pikmora Perks to confirm that you control this email address.</p>
+    <p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:24px 0">${code}</p>
+    <p style="font-size:13px;color:#666;line-height:1.6">This code expires in 15 minutes. If you did not request it, ignore this message.</p>
+  </div>`;
+  const providerMessageId = await sendWithResend({
+    to: recipient,
+    from: senderAddress(shopName, typeof settings.senderName === "string" ? settings.senderName : null, settings),
+    subject,
+    html,
+    text,
+    idempotencyKey: "creditflow-reply-to-verification:" + shop + ":" + challengeId,
   });
   return { providerMessageId };
 }
@@ -805,7 +843,7 @@ export async function processCreditEmailNotification({
   const providerMessageId = await sendWithResend({
     to: customerEmail,
     from: senderAddress(shopName, settings?.senderName, settings ?? undefined),
-    replyTo: settings?.replyToEmail,
+    replyTo: settings?.replyToEmailVerifiedAt instanceof Date && typeof settings.replyToEmail === "string" ? settings.replyToEmail : null,
     subject: email.subject,
     html: email.html,
     text: email.text,
