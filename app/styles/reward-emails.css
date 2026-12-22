@@ -151,3 +151,14 @@
 .re-domain-provider-note strong{display:block;margin-bottom:4px;color:#46366a;font-size:11px}
 .re-domain-provider-note p{margin:0;color:#666171;font-size:10px;line-height:1.55}
 .re-domain-provider-note b{color:#403154}
+
+
+/* Verified Reply-To setup */
+.re-reply-verify-actions{display:flex;align-items:center;gap:8px;margin-top:10px}
+.re-reply-code{display:grid;gap:10px;padding:12px;border:1px solid #e7e1f0;border-radius:9px;background:#faf8fd}
+.re-reply-code .re-field{max-width:260px}
+.re-reply-code .re-button{justify-self:start}
+@media(max-width:620px){
+  .re-reply-verify-actions{align-items:stretch;flex-direction:column}
+  .re-reply-code .re-field{max-width:none}
+}
