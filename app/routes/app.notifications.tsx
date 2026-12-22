@@ -673,14 +673,14 @@ export default function NotificationsPage() {
                             <strong>Publish this TXT record</strong>
                             <p>Add it in the DNS provider managing <strong>{emailDomain.name}</strong>. Pikmora will not change DNS automatically.</p>
                           </div>
-                          <label className="re-field">
+                          <div className="re-field">
                             <span>Host / name</span>
                             <div className="re-bimi-copy"><code>{bimiRecordHost}</code><DnsCopyButton value={bimiRecordHost}/></div>
-                          </label>
-                          <label className="re-field">
+                          </div>
+                          <div className="re-field">
                             <span>TXT value</span>
                             <div className="re-bimi-copy"><code>{bimiRecordValue}</code><DnsCopyButton value={bimiRecordValue}/></div>
-                          </label>
+                          </div>
                           <p className="re-hint">Also confirm that <code>_dmarc.{emailDomain.name}</code> uses p=quarantine or p=reject and applies to 100% of mail. For a sending subdomain, make sure the organisational domain also enforces its subdomain policy.</p>
                           <bimiFetcher.Form method="post" action="/api/bimi" className="re-bimi-check-form">
                             <input type="hidden" name="intent" value="check"/>
