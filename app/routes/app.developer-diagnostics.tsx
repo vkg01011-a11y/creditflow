@@ -2,6 +2,7 @@ import { useLoaderData } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
 import { readClientBuildVerification } from "../services/build-info.server";
+import { hasDeveloperEmailTestAccess } from "../services/billing.server";
 import { getResendDomainQuotaSummary } from "../services/email-domains.server";
 
 const STAGING_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
@@ -11,8 +12,9 @@ function shortCommit(value: string) {
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
   if (process.env.RENDER_SERVICE_ID !== STAGING_SERVICE_ID) throw new Response("Not found", { status: 404 });
+  if (!(await hasDeveloperEmailTestAccess(admin, session.shop))) throw new Response("Not found", { status: 404 });
   const verification = await readClientBuildVerification();
   const serverCommit = process.env.RENDER_GIT_COMMIT || "unknown";
   const frontendCommit = verification?.commit || __APP_BUILD_COMMIT__ || "unknown";
