@@ -538,6 +538,13 @@ model EmailNotificationSettings {
   reversalEmailEnabled  Boolean                @default(true)
   expiryReminderDays    Json                   @default("[7,1]")
 
+  // Optional BIMI inbox-branding setup. These fields never gate email delivery.
+  bimiEnabled             Boolean                @default(false)
+  bimiLogoUrl             String?                @db.VarChar(2048)
+  bimiCertificateUrl      String?                @db.VarChar(2048)
+  bimiLastCheckedAt       DateTime?
+  bimiLastCheckResult     Json?
+
   // Each merchant can connect one verified Resend sending domain.
   resendDomainId        String?                @unique @db.VarChar(128)
   resendDomainName      String?                @unique @db.VarChar(253)

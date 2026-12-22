@@ -52,6 +52,13 @@ type Settings = {
 type EmailDomainRecord = {record:string;type:string;name:string;value:string;status:string;ttl:string;priority:string};
 type EmailDomain = {name:string;status:string;senderEmail:string;verifiedAt:string|null;records:EmailDomainRecord[];sendingKeyReady?:boolean};
 type DomainActionResponse = {success?:boolean;error?:string;message?:string;domain?:EmailDomain;pendingReplyToEmail?:string;replyToEmail?:string;replyToEmailVerifiedAt?:string|null};
+type BimiCheckResult = {
+  checkedAt:string;
+  dmarc:{status:string;host:string;record:string|null;message:string;policy?:string;subdomainPolicy?:string;percentage?:number};
+  bimi:{status:string;host:string;record:string|null;message:string};
+};
+type BimiSettings = {enabled:boolean;logoUrl:string;certificateUrl:string;lastCheckedAt:string|null;lastCheck:BimiCheckResult|null};
+type BimiActionResponse = {success?:boolean;error?:string;message?:string;settings?:BimiSettings;dnsRecord?:{host:string;value:string};report?:BimiCheckResult};
 type ActionResponse = { success?: boolean; error?: string; message?: string; settings?: Settings };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -169,6 +176,13 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
     // A verified domain is enough to enable the preview action; the API route
     // provisions its merchant-scoped key on first use when migrating existing stores.
     emailProviderConfigured:Boolean(verifiedMerchantSender),
+    bimi:{
+      enabled:stored.bimiEnabled===true,
+      logoUrl:stored.bimiLogoUrl??"",
+      certificateUrl:stored.bimiCertificateUrl??"",
+      lastCheckedAt:stored.bimiLastCheckedAt?.toISOString()??null,
+      lastCheck:stored.bimiLastCheckResult as unknown as BimiCheckResult|null,
+    } satisfies BimiSettings,
     replyToEmailVerifiedAt:stored.replyToEmailVerifiedAt?.toISOString()??null,
     pendingReplyToEmail:stored.pendingReplyToEmail??null,
   };
@@ -309,6 +323,12 @@ export default function NotificationsPage() {
   const testFetcher=useFetcher<{error?:string;message?:string}>();
   const domainFetcher=useFetcher<DomainActionResponse>();
   const replyToFetcher=useFetcher<DomainActionResponse>();
+  const bimiFetcher=useFetcher<BimiActionResponse>();
+  const [showBimiSetup,setShowBimiSetup]=useState(data.bimi.enabled);
+  const [bimiDismissed,setBimiDismissed]=useState(false);
+  const [bimiConfig,setBimiConfig]=useState<BimiSettings>(data.bimi);
+  const [bimiLogoUrl,setBimiLogoUrl]=useState(data.bimi.logoUrl);
+  const [bimiCertificateUrl,setBimiCertificateUrl]=useState(data.bimi.certificateUrl);
   const [emailDomain,setEmailDomain]=useState<EmailDomain|null>(data.emailDomain??null);
   const [replyToDraft,setReplyToDraft]=useState(data.settings.replyToEmail??"");
   const [replyToCode,setReplyToCode]=useState("");
@@ -345,6 +365,15 @@ export default function NotificationsPage() {
 
   const update=<K extends keyof Settings>(key:K,value:Settings[K])=>setSettings(current=>({...current,[key]:value}));
   useEffect(()=>{
+    const result=bimiFetcher.data;
+    if(result?.settings){
+      setBimiConfig(result.settings);
+      setBimiLogoUrl(result.settings.logoUrl);
+      setBimiCertificateUrl(result.settings.certificateUrl);
+      if(result.settings.enabled){setShowBimiSetup(true);setBimiDismissed(false);}
+    }
+  },[bimiFetcher.data]);
+  useEffect(()=>{
     const result=replyToFetcher.data;
     if(result?.pendingReplyToEmail) setPendingReplyToEmail(result.pendingReplyToEmail);
     if(result?.replyToEmail) {
@@ -370,6 +399,10 @@ export default function NotificationsPage() {
   };
   const dirty=JSON.stringify(settings)!==JSON.stringify(savedSettings);
   const saving=fetcher.state!=="idle";
+  const bimiRecordHost=emailDomain?("default._bimi."+emailDomain.name):"";
+  const bimiRecordValue=bimiConfig.enabled&&bimiConfig.logoUrl
+    ? "v=BIMI1; l="+bimiConfig.logoUrl+(bimiConfig.certificateUrl?"; a="+bimiConfig.certificateUrl:"")
+    : "";
   const verifiedDnsCount=emailDomain?.records.filter(record=>record.status.toLowerCase()==="verified").length??0;
   const pendingDnsCount=emailDomain?.records.filter(record=>record.status.toLowerCase()!=="verified").length??0;
   const dnsRecordsText=emailDomain?.records.map(record=>
@@ -451,6 +484,7 @@ export default function NotificationsPage() {
             </div>
 
             {custom?(
+              <>
               <section className="re-section re-domain-setup" aria-label="Domain authentication">
                 <div className="re-section-heading">
                   <div><h3>Authenticate your domain</h3><p>Send custom reward emails from your brand to help customers recognise your messages and trust your store.</p></div>
@@ -575,6 +609,102 @@ export default function NotificationsPage() {
                   </div>
                 )}
               </section>
+              {emailDomain?.status==="verified"&&!bimiDismissed?(
+                <section className="re-bimi-section" aria-label="Optional brand logo in supported inboxes">
+                  <div className="re-section-heading">
+                    <div>
+                      <h3>Optional: brand logo in supported inboxes</h3>
+                      <p>Let customers recognise your sender with your merchant logo in email apps that support BIMI.</p>
+                    </div>
+                    <span className="re-bimi-optional">Optional</span>
+                  </div>
+                  {!showBimiSetup?(
+                    <div className="re-bimi-intro">
+                      <p>BIMI is separate from email delivery. You can skip this completely; your verified sender address and custom reward emails will continue working normally.</p>
+                      <div className="re-bimi-actions">
+                        <button type="button" className="re-button re-button--primary" onClick={()=>setShowBimiSetup(true)}>Set up brand logo</button>
+                        <button type="button" className="re-button" onClick={()=>setBimiDismissed(true)}>Not now</button>
+                      </div>
+                    </div>
+                  ):(
+                    <div className="re-bimi-setup">
+                      <p className="re-bimi-note">BIMI is an optional inbox-branding standard. It does not create a mailbox and it is not required to send email. You can close this section and continue using Custom email at any time.</p>
+                      <bimiFetcher.Form method="post" action="/api/bimi" className="re-bimi-form">
+                        <input type="hidden" name="intent" value="save"/>
+                        <label className="re-field">
+                          <span>BIMI logo URL (SVG Tiny PS)</span>
+                          <input type="url" name="logoUrl" value={bimiLogoUrl} maxLength={2048} required
+                            placeholder="https://yourdomain.com/brand/logo.svg"
+                            onChange={event=>setBimiLogoUrl(event.currentTarget.value)}/>
+                          <small>Use a public HTTPS URL to a square, BIMI-compliant SVG Tiny PS logo. A PNG/JPG email logo cannot be used as the BIMI file.</small>
+                        </label>
+                        <label className="re-field">
+                          <span>VMC / CMC certificate URL (PEM) · optional</span>
+                          <input type="url" name="certificateUrl" value={bimiCertificateUrl} maxLength={2048}
+                            placeholder="https://yourdomain.com/brand/certificate.pem"
+                            onChange={event=>setBimiCertificateUrl(event.currentTarget.value)}/>
+                          <small>For Gmail display, a certificate authority-issued VMC or CMC is required. Other mailbox providers may have different requirements. Certificates are obtained separately from an approved issuer.</small>
+                        </label>
+                        {bimiFetcher.data?.error?<div className="re-alert re-alert--error" role="alert">{bimiFetcher.data.error}</div>:null}
+                        {bimiFetcher.data?.message?<div className="re-alert re-alert--success" role="status">{bimiFetcher.data.message}</div>:null}
+                        <div className="re-bimi-actions">
+                          <button type="submit" className="re-button re-button--primary"
+                            disabled={bimiFetcher.state!=="idle"||!bimiLogoUrl.trim()}>
+                            {bimiFetcher.state!=="idle"?"Saving…":"Save and generate DNS record"}
+                          </button>
+                          <button type="button" className="re-button" onClick={()=>setShowBimiSetup(false)}>Hide setup</button>
+                        </div>
+                      </bimiFetcher.Form>
+                      {bimiConfig.enabled&&bimiRecordValue?(
+                        <div className="re-bimi-record">
+                          <div>
+                            <strong>Publish this TXT record</strong>
+                            <p>Add it in the DNS provider managing <strong>{emailDomain.name}</strong>. Pikmora will not change DNS automatically.</p>
+                          </div>
+                          <label className="re-field">
+                            <span>Host / name</span>
+                            <div className="re-bimi-copy"><code>{bimiRecordHost}</code><DnsCopyButton value={bimiRecordHost}/></div>
+                          </label>
+                          <label className="re-field">
+                            <span>TXT value</span>
+                            <div className="re-bimi-copy"><code>{bimiRecordValue}</code><DnsCopyButton value={bimiRecordValue}/></div>
+                          </label>
+                          <p className="re-hint">Also confirm that <code>_dmarc.{emailDomain.name}</code> uses p=quarantine or p=reject and applies to 100% of mail. For a sending subdomain, the organisational domain's subdomain policy must also be enforced.</p>
+                          <bimiFetcher.Form method="post" action="/api/bimi" className="re-bimi-check-form">
+                            <input type="hidden" name="intent" value="check"/>
+                            <button type="submit" className="re-button re-button--primary" disabled={bimiFetcher.state!=="idle"}>
+                              {bimiFetcher.state!=="idle"?"Checking…":"Check DNS setup"}
+                            </button>
+                          </bimiFetcher.Form>
+                          {bimiConfig.lastCheck?(
+                            <div className="re-bimi-results" aria-live="polite">
+                              <div className="re-bimi-result">
+                                <span className={"re-bimi-result-status "+(bimiConfig.lastCheck.dmarc.status==="pass"?"is-pass":"is-pending")}>
+                                  {bimiConfig.lastCheck.dmarc.status==="pass"?"Ready":"Needs attention"}
+                                </span>
+                                <div><strong>DMARC enforcement</strong><p>{bimiConfig.lastCheck.dmarc.message}</p></div>
+                              </div>
+                              <div className="re-bimi-result">
+                                <span className={"re-bimi-result-status "+(bimiConfig.lastCheck.bimi.status==="pass"?"is-pass":"is-pending")}>
+                                  {bimiConfig.lastCheck.bimi.status==="pass"?"Found":"Not ready"}
+                                </span>
+                                <div><strong>BIMI DNS record</strong><p>{bimiConfig.lastCheck.bimi.message}</p></div>
+                              </div>
+                              <p className="re-hint">Last checked {bimiConfig.lastCheck.checkedAt}. Pikmora checks DNS values only; it does not validate the SVG Tiny PS file or certify a VMC/CMC. Mailbox providers make the final display decision.</p>
+                            </div>
+                          ):null}
+                          {!bimiConfig.certificateUrl?(
+                            <p className="re-bimi-certificate-note">No certificate URL is saved. Gmail will not display a BIMI logo without a valid VMC or CMC certificate. Adding BIMI remains optional.</p>
+                          ):(
+                            <p className="re-hint">Certificate URL saved. Pikmora does not verify the certificate issuer or trademark rights.</p>
+                          )}
+                        </div>
+                      ):null}
+                    </div>
+                  )}
+                </section>
+              ):null}
+              </>
             ):null}
 
             <fetcher.Form method="post" className="re-form">
