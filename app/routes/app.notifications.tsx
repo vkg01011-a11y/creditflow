@@ -326,6 +326,7 @@ export default function NotificationsPage() {
   const dirty=JSON.stringify(settings)!==JSON.stringify(savedSettings);
   const saving=fetcher.state!=="idle";
   const verifiedDnsCount=emailDomain?.records.filter(record=>record.status.toLowerCase()==="verified").length??0;
+  const pendingDnsCount=emailDomain?.records.filter(record=>record.status.toLowerCase()!=="verified").length??0;
   const dnsRecordsText=emailDomain?.records.map(record=>
     [record.type,record.name,record.value,record.priority?("priority "+record.priority):""].filter(Boolean).join("\t")
   ).join("\n")??"";
@@ -432,28 +433,57 @@ export default function NotificationsPage() {
                       <p className="re-domain-success">Your domain is authenticated. Custom reward emails can now use your brand&apos;s sender address.</p>
                     ):(
                       <>
-                        <div className="re-domain-step-heading"><span>Step 1</span><strong>Add these DNS records</strong></div>
-                        <p className="re-hint">Open your domain provider&apos;s DNS settings and add each record below. Status refreshes automatically every minute while this page is open. Existing website and mailbox records should remain unchanged.</p>
-                        <div className="re-domain-records">
-                          {emailDomain.records.map((record,index)=>{
-                            const recordState=record.status.toLowerCase();
-                            const connected=recordState==="verified";
-                            const needsAttention=["failed","temporary_failure","not_found"].includes(recordState);
-                            return (
-                              <article className="re-domain-record" key={record.record+"-"+record.name+"-"+index}>
-                                <div className="re-domain-record-heading">
-                                  <strong>{record.record||record.type||"DNS record"}</strong>
-                                  <span className={"re-domain-record-status"+(connected?" is-connected":needsAttention?" is-error":"")}>
-                                    {connected?"Connected":needsAttention?"Needs attention":"Pending"}
-                                  </span>
-                                </div>
-                                <div className="re-domain-record-meta">{record.type||"DNS"}{record.ttl?" · TTL "+record.ttl:""}{record.priority?" · Priority "+record.priority:""}</div>
-                                <div className="re-domain-copy-row"><div><small>Host / Name</small><code>{record.name||"@"}</code></div><DnsCopyButton value={record.name||"@"} label="Copy host"/></div>
-                                <div className="re-domain-copy-row"><div><small>Value</small><code>{record.value||"—"}</code></div><DnsCopyButton value={record.value} label="Copy value"/></div>
-                              </article>
-                            );
-                          })}
+                        <div className="re-domain-records-heading">
+                          <div>
+                            <strong>{emailDomain.records.length} DNS records to configure</strong>
+                            <p className="re-hint">{pendingDnsCount} pending · {verifiedDnsCount} connected. Add only records marked Pending; connected records do not need to be added again.</p>
+                          </div>
                         </div>
+                        <p className="re-hint">Open your domain provider&apos;s DNS settings. Status refreshes automatically every minute while this page is open. Keep existing website and mailbox records unchanged.</p>
+                        <div className="re-domain-table-wrap">
+                          <table className="re-domain-table">
+                            <thead>
+                              <tr>
+                                <th>DNS record</th>
+                                <th>Type</th>
+                                <th>Host</th>
+                                <th>Value</th>
+                                <th>TTL</th>
+                                <th>Priority</th>
+                                <th>Status</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {emailDomain.records.map((record,index)=>{
+                                const recordState=record.status.toLowerCase();
+                                const connected=recordState==="verified";
+                                const needsAttention=["failed","temporary_failure","not_found"].includes(recordState);
+                                const recordType=(record.type||"DNS").trim().toUpperCase();
+                                const recordPurpose=(record.record||"EMAIL").trim().toUpperCase();
+                                const article=recordType==="MX"?"an":"a";
+                                return (
+                                  <tr key={record.record+"-"+record.name+"-"+index}>
+                                    <td><strong className="re-domain-record-action">Add {article} {recordType} record for {recordPurpose}</strong></td>
+                                    <td><strong>{recordType}</strong>{recordType==="MX"?<small>Namecheap: choose MX Record</small>:null}</td>
+                                    <td><code>{record.name||"@"}</code><DnsCopyButton value={record.name||"@"} label="Copy"/></td>
+                                    <td><code>{record.value||"—"}</code><DnsCopyButton value={record.value} label="Copy"/></td>
+                                    <td>{record.ttl||"Automatic"}</td>
+                                    <td>{record.priority||"—"}</td>
+                                    <td><span className={"re-domain-record-status"+(connected?" is-connected":needsAttention?" is-error":"")}>
+                                      {connected?"Connected":needsAttention?"Needs attention":"Pending"}
+                                    </span></td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                        {emailDomain.records.some(record=>record.type.trim().toUpperCase()==="MX")?(
+                          <div className="re-domain-provider-note">
+                            <strong>Using Namecheap?</strong>
+                            <p>In Advanced DNS → Host Records, choose <b>MX Record</b> (not MXE), then enter the Host, Value, Priority and TTL exactly as shown above. If MX Record is missing from the list, check your domain&apos;s Nameservers: Namecheap Host Records are available only when the domain uses BasicDNS, PremiumDNS or FreeDNS. If it uses another provider&apos;s nameservers, add this record at that DNS provider instead.</p>
+                          </div>
+                        ):null}
                         <div className="re-domain-tools">
                           <DnsCopyButton value={dnsRecordsText} label="Copy all DNS records"/>
                           <button type="button" className="re-button" disabled title="Automatic DNS changes require a secure connection to your DNS provider, which is not available yet.">Auto setup · Coming soon</button>
@@ -479,7 +509,7 @@ export default function NotificationsPage() {
                   </div>
                 ):(
                   <div className="re-domain-card">
-                    <div className="re-domain-step-heading"><span>Step 1</span><strong>Choose your sending subdomain</strong></div>
+                    <div className="re-domain-step-heading"><strong>Choose your sending subdomain</strong></div>
                     <p className="re-hint">Use a dedicated subdomain such as <strong>mail.yourstore.com</strong>. Your website and existing mailbox setup stay separate.</p>
                     <domainFetcher.Form method="post" action="/api/email-domain" className="re-domain-form">
                       <label className="re-field"><span>Sending subdomain</span>
