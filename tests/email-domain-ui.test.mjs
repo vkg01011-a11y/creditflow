@@ -20,16 +20,25 @@ test("Domain authentication is shown directly after the delivery choice", () => 
   assert.match(route, /A consistent sender helps customers recognise your rewards and builds trust/);
 });
 
-test("DNS setup exposes per-record status and copy actions", () => {
-  assert.match(route, /DNS connection progress/);
+test("DNS setup names actual record types and shows provider fields in a table without step numbering", () => {
+  assert.match(route, /DNS records to configure/);
+  assert.match(route, /Add \{article\} \{recordType\} record for \{recordPurpose\}/);
+  assert.match(route, /<th>Type<\\/th>/);
+  assert.match(route, /<th>Host<\\/th>/);
+  assert.match(route, /<th>Value<\\/th>/);
+  assert.match(route, /<th>TTL<\\/th>/);
+  assert.match(route, /<th>Priority<\\/th>/);
+  assert.match(route, /Namecheap: choose MX Record/);
+  assert.match(route, /Namecheap Host Records are available only when the domain uses BasicDNS, PremiumDNS or FreeDNS/);
+  assert.doesNotMatch(route, /Step 1/);
   assert.match(route, /Connected/);
   assert.match(route, /Pending/);
-  assert.match(route, /Copy host/);
-  assert.match(route, /Copy value/);
-  assert.match(route, /Copy all DNS records/);
-  assert.match(route, /window\.setInterval/);
-  assert.match(route, /},60000\)/);
-  assert.match(styles, /\.re-domain-record-status\.is-connected/);
+  assert.match(route, /label="Copy"/);
+  assert.match(route, /label="Copy all DNS records/);
+  assert.match(route, /window\\.setInterval/);
+  assert.match(route, /},60000\\)/);
+  assert.match(styles, /\\.re-domain-table/);
+  assert.match(styles, /\\.re-domain-record-status\\.is-connected/);
 });
 
 test("Automatic DNS setup is not presented as available without registrar integration", () => {
