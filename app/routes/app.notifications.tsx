@@ -464,7 +464,7 @@ export default function NotificationsPage() {
                                 return (
                                   <tr key={record.record+"-"+record.name+"-"+index}>
                                     <td><strong className="re-domain-record-action">Add {article} {recordType} record for {recordPurpose}</strong></td>
-                                    <td><strong>{recordType}</strong>{recordType==="MX"?<small>Namecheap: choose MX Record</small>:null}</td>
+                                    <td><strong>{recordType}</strong>{recordType==="MX"?<small>Namecheap: Mail Settings → Custom MX</small>:null}</td>
                                     <td><code>{record.name||"@"}</code><DnsCopyButton value={record.name||"@"} label="Copy"/></td>
                                     <td><code>{record.value||"—"}</code><DnsCopyButton value={record.value} label="Copy"/></td>
                                     <td>{record.ttl||"Automatic"}</td>
@@ -481,7 +481,7 @@ export default function NotificationsPage() {
                         {emailDomain.records.some(record=>record.type.trim().toUpperCase()==="MX")?(
                           <div className="re-domain-provider-note">
                             <strong>Using Namecheap?</strong>
-                            <p>In Advanced DNS → Host Records, choose <b>MX Record</b> (not MXE), then enter the Host, Value, Priority and TTL exactly as shown above. If MX Record is missing from the list, check your domain&apos;s Nameservers: Namecheap Host Records are available only when the domain uses BasicDNS, PremiumDNS or FreeDNS. If it uses another provider&apos;s nameservers, add this record at that DNS provider instead.</p>
+                            <p>For Namecheap, add TXT and CNAME records under Advanced DNS → Host Records. MX records are configured separately: scroll to Mail Settings and select Custom MX, then add a new MX row using the exact Host, Value, Priority and TTL shown above. Do not choose MXE. Keep any existing MX entries required by your current mailbox service; do not replace them. If your domain uses third-party nameservers, make these changes at the DNS provider managing those nameservers.</p>
                           </div>
                         ):null}
                         <div className="re-domain-tools">
