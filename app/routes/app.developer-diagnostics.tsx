@@ -84,7 +84,7 @@ export default function DeveloperDiagnostics() {
                 </>
               )}
               <s-paragraph>
-                This reads the actual domain usage and limit from Resend's account Usage API, including domains registered outside Pikmora. The optional RESEND_DOMAIN_LIMIT setting applies a lower Pikmora safety cap; it cannot raise the provider's limit.
+                This reads the actual domain usage and limit from Resend&apos;s account Usage API, including domains registered outside Pikmora. The optional RESEND_DOMAIN_LIMIT setting applies a lower Pikmora safety cap; it cannot raise the provider&apos;s limit.
               </s-paragraph>
             </s-stack>
           </s-box>
