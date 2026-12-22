@@ -21,26 +21,23 @@ test("Domain authentication is shown directly after the delivery choice", () => 
 });
 
 test("DNS setup names actual record types and shows provider fields in a table without step numbering", () => {
-  assert.match(route, /DNS records to configure/);
-  assert.match(route, /Add \{article\} \{recordType\} record for \{recordPurpose\}/);
-  assert.match(route, /<th>Type<\\/th>/);
-  assert.match(route, /<th>Host<\\/th>/);
-  assert.match(route, /<th>Value<\\/th>/);
-  assert.match(route, /<th>TTL<\\/th>/);
-  assert.match(route, /<th>Priority<\\/th>/);
-  assert.match(route, /Namecheap: choose MX Record/);
-  assert.match(route, /Namecheap Host Records are available only when the domain uses BasicDNS, PremiumDNS or FreeDNS/);
+  assert.ok(route.includes("DNS records to configure"));
+  assert.ok(route.includes("Add {article} {recordType} record for {recordPurpose}"));
+  for (const heading of ["Type", "Host", "Value", "TTL", "Priority"]) {
+    assert.ok(route.includes("<th>" + heading + "</th>"), "missing DNS table heading: " + heading);
+  }
+  assert.ok(route.includes("Namecheap: choose MX Record"));
+  assert.ok(route.includes("Namecheap Host Records are available only when the domain uses BasicDNS, PremiumDNS or FreeDNS"));
   assert.doesNotMatch(route, /Step 1/);
-  assert.match(route, /Connected/);
-  assert.match(route, /Pending/);
-  assert.match(route, /label="Copy"/);
-  assert.match(route, /label="Copy all DNS records/);
-  assert.match(route, /window\\.setInterval/);
-  assert.match(route, /},60000\\)/);
-  assert.match(styles, /\\.re-domain-table/);
-  assert.match(styles, /\\.re-domain-record-status\\.is-connected/);
+  assert.ok(route.includes("Connected"));
+  assert.ok(route.includes("Pending"));
+  assert.ok(route.includes('label="Copy"'));
+  assert.ok(route.includes('label="Copy all DNS records"'));
+  assert.match(route, /window\.setInterval/);
+  assert.match(route, /},60000\)/);
+  assert.ok(styles.includes(".re-domain-table"));
+  assert.ok(styles.includes(".re-domain-record-status.is-connected"));
 });
-
 test("Automatic DNS setup is not presented as available without registrar integration", () => {
   assert.match(route, /Auto setup · Coming soon/);
   assert.match(route, /Automatic DNS changes require a secure connection to your DNS provider/);
