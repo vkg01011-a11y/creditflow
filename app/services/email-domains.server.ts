@@ -94,7 +94,7 @@ function normalizeDomain(payload: unknown): ResendSendingDomain {
 }
 
 async function resendRequest(path: string, method: "GET" | "POST", body?: JsonRecord): Promise<unknown> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const apiKey = process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY?.trim();
   if (!apiKey) throw new Error("Custom domain setup is unavailable because the email provider is not configured.");
 
   let response: Response;
