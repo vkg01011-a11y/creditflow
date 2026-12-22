@@ -50,7 +50,7 @@ type Settings = {
 };
 type EmailDomainRecord = {record:string;type:string;name:string;value:string;status:string;ttl:string;priority:string};
 type EmailDomain = {name:string;status:string;senderEmail:string;verifiedAt:string|null;records:EmailDomainRecord[]};
-type DomainActionResponse = {success?:boolean;error?:string;message?:string;domain?:EmailDomain};
+type DomainActionResponse = {success?:boolean;error?:string;message?:string;domain?:EmailDomain;pendingReplyToEmail?:string;replyToEmail?:string;replyToEmailVerifiedAt?:string|null};
 type ActionResponse = { success?: boolean; error?: string; message?: string; settings?: Settings };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -120,7 +120,7 @@ function serializeSettings(stored: Awaited<ReturnType<typeof db.emailNotificatio
     expiryReminderEnabled:stored.expiryReminderEnabled,
     reversalEmailEnabled:stored.reversalEmailEnabled!==false,
     expiryReminderDays:days,
-    senderName:stored.senderName??"", replyToEmail:stored.replyToEmail??"", logoUrl:stored.logoUrl??"",
+    senderName:stored.senderName??"", replyToEmail:stored.replyToEmailVerifiedAt?stored.replyToEmail??"":"" , logoUrl:stored.logoUrl??"",
     accentColor:stored.accentColor,
     issuedSubject:["A little something for your next order","Your {{ credit_amount }} store credit is ready to use"].includes(stored.issuedSubject)?DEFAULTS.issuedSubject:stored.issuedSubject,
     issuedHeadline:stored.issuedHeadline==="You've got store credit!"?DEFAULTS.issuedHeadline:stored.issuedHeadline,
@@ -165,6 +165,8 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
     emailTrackingConfigured:Boolean(process.env.RESEND_WEBHOOK_SECRET),
     billingUrl:getPlanSelectionUrl(session.shop),
     emailProviderConfigured:Boolean(process.env.RESEND_API_KEY&&verifiedMerchantSender),
+    replyToEmailVerifiedAt:stored.replyToEmailVerifiedAt?.toISOString()??null,
+    pendingReplyToEmail:stored.pendingReplyToEmail??null,
   };
 };
 
@@ -186,7 +188,16 @@ export const action = async ({request}: ActionFunctionArgs) => {
       throw new Error("Choose at least one expiry reminder time.");
     }
     const replyToEmail=safeText(form,"replyToEmail");
-    if(replyToEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyToEmail)) throw new Error("Enter a valid reply-to email address.");
+    const currentReplyTo=await db.emailNotificationSettings.findUnique({
+      where:{shop:session.shop},
+      select:{replyToEmail:true,replyToEmailVerifiedAt:true},
+    });
+    if(replyToEmail&&(
+      !currentReplyTo?.replyToEmailVerifiedAt||
+      currentReplyTo.replyToEmail?.toLowerCase()!==replyToEmail.toLowerCase()
+    )) {
+      throw new Error("Verify control of the reply-to inbox before saving it. Use the verification code in the customer reply inbox section.");
+    }
     const accentColor=String(form.get("accentColor")??"");
     if(!/^#[0-9a-f]{6}$/i.test(accentColor)) throw new Error("Choose a valid six-digit brand colour.");
 
@@ -222,6 +233,7 @@ export const action = async ({request}: ActionFunctionArgs) => {
       expiryReminderDays:days.length?days:[7,1],
       senderName:safeText(form,"senderName")||null,
       replyToEmail:replyToEmail||null,
+      replyToEmailVerifiedAt:replyToEmail?currentReplyTo?.replyToEmailVerifiedAt??null:null,
       logoUrl:validateLogoUrl(safeText(form,"logoUrl")),
       accentColor,
       issuedSubject:safeText(form,"issuedSubject"),
@@ -292,7 +304,12 @@ export default function NotificationsPage() {
   const fetcher=useFetcher<ActionResponse>();
   const testFetcher=useFetcher<{error?:string;message?:string}>();
   const domainFetcher=useFetcher<DomainActionResponse>();
+  const replyToFetcher=useFetcher<DomainActionResponse>();
   const [emailDomain,setEmailDomain]=useState<EmailDomain|null>(data.emailDomain??null);
+  const [replyToDraft,setReplyToDraft]=useState(data.settings.replyToEmail??"");
+  const [replyToCode,setReplyToCode]=useState("");
+  const [pendingReplyToEmail,setPendingReplyToEmail]=useState(data.pendingReplyToEmail??"");
+  const [replyToEmailVerifiedAt,setReplyToEmailVerifiedAt]=useState(data.replyToEmailVerifiedAt??null);
   const [settings,setSettings]=useState<Settings>(data.settings??DEFAULT_SETTINGS);
   const [savedSettings,setSavedSettings]=useState<Settings>(data.settings??DEFAULT_SETTINGS);
   const [templateType,setTemplateType]=useState<TemplateType>("issued");
@@ -323,6 +340,30 @@ export default function NotificationsPage() {
   useEffect(()=>{setSubmissionId(window.crypto.randomUUID());},[testFetcher.data]);
 
   const update=<K extends keyof Settings>(key:K,value:Settings[K])=>setSettings(current=>({...current,[key]:value}));
+  useEffect(()=>{
+    const result=replyToFetcher.data;
+    if(result?.pendingReplyToEmail) setPendingReplyToEmail(result.pendingReplyToEmail);
+    if(result?.replyToEmail) {
+      update("replyToEmail",result.replyToEmail);
+      setSavedSettings(current=>({...current,replyToEmail:result.replyToEmail??""}));
+      setReplyToDraft(result.replyToEmail);
+      setReplyToEmailVerifiedAt(result.replyToEmailVerifiedAt??new Date().toISOString());
+      setPendingReplyToEmail("");
+      setReplyToCode("");
+    }
+  },[replyToFetcher.data]);
+  const requestReplyToCode=()=>{
+    const form=new FormData();
+    form.set("intent","send-reply-to-code");
+    form.set("replyToEmail",replyToDraft);
+    replyToFetcher.submit(form,{method:"post",action:"/api/email-domain"});
+  };
+  const verifyReplyToCode=()=>{
+    const form=new FormData();
+    form.set("intent","verify-reply-to-code");
+    form.set("code",replyToCode);
+    replyToFetcher.submit(form,{method:"post",action:"/api/email-domain"});
+  };
   const dirty=JSON.stringify(settings)!==JSON.stringify(savedSettings);
   const saving=fetcher.state!=="idle";
   const verifiedDnsCount=emailDomain?.records.filter(record=>record.status.toLowerCase()==="verified").length??0;
@@ -629,13 +670,44 @@ export default function NotificationsPage() {
                     <Field label="Email footer" value={settings.footerText} onChange={value=>update("footerText",value)} maxLength={240}/>
                   </section>
                   <section className="re-section">
-                    <div className="re-section-heading"><div><h3>Where should customer replies go?</h3><p>This can be different from the address used to send emails.</p></div></div>
-                    <Field label="Reply-to email (optional)" type="email" placeholder="support@yourstore.com"
-                      value={settings.replyToEmail} onChange={value=>update("replyToEmail",value)} maxLength={254}
-                      hint="When a customer presses Reply, their message goes to this inbox. Leave blank to use the sender address."/>
+                    <div className="re-section-heading">
+                      <div><h3>Customer reply inbox</h3><p>Verify that you control the inbox before Pikmora routes customer replies to it.</p></div>
+                    </div>
+                    {settings.replyToEmail&&replyToEmailVerifiedAt?(
+                      <p className="re-hint">Verified and currently active: <strong>{settings.replyToEmail}</strong>. This address will receive customer replies.</p>
+                    ):(
+                      <p className="re-hint">No custom reply inbox is verified yet. Customer replies will use the sending address until you verify an inbox here.</p>
+                    )}
+                    <label className="re-field"><span>Reply-to email address</span>
+                      <input type="email" value={replyToDraft} maxLength={254} placeholder="support@yourstore.com"
+                        onChange={event=>setReplyToDraft(event.currentTarget.value)}/>
+                      <small>We will send a one-time code to this inbox. An address is not used for replies until the code is confirmed.</small>
+                    </label>
+                    <div className="re-reply-verify-actions">
+                      <button type="button" className="re-button" disabled={!replyToDraft.trim()||replyToFetcher.state!=="idle"||
+                        (replyToDraft.trim().toLowerCase()===settings.replyToEmail.toLowerCase()&&Boolean(replyToEmailVerifiedAt))}
+                        onClick={requestReplyToCode}>
+                        {replyToFetcher.state!=="idle"?"Sending code…":"Send verification code"}
+                      </button>
+                    </div>
+                    {pendingReplyToEmail?(
+                      <div className="re-reply-code">
+                        <p className="re-hint">A code was sent to <strong>{pendingReplyToEmail}</strong>. Enter it below within 15 minutes.</p>
+                        <label className="re-field"><span>6-digit verification code</span>
+                          <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={replyToCode}
+                            onChange={event=>setReplyToCode(event.currentTarget.value.replace(/\D/g,"").slice(0,6))}/>
+                        </label>
+                        <button type="button" className="re-button re-button--primary"
+                          disabled={!/^\d{6}$/.test(replyToCode)||replyToFetcher.state!=="idle"}
+                          onClick={verifyReplyToCode}>Verify inbox</button>
+                      </div>
+                    ):null}
+                    {replyToFetcher.data?.error?<p className="re-test-error" role="alert">{replyToFetcher.data.error}</p>:null}
+                    {replyToFetcher.data?.message?<p className="re-test-success" role="status">{replyToFetcher.data.message}</p>:null}
                     <details className="re-advanced">
                       <summary>More sender settings</summary>
-                      <Field label="Sender name" value={settings.senderName} onChange={value=>update("senderName",value)} maxLength={100}/>
+                      <Field label="From display name" value={settings.senderName} onChange={value=>update("senderName",value)} maxLength={100}
+                        hint="The name customers see beside your sending address in their inbox. This does not control where replies are delivered."/>
                     </details>
                   </section>
                 </>
