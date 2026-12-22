@@ -300,6 +300,7 @@ export default function NotificationsPage() {
   const [testType,setTestType]=useState<"issued"|"expiring"|"reversed">("issued");
   const [testRecipient,setTestRecipient]=useState("");
   const [submissionId,setSubmissionId]=useState("");
+  const custom=settings.issuedEmailMode==="CREDITFLOW_CUSTOM";
   useEffect(()=>{
     if(fetcher.data?.settings){setSettings(fetcher.data.settings);setSavedSettings(fetcher.data.settings);}
   },[fetcher.data]);
@@ -321,7 +322,6 @@ export default function NotificationsPage() {
   const update=<K extends keyof Settings>(key:K,value:Settings[K])=>setSettings(current=>({...current,[key]:value}));
   const dirty=JSON.stringify(settings)!==JSON.stringify(savedSettings);
   const saving=fetcher.state!=="idle";
-  const custom=settings.issuedEmailMode==="CREDITFLOW_CUSTOM";
   const verifiedDnsCount=emailDomain?.records.filter(record=>record.status.toLowerCase()==="verified").length??0;
   const dnsRecordsText=emailDomain?.records.map(record=>
     [record.type,record.name,record.value,record.priority?("priority "+record.priority):""].filter(Boolean).join("\t")
