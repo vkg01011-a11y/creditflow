@@ -27,6 +27,8 @@ test("DNS setup exposes per-record status and copy actions", () => {
   assert.match(route, /Copy host/);
   assert.match(route, /Copy value/);
   assert.match(route, /Copy all DNS records/);
+  assert.match(route, /window\.setInterval/);
+  assert.match(route, /},60000\)/);
   assert.match(styles, /\.re-domain-record-status\.is-connected/);
 });
 
