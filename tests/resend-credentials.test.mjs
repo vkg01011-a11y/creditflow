@@ -20,6 +20,7 @@ const {
   ensureMerchantResendSendingKey,
   getMerchantResendSendingApiKey,
   hasMerchantResendSendingKey,
+  provisionPendingMerchantResendSendingKeys,
 } = await import(pathToFileURL(bundlePath).href);
 const { decryptResendApiKey } = await import("../app/domain/resend-api-credential.mjs");
 
@@ -109,4 +110,111 @@ test("verified merchant domain is provisioned once with a domain-scoped key stor
 
 after(async () => {
   await rm(bundlePath, { force: true });
+});
+
+
+test("worker provisions missing keys for verified merchants and excludes privacy-affected shops", async () => {
+  const previousManagementKey = process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
+  const previousEncryptionKey = process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY;
+  const originalFetch = globalThis.fetch;
+  const secret = Buffer.alloc(32, 41).toString("base64");
+  process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = "test-management-full-access-key";
+  process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY = secret;
+
+  const rows = new Map([
+    ["merchant-a.myshopify.com", {
+      shop: "merchant-a.myshopify.com",
+      resendDomainId: "domain_merchant_a",
+      resendDomainStatus: "verified",
+      resendSendingKeyStatus: null,
+      resendSendingApiKeyId: null,
+      resendSendingApiKeyDomainId: null,
+      resendSendingApiKeyCiphertext: null,
+      resendSendingApiKeyIv: null,
+      resendSendingApiKeyAuthTag: null,
+      resendSendingKeyProvisioningAt: null,
+      resendSendingKeyProvisioningToken: null,
+    }],
+    ["merchant-b.myshopify.com", {
+      shop: "merchant-b.myshopify.com",
+      resendDomainId: "domain_merchant_b",
+      resendDomainStatus: "verified",
+      resendSendingKeyStatus: null,
+      resendSendingApiKeyId: null,
+      resendSendingApiKeyDomainId: null,
+      resendSendingApiKeyCiphertext: null,
+      resendSendingApiKeyIv: null,
+      resendSendingApiKeyAuthTag: null,
+      resendSendingKeyProvisioningAt: null,
+      resendSendingKeyProvisioningToken: null,
+    }],
+  ]);
+  const requests = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const body = init.body ? JSON.parse(String(init.body)) : {};
+    requests.push({ url: String(input), body });
+    if (String(input) === "https://api.resend.com/api-keys" && init.method === "POST") {
+      return Response.json({
+        id: "api_key_" + body.domain_id,
+        token: "re_" + body.domain_id + "_scoped_sending_token_123456",
+      }, { status: 201 });
+    }
+    throw new Error("Unexpected Resend request.");
+  };
+
+  const db = {
+    emailNotificationSettings: {
+      findMany: async ({ where, take }) => {
+        const excluded = where.shop?.notIn ?? [];
+        return [...rows.values()]
+          .filter((row) => row.resendDomainStatus === "verified" && !excluded.includes(row.shop))
+          .slice(0, take)
+          .map((row) => ({ shop: row.shop, resendDomainId: row.resendDomainId }));
+      },
+      findUnique: async ({ where }) => {
+        const row = rows.get(where.shop);
+        return row ? { ...row } : null;
+      },
+      updateMany: async ({ where, data }) => {
+        const row = rows.get(where.shop);
+        if (!row || row.resendDomainId !== where.resendDomainId) return { count: 0 };
+        if (where.resendSendingKeyProvisioningToken &&
+            row.resendSendingKeyProvisioningToken !== where.resendSendingKeyProvisioningToken) {
+          return { count: 0 };
+        }
+        if (where.OR && row.resendSendingKeyStatus !== null) return { count: 0 };
+        rows.set(where.shop, { ...row, ...data });
+        return { count: 1 };
+      },
+    },
+  };
+
+  try {
+    const result = await provisionPendingMerchantResendSendingKeys(
+      db,
+      ["merchant-b.myshopify.com"],
+      5,
+    );
+    assert.deepEqual(result, {
+      scanned: 1,
+      provisioned: 1,
+      failed: 0,
+      blocked: null,
+    });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.domain_id, "domain_merchant_a");
+    assert.equal(rows.get("merchant-a.myshopify.com").resendSendingKeyStatus, "ACTIVE");
+    assert.equal(rows.get("merchant-a.myshopify.com").resendSendingApiKeyDomainId, "domain_merchant_a");
+    assert.notEqual(
+      rows.get("merchant-a.myshopify.com").resendSendingApiKeyCiphertext,
+      "re_domain_merchant_a_scoped_sending_token_123456",
+    );
+    assert.equal(rows.get("merchant-b.myshopify.com").resendSendingKeyStatus, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousManagementKey === undefined) delete process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
+    else process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = previousManagementKey;
+    if (previousEncryptionKey === undefined) delete process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY;
+    else process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY = previousEncryptionKey;
+  }
 });

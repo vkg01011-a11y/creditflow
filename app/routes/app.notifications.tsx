@@ -475,7 +475,11 @@ export default function NotificationsPage() {
                     </div>
                     <div className="re-domain-from"><span>Customer email will come from</span><strong>{emailDomain.senderEmail||("rewards@"+emailDomain.name)}</strong></div>
                     {emailDomain.status==="verified"?(
-                      <p className="re-domain-success">Your domain is authenticated. Custom reward emails can now use your brand&apos;s sender address.</p>
+                      {emailDomain.sendingKeyReady?(
+                        <p className="re-domain-success">Your domain and dedicated sending key are ready. Custom reward emails will use this store&apos;s own domain-restricted credential.</p>
+                      ):(
+                        <p className="re-hint">Your domain is verified, but its dedicated sending key is not ready yet. Pikmora provisions this securely in the background; custom delivery remains unavailable until setup completes.</p>
+                      )}
                     ):(
                       <>
                         <div className="re-domain-records-heading">

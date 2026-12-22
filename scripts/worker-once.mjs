@@ -71,6 +71,10 @@ try {
     notificationsSkipped: body?.notificationsSkipped ?? null,
     notificationsRetryPending: body?.notificationsRetryPending ?? null,
     notificationsFailed: body?.notificationsFailed ?? null,
+    resendKeysScanned: body?.resendKeysScanned ?? null,
+    resendKeysProvisioned: body?.resendKeysProvisioned ?? null,
+    resendKeysFailed: body?.resendKeysFailed ?? null,
+    resendKeyProvisioningBlocked: body?.resendKeyProvisioningBlocked ?? null,
   }));
 
   if (!response.ok || body?.success !== true) {

@@ -14,6 +14,7 @@ import { BILLING_REVIEW_MESSAGES, classifyUsageAtOccurrence, getBillingReviewMes
 import type { ShopifyFulfilledOrder } from "../services/fulfillment-reward.server";
 import { buildAutomationExecutionKey } from "../domain/automation-execution.mjs";
 import { processRefund, type NormalizedRefundPayload } from "../services/refund-reversal.server";
+import { provisionPendingMerchantResendSendingKeys } from "../services/resend-credentials.server";
 import {
   processCreditEmailNotification,
   queueExpiringCreditNotifications,
@@ -798,6 +799,25 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       ...new Set([...shopsBeingRedacted, ...shopsWithCustomerRedactions]),
     ];
 
+    let resendKeyProvisioning = {
+      scanned: 0,
+      provisioned: 0,
+      failed: 0,
+      blocked: null as string | null,
+    };
+    try {
+      resendKeyProvisioning = await provisionPendingMerchantResendSendingKeys(
+        db,
+        shopsWithPrivacyWork,
+        3,
+      );
+    } catch (error) {
+      resendKeyProvisioning.blocked = "PROVISIONING_SCAN_FAILED";
+      console.warn("[CreditFlow] Merchant Resend provisioning scan failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+
     try {
       await queueExpiringCreditNotifications(
         db,
@@ -905,6 +925,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       success: true,
       workerId,
       claimed: webhookJobs.length + privacyJobs.length + notificationJobs.length + billingUsageJobs.length,
+      resendKeysScanned: resendKeyProvisioning.scanned,
+      resendKeysProvisioned: resendKeyProvisioning.provisioned,
+      resendKeysFailed: resendKeyProvisioning.failed,
+      resendKeyProvisioningBlocked: resendKeyProvisioning.blocked,
       ...counts,
     });
   } catch (error) {

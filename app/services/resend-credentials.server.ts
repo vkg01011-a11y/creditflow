@@ -106,12 +106,15 @@ export async function ensureMerchantResendSendingKey(
       resendDomainStatus: "verified",
       OR: [
         { resendSendingKeyStatus: null },
-        { resendSendingKeyStatus: "FAILED" },
+        { resendSendingKeyStatus: "FAILED", resendSendingKeyProvisioningAt: { lt: staleBefore } },
+        { resendSendingKeyStatus: "FAILED", resendSendingKeyProvisioningAt: null },
         { resendSendingKeyStatus: "PROVISIONING", resendSendingKeyProvisioningAt: { lt: staleBefore } },
         { resendSendingKeyStatus: "PROVISIONING", resendSendingKeyProvisioningAt: null },
         { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyDomainId: { not: domainId } },
         { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyDomainId: null },
         { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyCiphertext: null },
+        { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyIv: null },
+        { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyAuthTag: null },
       ],
     },
     data: {
@@ -178,10 +181,77 @@ export async function ensureMerchantResendSendingKey(
       where: { shop, resendDomainId: domainId, resendSendingKeyProvisioningToken: claimToken },
       data: {
         resendSendingKeyStatus: "FAILED",
-        resendSendingKeyProvisioningAt: null,
+        resendSendingKeyProvisioningAt: new Date(),
         resendSendingKeyProvisioningToken: null,
       },
     }).catch(() => undefined);
     throw error;
   }
+}
+
+
+/**
+ * Backfills missing domain-scoped Resend credentials for verified merchants.
+ * Called by the existing authenticated worker; bounded batches and per-shop
+ * provisioning leases make it safe across overlapping worker invocations.
+ */
+export async function provisionPendingMerchantResendSendingKeys(
+  db: PrismaClient,
+  excludedShops: string[] = [],
+  requestedLimit = 3,
+): Promise<{ scanned: number; provisioned: number; failed: number; blocked: string | null }> {
+  const managementKey = process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY?.trim();
+  if (!managementKey) {
+    return { scanned: 0, provisioned: 0, failed: 0, blocked: "MISSING_MANAGEMENT_KEY" };
+  }
+
+  try {
+    validateResendCredentialEncryptionKey(process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY);
+  } catch {
+    return { scanned: 0, provisioned: 0, failed: 0, blocked: "INVALID_ENCRYPTION_KEY" };
+  }
+
+  const numericLimit = Number(requestedLimit);
+  const limit = Number.isInteger(numericLimit)
+    ? Math.min(5, Math.max(1, numericLimit))
+    : 3;
+  const staleBefore = new Date(Date.now() - PROVISIONING_STALE_MS);
+  const candidates = await db.emailNotificationSettings.findMany({
+    where: {
+      resendDomainStatus: "verified",
+      resendDomainId: { not: null },
+      ...(excludedShops.length ? { shop: { notIn: excludedShops } } : {}),
+      OR: [
+        { resendSendingKeyStatus: null },
+        { resendSendingKeyStatus: "FAILED", resendSendingKeyProvisioningAt: { lt: staleBefore } },
+        { resendSendingKeyStatus: "FAILED", resendSendingKeyProvisioningAt: null },
+        { resendSendingKeyStatus: "PROVISIONING", resendSendingKeyProvisioningAt: { lt: staleBefore } },
+        { resendSendingKeyStatus: "PROVISIONING", resendSendingKeyProvisioningAt: null },
+        { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyDomainId: null },
+        { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyCiphertext: null },
+        { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyIv: null },
+        { resendSendingKeyStatus: "ACTIVE", resendSendingApiKeyAuthTag: null },
+      ],
+    },
+    orderBy: { updatedAt: "asc" },
+    take: limit,
+    select: { shop: true, resendDomainId: true },
+  });
+
+  let provisioned = 0;
+  let failed = 0;
+  await Promise.all(candidates.map(async (candidate) => {
+    if (!candidate.resendDomainId) return;
+    try {
+      await ensureMerchantResendSendingKey(db, candidate.shop, candidate.resendDomainId);
+      provisioned += 1;
+    } catch (error) {
+      failed += 1;
+      console.warn("[CreditFlow] Merchant Resend key provisioning failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }));
+
+  return { scanned: candidates.length, provisioned, failed, blocked: null };
 }
