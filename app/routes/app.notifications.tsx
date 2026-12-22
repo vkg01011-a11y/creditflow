@@ -178,7 +178,7 @@ export const action = async ({request}: ActionFunctionArgs) => {
     const reversalEmailEnabled=form.get("reversalEmailEnabled")==="true";
     const issuedEmailMode=String(form.get("issuedEmailMode")??"");
     if(issuedEmailMode!=="SHOPIFY_NATIVE"&&issuedEmailMode!=="CREDITFLOW_CUSTOM") {
-      throw new Error("Choose Shopify default email or Custom branded email.");
+      throw new Error("Choose Default store email or Custom email.");
     }
     const expiryReminderEnabled=form.get("expiryReminderEnabled")==="true";
     const days=normalizeExpiryReminderDays(form.getAll("expiryReminderDays").map(Number));
@@ -208,7 +208,7 @@ export const action = async ({request}: ActionFunctionArgs) => {
         typeof existingDomain.resendDomainName === "string" &&
         existingDomain.senderEmail.toLowerCase().endsWith("@" + existingDomain.resendDomainName.toLowerCase());
       if(!process.env.RESEND_API_KEY||!verifiedMerchantSender) {
-        throw new Error("To use your own email domain, connect it above and finish DNS verification first. Otherwise choose Shopify notifications.");
+        throw new Error("To start Custom email delivery, connect your domain and finish DNS verification first. You can keep using Default store email until then.");
       }
     }
 
@@ -276,6 +276,17 @@ function MessageField({label,value,onChange,maxLength,hint,name}:{
   </label>;
 }
 
+function DnsCopyButton({value,label="Copy"}:{value:string;label?:string}) {
+  const [copied,setCopied]=useState(false);
+  return <button type="button" className="re-copy-button"
+    onClick={async()=>{
+      try { await navigator.clipboard.writeText(value); setCopied(true); }
+      catch { setCopied(false); }
+    }}>
+    {copied?"Copied":label}
+  </button>;
+}
+
 export default function NotificationsPage() {
   const data=useLoaderData<typeof loader>();
   const fetcher=useFetcher<ActionResponse>();
@@ -301,6 +312,10 @@ export default function NotificationsPage() {
   const dirty=JSON.stringify(settings)!==JSON.stringify(savedSettings);
   const saving=fetcher.state!=="idle";
   const custom=settings.issuedEmailMode==="CREDITFLOW_CUSTOM";
+  const verifiedDnsCount=emailDomain?.records.filter(record=>record.status.toLowerCase()==="verified").length??0;
+  const dnsRecordsText=emailDomain?.records.map(record=>
+    [record.type,record.name,record.value,record.priority?("priority "+record.priority):""].filter(Boolean).join("\t")
+  ).join("\n")??"";
   const fields=TEMPLATE_FIELDS[templateType];
   const preview=useMemo(()=>({
     subject:replacePreviewTokens(String(settings[fields.subject]),PREVIEW_VALUES),
@@ -318,10 +333,10 @@ export default function NotificationsPage() {
       ? ["{{ shop_name }}","{{ customer_first_name }}","{{ remaining_amount }}","{{ expiry_date }}"]
       : ["{{ shop_name }}","{{ customer_first_name }}","{{ reversed_amount }}","{{ refund_reference }}"];
   const nativeNote=templateType==="issued"
-    ? "Shopify sends its standard store-credit issued email. Edit its template in Shopify Admin → Settings → Notifications."
+    ? "Your store's default store-credit notification is sent. Edit its wording in your store's notification settings."
     : templateType==="expiry"
-      ? "Shopify does not provide an equivalent expiry reminder through this store-credit API. Switch to Custom branded email to configure reminders."
-      : "Shopify's store-credit debit API has no native customer-notification switch. Switch to Custom branded email to send refund adjustment messages.";
+      ? "Default store notifications do not include an equivalent expiry reminder. Switch to Custom email to configure reminders."
+      : "The default store-credit debit flow has no built-in customer notification. Switch to Custom email to send refund adjustment messages.";
 
   return (
     <s-page heading="Reward Emails">
@@ -347,16 +362,7 @@ export default function NotificationsPage() {
 
         <div className="re-layout">
           <section className="re-config" aria-label="Email configuration">
-            <fetcher.Form method="post" className="re-form">
-              <input type="hidden" name="emailNotificationsEnabled" value={String(settings.emailNotificationsEnabled)}/>
-              <input type="hidden" name="issuedEmailEnabled" value={String(settings.issuedEmailEnabled)}/>
-              <input type="hidden" name="reversalEmailEnabled" value={String(settings.reversalEmailEnabled)}/>
-              <input type="hidden" name="senderName" value={settings.senderName}/>
-              <input type="hidden" name="replyToEmail" value={settings.replyToEmail}/>
-              <input type="hidden" name="logoUrl" value={settings.logoUrl}/>
-              <input type="hidden" name="accentColor" value={settings.accentColor}/>
-              <input type="hidden" name="footerText" value={settings.footerText}/>
-
+            <div className="re-form">
               <section className="re-section">
                 <div className="re-top-toggle">
                   <div><h3>Send reward emails</h3><p>Automatically email customers when they receive store credit.</p></div>
@@ -368,21 +374,127 @@ export default function NotificationsPage() {
                 </div>
               </section>
 
-              <section className="re-section">
+              <section className="re-section re-mode-section">
                 <label className="re-field"><span>How should reward emails be sent?</span>
-                  <select name="issuedEmailMode" value={settings.issuedEmailMode}
+                  <select value={settings.issuedEmailMode}
                     onChange={event=>update("issuedEmailMode",event.currentTarget.value as EmailMode)}>
-                    <option value="SHOPIFY_NATIVE">Use Shopify notifications (recommended)</option>
-                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Use my own email domain</option>
+                    <option value="CREDITFLOW_CUSTOM" disabled={!data.customEmailEntitled}>Custom email (Recommended)</option>
+                    <option value="SHOPIFY_NATIVE">Default store email</option>
                   </select>
                 </label>
                 <div className="re-mode-note"><span className="re-info-icon" aria-hidden="true">i</span>
-                  <span>{settings.issuedEmailMode==="CREDITFLOW_CUSTOM"
-                    ? "Your own sender address is used after your domain is verified. Until then, Shopify's standard credit email remains the fallback."
-                    : "No setup needed. Shopify sends the standard store-credit email from your store's notification settings. Expiry and refund emails that Shopify does not support stay off."}</span>
+                  <span>{custom
+                    ? "Send from your brand's own address. A consistent sender helps customers recognise your rewards and builds trust. Authenticate your domain below before custom delivery starts."
+                    : "Use your store's default store-credit notification. No domain setup is needed. You can switch to Custom email at any time."}</span>
                 </div>
                 {!settings.emailNotificationsEnabled?<p className="re-hint">Email notifications are paused. Your selected mode and saved templates are retained.</p>:null}
               </section>
+            </div>
+
+            {custom?(
+              <section className="re-section re-domain-setup" aria-label="Domain authentication">
+                <div className="re-section-heading">
+                  <div><h3>Authenticate your domain</h3><p>Send custom reward emails from your brand to help customers recognise your messages and trust your store.</p></div>
+                </div>
+                {domainFetcher.data?.error?<div className="re-alert re-alert--error" role="alert">{domainFetcher.data.error}</div>:null}
+                {domainFetcher.data?.message?<div className="re-alert re-alert--success" role="status">{domainFetcher.data.message}</div>:null}
+                {emailDomain?(
+                  <div className="re-domain-card">
+                    <div className="re-domain-summary">
+                      <div>
+                        <strong>{emailDomain.name}</strong>
+                        <p className="re-hint">Sending subdomain</p>
+                      </div>
+                      <span className={"re-domain-status"+(emailDomain.status==="verified"?" re-domain-status--verified":"")}>
+                        {emailDomain.status==="verified"?"Connected":"Pending"}
+                      </span>
+                    </div>
+                    <div className="re-domain-progress">
+                      <div><strong>{emailDomain.status==="verified"?"Domain connected":"DNS connection progress"}</strong>
+                        <span>{verifiedDnsCount} of {emailDomain.records.length} records connected</span></div>
+                      <div className="re-domain-progress-track"><span style={{width:(emailDomain.records.length?verifiedDnsCount/emailDomain.records.length*100:0)+"%"}}/></div>
+                    </div>
+                    <div className="re-domain-from"><span>Customer email will come from</span><strong>{emailDomain.senderEmail||("rewards@"+emailDomain.name)}</strong></div>
+                    {emailDomain.status==="verified"?(
+                      <p className="re-domain-success">Your domain is authenticated. Custom reward emails can now use your brand's sender address.</p>
+                    ):(
+                      <>
+                        <div className="re-domain-step-heading"><span>Step 1</span><strong>Add these DNS records</strong></div>
+                        <p className="re-hint">Open your domain provider's DNS settings and add each record below. Existing website and mailbox records should remain unchanged.</p>
+                        <div className="re-domain-records">
+                          {emailDomain.records.map((record,index)=>{
+                            const recordState=record.status.toLowerCase();
+                            const connected=recordState==="verified";
+                            const needsAttention=["failed","temporary_failure","not_found"].includes(recordState);
+                            return (
+                              <article className="re-domain-record" key={record.record+"-"+record.name+"-"+index}>
+                                <div className="re-domain-record-heading">
+                                  <strong>{record.record||record.type||"DNS record"}</strong>
+                                  <span className={"re-domain-record-status"+(connected?" is-connected":needsAttention?" is-error":"")}>
+                                    {connected?"Connected":needsAttention?"Needs attention":"Pending"}
+                                  </span>
+                                </div>
+                                <div className="re-domain-record-meta">{record.type||"DNS"}{record.ttl?" · TTL "+record.ttl:""}{record.priority?" · Priority "+record.priority:""}</div>
+                                <div className="re-domain-copy-row"><div><small>Host / Name</small><code>{record.name||"@"}</code></div><DnsCopyButton value={record.name||"@"} label="Copy host"/></div>
+                                <div className="re-domain-copy-row"><div><small>Value</small><code>{record.value||"—"}</code></div><DnsCopyButton value={record.value} label="Copy value"/></div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                        <div className="re-domain-tools">
+                          <DnsCopyButton value={dnsRecordsText} label="Copy all DNS records"/>
+                          <button type="button" className="re-button" disabled title="Automatic DNS changes require a secure connection to your DNS provider, which is not available yet.">Auto setup · Coming soon</button>
+                        </div>
+                        <p className="re-hint">Automatic setup needs a secure connection to your domain provider. Until that integration is available, copy the records above into your DNS settings. Never share your domain or mailbox password.</p>
+                      </>
+                    )}
+                    <domainFetcher.Form method="post" action="/api/email-domain" className="re-domain-actions">
+                      {emailDomain.status==="verified"?(
+                        <>
+                          <label className="re-field"><span>Sender address name</span>
+                            <input name="senderLocalPart" defaultValue={emailDomain.senderEmail.split("@")[0]||"rewards"} maxLength={64}/>
+                          </label>
+                          <button type="submit" name="intent" value="save-sender" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"}>Save sender address</button>
+                        </>
+                      ):(
+                        <button type="submit" name="intent" value="verify" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"}>
+                          {domainFetcher.state!=="idle"?"Checking…":"Check DNS connection"}
+                        </button>
+                      )}
+                      <button type="submit" name="intent" value="refresh" className="re-button" disabled={domainFetcher.state!=="idle"}>Refresh status</button>
+                    </domainFetcher.Form>
+                  </div>
+                ):(
+                  <div className="re-domain-card">
+                    <div className="re-domain-step-heading"><span>Step 1</span><strong>Choose your sending subdomain</strong></div>
+                    <p className="re-hint">Use a dedicated subdomain such as <strong>mail.yourstore.com</strong>. Your website and existing mailbox setup stay separate.</p>
+                    <domainFetcher.Form method="post" action="/api/email-domain" className="re-domain-form">
+                      <label className="re-field"><span>Sending subdomain</span>
+                        <input name="domain" type="text" maxLength={253} required placeholder="mail.yourstore.com"/>
+                      </label>
+                      <label className="re-field"><span>Sender address name</span>
+                        <input name="senderLocalPart" type="text" maxLength={64} defaultValue="rewards" required/>
+                      </label>
+                      <button type="submit" name="intent" value="create" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"||!data.customEmailEntitled}>
+                        {domainFetcher.state!=="idle"?"Preparing…":"Generate DNS setup"}
+                      </button>
+                    </domainFetcher.Form>
+                    {!data.customEmailEntitled?<p className="re-hint">An eligible paid plan is required to connect a sending domain.</p>:null}
+                  </div>
+                )}
+              </section>
+            ):null}
+
+            <fetcher.Form method="post" className="re-form">
+              <input type="hidden" name="emailNotificationsEnabled" value={String(settings.emailNotificationsEnabled)}/>
+              <input type="hidden" name="issuedEmailEnabled" value={String(settings.issuedEmailEnabled)}/>
+              <input type="hidden" name="issuedEmailMode" value={settings.issuedEmailMode}/>
+              <input type="hidden" name="reversalEmailEnabled" value={String(settings.reversalEmailEnabled)}/>
+              <input type="hidden" name="senderName" value={settings.senderName}/>
+              <input type="hidden" name="replyToEmail" value={settings.replyToEmail}/>
+              <input type="hidden" name="logoUrl" value={settings.logoUrl}/>
+              <input type="hidden" name="accentColor" value={settings.accentColor}/>
+              <input type="hidden" name="footerText" value={settings.footerText}/>
 
               <section className="re-section">
                 <div className="re-section-heading"><div><h3>Automated email preferences</h3><p>Choose which customer emails your store sends automatically.</p></div></div>
@@ -506,72 +618,6 @@ export default function NotificationsPage() {
                 </div>
               </div>
             </fetcher.Form>
-
-            {custom?(
-              <section className="re-section" aria-label="Sending domain">
-                <div className="re-section-heading">
-                  <div><h3>Send from your domain</h3><p>Use your store&apos;s own email address for reward notifications.</p></div>
-                </div>
-                {domainFetcher.data?.error?<div className="re-alert re-alert--error" role="alert">{domainFetcher.data.error}</div>:null}
-                {domainFetcher.data?.message?<div className="re-alert re-alert--success" role="status">{domainFetcher.data.message}</div>:null}
-                {emailDomain?(
-                  <div className="re-domain-card">
-                    <div className="re-domain-summary">
-                      <div><strong>{emailDomain.name}</strong><p className="re-hint">Sending domain</p></div>
-                      <span className={"re-domain-status"+(emailDomain.status==="verified"?" re-domain-status--verified":"")}>{emailDomain.status.replaceAll("_"," ")}</span>
-                    </div>
-                    <p className="re-hint">{emailDomain.status==="verified"
-                      ? "Your custom reward emails can now use the sender address below."
-                      : "Add the DNS records at your domain provider. Pikmora will keep using its configured sender until this domain is verified."}</p>
-                    <div className="re-domain-from"><span>Sender address</span><strong>{emailDomain.senderEmail||("rewards@"+emailDomain.name)}</strong></div>
-                    {emailDomain.records.length>0?(
-                      <div className="re-domain-records">
-                        <strong>DNS records to add</strong>
-                        <p className="re-hint">Copy each record exactly into your domain provider&apos;s DNS settings. Do not remove existing website or mailbox records.</p>
-                        {emailDomain.records.map((record,index)=>(
-                          <div className="re-domain-record" key={record.record+"-"+record.name+"-"+index}>
-                            <span>{record.record||record.type||"DNS"}{record.status?" · "+record.status:""}</span>
-                            <small>Type: {record.type||"—"}{record.ttl?" · TTL: "+record.ttl:""}{record.priority?" · Priority: "+record.priority:""}</small>
-                            <code>{record.name||"—"}</code>
-                            <code>{record.value||"—"}</code>
-                          </div>
-                        ))}
-                      </div>
-                    ):null}
-                    <domainFetcher.Form method="post" action="/api/email-domain" className="re-domain-actions">
-                      {emailDomain.status==="verified"?(
-                        <>
-                          <label className="re-field"><span>Sender address name</span>
-                            <input name="senderLocalPart" defaultValue={emailDomain.senderEmail.split("@")[0]||"rewards"} maxLength={64}/>
-                          </label>
-                          <button type="submit" name="intent" value="save-sender" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"}>Save sender address</button>
-                        </>
-                      ):(
-                        <button type="submit" name="intent" value="verify" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"}>{domainFetcher.state!=="idle"?"Checking…":"Verify DNS records"}</button>
-                      )}
-                      <button type="submit" name="intent" value="refresh" className="re-button" disabled={domainFetcher.state!=="idle"}>Refresh status</button>
-                    </domainFetcher.Form>
-                  </div>
-                ):(
-                  <div className="re-domain-card">
-                    <p className="re-hint">We recommend a dedicated subdomain such as <strong>mail.yourstore.com</strong>. This keeps your existing website and business email setup separate.</p>
-                    <domainFetcher.Form method="post" action="/api/email-domain" className="re-domain-form">
-                      <label className="re-field"><span>Sending domain</span>
-                        <input name="domain" type="text" maxLength={253} required placeholder="mail.yourstore.com"/>
-                      </label>
-                      <label className="re-field"><span>Sender address name</span>
-                        <input name="senderLocalPart" type="text" maxLength={64} defaultValue="rewards" required/>
-                      </label>
-                      <button type="submit" name="intent" value="create" className="re-button re-button--primary" disabled={domainFetcher.state!=="idle"||!data.customEmailEntitled}>
-                        {domainFetcher.state!=="idle"?"Connecting…":"Connect domain"}
-                      </button>
-                    </domainFetcher.Form>
-                    {!data.customEmailEntitled?<p className="re-hint">An eligible paid plan is required to connect a sending domain.</p>:null}
-                    <p className="re-hint">You only need access to your domain&apos;s DNS settings. Do not enter your mailbox password.</p>
-                  </div>
-                )}
-              </section>
-            ):null}
 
             <details className="re-test">
               <summary>Send a test email</summary>
