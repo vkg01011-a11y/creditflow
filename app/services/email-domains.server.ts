@@ -183,3 +183,93 @@ export async function revokeResendSendingApiKey(id: string): Promise<void> {
   }
   await resendRequest("/api-keys/" + encodeURIComponent(id), "DELETE");
 }
+
+
+export type ResendDomainQuotaPlan = "free" | "pro" | "scale" | "custom";
+
+export type ResendDomainQuotaSummary = {
+  plan: ResendDomainQuotaPlan;
+  used: number;
+  limit: number;
+  remaining: number;
+  isAtLimit: boolean;
+  usagePercent: number;
+};
+
+const RESEND_DOMAIN_PLAN_LIMITS: Record<Exclude<ResendDomainQuotaPlan, "custom">, number> = {
+  free: 3,
+  pro: 10,
+  scale: 1000,
+};
+
+/**
+ * The Resend account plan cannot be read from the public domains API.
+ * Keep one platform-wide plan setting in Render; RESEND_DOMAIN_LIMIT can
+ * override the tier default for a negotiated/custom quota or a domain add-on.
+ */
+function getResendDomainQuotaConfig(): { plan: ResendDomainQuotaPlan; limit: number } {
+  const rawPlan = (process.env.RESEND_DOMAIN_PLAN || "free").trim().toLowerCase();
+  if (!["free", "pro", "scale", "custom"].includes(rawPlan)) {
+    throw new Error("RESEND_DOMAIN_PLAN must be free, pro, scale, or custom.");
+  }
+  const plan = rawPlan as ResendDomainQuotaPlan;
+  const rawLimit = process.env.RESEND_DOMAIN_LIMIT?.trim();
+  let limit: number;
+  if (rawLimit) {
+    limit = Number(rawLimit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100000) {
+      throw new Error("RESEND_DOMAIN_LIMIT must be a whole number between 1 and 100000.");
+    }
+  } else if (plan === "custom") {
+    throw new Error("RESEND_DOMAIN_LIMIT is required when RESEND_DOMAIN_PLAN=custom.");
+  } else {
+    limit = RESEND_DOMAIN_PLAN_LIMITS[plan];
+  }
+  return { plan, limit };
+}
+
+/**
+ * Counts every domain in Pikmora's connected Resend team, including domains
+ * created outside Pikmora. The account list endpoint is paginated, so read all
+ * pages before allowing a new domain. Resend itself remains the final guard
+ * against concurrent requests arriving at the same time.
+ */
+export async function getResendDomainQuotaSummary(): Promise<ResendDomainQuotaSummary> {
+  const config = getResendDomainQuotaConfig();
+  let used = 0;
+  let after: string | null = null;
+  let pageCount = 0;
+
+  do {
+    const query = new URLSearchParams({ limit: "100" });
+    if (after) query.set("after", after);
+    const payload = await resendRequest("/domains?" + query.toString(), "GET");
+    const page = unwrapData(payload);
+    if (!Array.isArray(page.data)) {
+      throw new Error("Resend returned an invalid domain-capacity response. Please retry.");
+    }
+
+    used += page.data.length;
+    const hasMore = page.has_more === true || page.hasMore === true;
+    if (!hasMore) break;
+
+    const lastDomain = page.data[page.data.length - 1];
+    if (!isRecord(lastDomain) || typeof lastDomain.id !== "string" || !lastDomain.id) {
+      throw new Error("Resend returned an incomplete domain-capacity page. Please retry.");
+    }
+    after = lastDomain.id;
+    pageCount += 1;
+    if (pageCount >= 100) {
+      throw new Error("Resend returned too many domain pages to verify capacity safely.");
+    }
+  } while (true);
+
+  return {
+    plan: config.plan,
+    used,
+    limit: config.limit,
+    remaining: Math.max(0, config.limit - used),
+    isAtLimit: used >= config.limit,
+    usagePercent: Math.min(100, Math.round((used / config.limit) * 100)),
+  };
+}

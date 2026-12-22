@@ -24,17 +24,38 @@ const {
   normalizeSendingDomain,
   verifyResendSendingDomain,
   createResendSendingApiKey,
+  getResendDomainQuotaSummary,
   revokeResendSendingApiKey,
 } = await import(pathToFileURL(bundlePath).href);
 
 async function withProvider(callback) {
   const previousKey = process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
+  const previousPlan = process.env.RESEND_DOMAIN_PLAN;
+  const previousLimit = process.env.RESEND_DOMAIN_LIMIT;
   const originalFetch = globalThis.fetch;
   const requests = [];
   process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = "test-resend-domain-key";
   globalThis.fetch = async (input, init = {}) => {
     requests.push({ url: String(input), method: init.method, headers: init.headers, body: init.body ? JSON.parse(String(init.body)) : null });
     const url = String(input);
+    if (url.startsWith("https://api.resend.com/domains?") && init.method === "GET") {
+      const query = new URL(url).searchParams;
+      if (query.get("after") === "domain_page_2") {
+        return Response.json({
+          object: "list",
+          has_more: false,
+          data: [{ id: "domain_page_3", name: "mail.three.example.com", status: "verified" }],
+        });
+      }
+      return Response.json({
+        object: "list",
+        has_more: true,
+        data: [
+          { id: "domain_page_1", name: "mail.one.example.com", status: "verified" },
+          { id: "domain_page_2", name: "mail.two.example.com", status: "pending" },
+        ],
+      });
+    }
     if (url.endsWith("/domains") && init.method === "POST") {
       return Response.json({ id: "domain_test123", name: "mail.example.com", status: "pending", records: [
         { record: "DKIM", type: "TXT", name: "resend._domainkey.mail.example.com", value: "key-material", status: "not_started" },
@@ -59,6 +80,10 @@ async function withProvider(callback) {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
     else process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = previousKey;
+    if (previousPlan === undefined) delete process.env.RESEND_DOMAIN_PLAN;
+    else process.env.RESEND_DOMAIN_PLAN = previousPlan;
+    if (previousLimit === undefined) delete process.env.RESEND_DOMAIN_LIMIT;
+    else process.env.RESEND_DOMAIN_LIMIT = previousLimit;
   }
 }
 
@@ -95,6 +120,57 @@ test("verifies and refreshes provider domain status", async () => {
     assert.equal(requests[0].url, "https://api.resend.com/domains/domain_test123/verify");
     assert.equal(requests[1].url, "https://api.resend.com/domains/domain_test123");
   });
+});
+
+test("counts every Resend account domain across paginated results using the configured Pro quota", async () => {
+  const previousPlan = process.env.RESEND_DOMAIN_PLAN;
+  const previousLimit = process.env.RESEND_DOMAIN_LIMIT;
+  process.env.RESEND_DOMAIN_PLAN = "pro";
+  delete process.env.RESEND_DOMAIN_LIMIT;
+  try {
+    await withProvider(async (requests) => {
+      const quota = await getResendDomainQuotaSummary();
+      assert.deepEqual(quota, {
+        plan: "pro",
+        used: 3,
+        limit: 10,
+        remaining: 7,
+        isAtLimit: false,
+        usagePercent: 30,
+      });
+      assert.equal(requests.filter((request) => request.method === "GET").length, 2);
+      assert.equal(requests[0].url, "https://api.resend.com/domains?limit=100");
+      assert.equal(requests[1].url, "https://api.resend.com/domains?limit=100&after=domain_page_2");
+    });
+  } finally {
+    if (previousPlan === undefined) delete process.env.RESEND_DOMAIN_PLAN;
+    else process.env.RESEND_DOMAIN_PLAN = previousPlan;
+    if (previousLimit === undefined) delete process.env.RESEND_DOMAIN_LIMIT;
+    else process.env.RESEND_DOMAIN_LIMIT = previousLimit;
+  }
+});
+
+test("supports a centrally configured domain add-on override and reports a full allocation", async () => {
+  const previousPlan = process.env.RESEND_DOMAIN_PLAN;
+  const previousLimit = process.env.RESEND_DOMAIN_LIMIT;
+  process.env.RESEND_DOMAIN_PLAN = "free";
+  process.env.RESEND_DOMAIN_LIMIT = "2";
+  try {
+    await withProvider(async () => {
+      const quota = await getResendDomainQuotaSummary();
+      assert.equal(quota.plan, "free");
+      assert.equal(quota.used, 3);
+      assert.equal(quota.limit, 2);
+      assert.equal(quota.remaining, 0);
+      assert.equal(quota.isAtLimit, true);
+      assert.equal(quota.usagePercent, 100);
+    });
+  } finally {
+    if (previousPlan === undefined) delete process.env.RESEND_DOMAIN_PLAN;
+    else process.env.RESEND_DOMAIN_PLAN = previousPlan;
+    if (previousLimit === undefined) delete process.env.RESEND_DOMAIN_LIMIT;
+    else process.env.RESEND_DOMAIN_LIMIT = previousLimit;
+  }
 });
 
 test.after(async () => {

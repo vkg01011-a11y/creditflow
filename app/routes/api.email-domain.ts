@@ -21,6 +21,7 @@ import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billi
 import {
   buildSenderEmail,
   createResendSendingDomain,
+  getResendDomainQuotaSummary,
   getResendSendingDomain,
   normalizeSenderLocalPart,
   normalizeSendingDomain,
@@ -267,6 +268,23 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       });
       if (usedByAnotherStore) {
         return Response.json({ error: "This sending domain is already connected to another store in Pikmora." }, { status: 409 });
+      }
+
+      let domainQuota;
+      try {
+        domainQuota = await getResendDomainQuotaSummary();
+      } catch (quotaError) {
+        console.error("[Pikmora] Unable to verify shared Resend domain capacity", {
+          errorName: quotaError instanceof Error ? quotaError.name : "UnknownError",
+        });
+        return Response.json({
+          error: "Pikmora could not verify its current email-domain capacity. Please try again shortly; no domain or DNS records have been created.",
+        }, { status: 503 });
+      }
+      if (domainQuota.isAtLimit) {
+        return Response.json({
+          error: "Pikmora has reached its current shared email-domain capacity. Please contact Pikmora support before trying again; no domain or DNS records have been created.",
+        }, { status: 409 });
       }
 
       const providerDomain = await createResendSendingDomain(domainName);

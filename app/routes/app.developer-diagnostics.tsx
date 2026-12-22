@@ -2,6 +2,7 @@ import { useLoaderData } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
 import { readClientBuildVerification } from "../services/build-info.server";
+import { getResendDomainQuotaSummary } from "../services/email-domains.server";
 
 const STAGING_SERVICE_ID = "srv-dc2k6dd9fdbs73fuf0d0";
 
@@ -16,6 +17,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const serverCommit = process.env.RENDER_GIT_COMMIT || "unknown";
   const frontendCommit = verification?.commit || __APP_BUILD_COMMIT__ || "unknown";
   const verified = verification?.verified === true && verification.commit === frontendCommit && frontendCommit !== "unknown";
+  let resendDomainQuota = null;
+  let resendDomainQuotaError = null;
+  try {
+    resendDomainQuota = await getResendDomainQuotaSummary();
+  } catch (error) {
+    resendDomainQuotaError = error instanceof Error ? error.message : "Resend domain usage is unavailable.";
+  }
   return {
     service: process.env.RENDER_SERVICE_NAME || "creditflow-staging-web",
     branch: process.env.RENDER_GIT_BRANCH || "unknown",
@@ -24,6 +32,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     verified,
     matches: verified && frontendCommit === serverCommit,
     verificationTime: verification?.verifiedAt || null,
+    resendDomainQuota,
+    resendDomainQuotaError,
   };
 }
 
@@ -49,6 +59,30 @@ export default function DeveloperDiagnostics() {
               <s-badge tone={data.verified ? "success" : "warning"}>{data.verified ? "Frontend bundle verified" : "Frontend bundle not verified"}</s-badge>
               <s-badge tone={data.matches ? "success" : "warning"}>{data.matches ? "Frontend and server match" : "Frontend and server differ"}</s-badge>
               {data.verificationTime ? <s-paragraph>Verified at {data.verificationTime}</s-paragraph> : null}
+            </s-stack>
+          </s-box>
+        </s-section>
+        <s-section heading="Shared Resend domain quota">
+          <s-box padding="base" border="base" borderRadius="base">
+            <s-stack direction="block">
+              {data.resendDomainQuota ? (
+                <>
+                  <s-text type="strong">Configured Resend plan: {data.resendDomainQuota.plan.toUpperCase()}</s-text>
+                  <s-paragraph>Domains in the connected Resend account: {data.resendDomainQuota.used} / {data.resendDomainQuota.limit}</s-paragraph>
+                  <s-paragraph>{data.resendDomainQuota.remaining} domain slot(s) remaining.</s-paragraph>
+                  <s-badge tone={data.resendDomainQuota.isAtLimit ? "warning" : "success"}>
+                    {data.resendDomainQuota.isAtLimit ? "Domain capacity reached" : data.resendDomainQuota.usagePercent >= 80 ? "Approaching domain limit" : "Capacity available"}
+                  </s-badge>
+                </>
+              ) : (
+                <>
+                  <s-badge tone="warning">Usage unavailable</s-badge>
+                  <s-paragraph>{data.resendDomainQuotaError || "Resend domain usage could not be retrieved."}</s-paragraph>
+                </>
+              )}
+              <s-paragraph>
+                The plan is configured centrally with RESEND_DOMAIN_PLAN on the staging web service. Set it to free, pro, or scale after upgrading the connected Resend account. RESEND_DOMAIN_LIMIT can override the tier limit for a custom quota or domain add-on. This count includes domains registered outside Pikmora.
+              </s-paragraph>
             </s-stack>
           </s-box>
         </s-section>
