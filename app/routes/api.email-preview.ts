@@ -3,7 +3,7 @@ import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { getShopMetadata } from "../services/merchant.server";
 import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billing.server";
-import { sendCreditEmailPreview } from "../services/email-notifications.server";
+import { safeEmailError, sendCreditEmailPreview } from "../services/email-notifications.server";
 import { authenticate } from "../shopify.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -45,7 +45,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     typeof settings.senderEmail === "string" &&
     typeof settings.resendDomainName === "string" &&
     settings.senderEmail.toLowerCase().endsWith("@" + settings.resendDomainName.toLowerCase());
-  if (!process.env.RESEND_API_KEY || (!process.env.CREDITFLOW_EMAIL_FROM && !verifiedMerchantSender)) {
+  if (!process.env.RESEND_API_KEY || !verifiedMerchantSender) {
     return Response.json({ error: "Branded email delivery needs a verified sending domain or Pikmora's configured sender." }, { status: 503 });
   }
 
@@ -74,11 +74,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
     return Response.json({ message: "Resend accepted the preview request. Check the test inbox and spam folder." });
   } catch (error) {
+    const providerMessage = safeEmailError(error);
     console.error("[CreditFlow] Test email preview failed", {
       shop,
       type,
       errorName: error instanceof Error ? error.name : "UnknownError",
+      providerMessage,
     });
-    return Response.json({ error: "The email provider could not accept this preview. Check the sender configuration and try again." }, { status: 502 });
+    const lower = providerMessage.toLowerCase();
+    const message = /only send testing emails to your own email address/.test(lower)
+      ? "Resend is still using its restricted test sender. Verify this exact sending domain in the same Resend account as Pikmora's sending API key before sending to other inboxes."
+      : /domain.{0,40}not verified|not verified.{0,40}domain/.test(lower)
+        ? "Resend does not recognise this sending domain as verified for Pikmora's current sending API key. Check that the sender domain and API key belong to the same Resend account."
+        : providerMessage && providerMessage !== "Email delivery failed."
+          ? "The email provider rejected the preview: " + providerMessage
+          : "Pikmora could not send the preview. Check the sending domain, API key and recipient address.";
+    return Response.json({ error: message }, { status: 502 });
   }
 };
