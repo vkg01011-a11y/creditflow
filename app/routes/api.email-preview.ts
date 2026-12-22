@@ -4,6 +4,10 @@ import db from "../db.server";
 import { getShopMetadata } from "../services/merchant.server";
 import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billing.server";
 import { safeEmailError, sendCreditEmailPreview } from "../services/email-notifications.server";
+import {
+  ensureMerchantResendSendingKey,
+  hasMerchantResendSendingKey,
+} from "../services/resend-credentials.server";
 import { authenticate } from "../shopify.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -37,7 +41,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (!billing.emailEntitled && !developerEmailTestAccess) {
     return Response.json({ error: "Branded email previews can be sent on Professional and Business plans." }, { status: 403 });
   }
-  const settings = await db.emailNotificationSettings.findUnique({ where: { shop } });
+  let settings = await db.emailNotificationSettings.findUnique({ where: { shop } });
   if (!settings) {
     return Response.json({ error: "Save your email design before sending a preview." }, { status: 409 });
   }
@@ -45,11 +49,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     typeof settings.senderEmail === "string" &&
     typeof settings.resendDomainName === "string" &&
     settings.senderEmail.toLowerCase().endsWith("@" + settings.resendDomainName.toLowerCase());
-  if (!process.env.RESEND_API_KEY || !verifiedMerchantSender) {
-    return Response.json({ error: "Custom email test sending requires an authenticated sending domain and a configured Resend API key." }, { status: 503 });
+  if (!verifiedMerchantSender || !settings.resendDomainId) {
+    return Response.json({ error: "Custom email test sending requires a verified merchant sending domain." }, { status: 503 });
   }
 
   try {
+    await ensureMerchantResendSendingKey(db, shop, settings.resendDomainId);
+    settings = await db.emailNotificationSettings.findUnique({ where: { shop } });
+    if (!hasMerchantResendSendingKey(shop, settings)) {
+      return Response.json({ error: "This store's domain-restricted sending key is not ready yet. Refresh domain verification and try again." }, { status: 503 });
+    }
     const shopMetadata = await getShopMetadata(shop, () => admin.graphql(`#graphql
       query CreditFlowEmailPreviewShop {
         shop {

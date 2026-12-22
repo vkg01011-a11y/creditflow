@@ -39,6 +39,10 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: RESEND_DOMAIN_MANAGEMENT_API_KEY
+        sync: false
+      - key: RESEND_CREDENTIAL_ENCRYPTION_KEY
+        sync: false
       - key: RESEND_WEBHOOK_SECRET
         sync: false
       - key: CREDITFLOW_EMAIL_FROM

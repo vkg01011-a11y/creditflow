@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { domainToASCII } from "node:url";
 
 export type ResendDnsRecord = {
@@ -93,7 +94,7 @@ function normalizeDomain(payload: unknown): ResendSendingDomain {
   };
 }
 
-async function resendRequest(path: string, method: "GET" | "POST", body?: JsonRecord): Promise<unknown> {
+async function resendRequest(path: string, method: "GET" | "POST" | "DELETE", body?: JsonRecord): Promise<unknown> {
   const apiKey = process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY?.trim();
   if (!apiKey) throw new Error("Custom domain setup is unavailable because the email provider is not configured.");
 
@@ -153,4 +154,32 @@ export async function getResendSendingDomain(id: string): Promise<ResendSendingD
 export async function verifyResendSendingDomain(id: string): Promise<void> {
   if (!/^[-A-Za-z0-9_]{4,128}$/.test(id)) throw new Error("The saved email domain reference is invalid.");
   await resendRequest("/domains/" + encodeURIComponent(id) + "/verify", "POST", {});
+}
+
+export async function createResendSendingApiKey(
+  domainId: string,
+  shop: string,
+): Promise<{ id: string; token: string }> {
+  if (!/^[-A-Za-z0-9_]{4,128}$/.test(domainId)) {
+    throw new Error("The verified Resend domain reference is invalid.");
+  }
+  const shopHash = createHash("sha256").update(shop.trim().toLowerCase()).digest("hex").slice(0, 16);
+  const payload = unwrapData(await resendRequest("/api-keys", "POST", {
+    name: "Pikmora merchant " + shopHash,
+    permission: "sending_access",
+    domain_id: domainId,
+  }));
+  const id = typeof payload.id === "string" ? payload.id : "";
+  const token = typeof payload.token === "string" ? payload.token : "";
+  if (!id || !/^re_[A-Za-z0-9_-]{12,}$/.test(token)) {
+    throw new Error("Resend did not return the merchant's scoped sending credential.");
+  }
+  return { id, token };
+}
+
+export async function revokeResendSendingApiKey(id: string): Promise<void> {
+  if (!/^[-A-Za-z0-9_-]{4,128}$/.test(id)) {
+    throw new Error("The saved Resend API key reference is invalid.");
+  }
+  await resendRequest("/api-keys/" + encodeURIComponent(id), "DELETE");
 }

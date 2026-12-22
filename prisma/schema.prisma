@@ -546,6 +546,18 @@ model EmailNotificationSettings {
   resendDomainVerifiedAt DateTime?
   senderEmail           String?                @db.VarChar(254)
 
+  // One encrypted, Resend domain-scoped Sending Access key per merchant.
+  // The raw token is never stored in PostgreSQL or exposed to the browser.
+  resendSendingApiKeyId String?                @db.VarChar(128)
+  resendSendingApiKeyDomainId String?           @db.VarChar(128)
+  resendSendingApiKeyCiphertext String?         @db.Text
+  resendSendingApiKeyIv String?                @db.VarChar(24)
+  resendSendingApiKeyAuthTag String?           @db.VarChar(32)
+  resendSendingKeyStatus String?               @db.VarChar(24)
+  resendSendingKeyProvisioningAt DateTime?
+  resendSendingKeyProvisioningToken String?     @db.VarChar(36)
+  resendSendingKeyProvisionedAt DateTime?
+
   senderName            String?                @db.VarChar(100)
   replyToEmail          String?                @db.VarChar(254)
   replyToEmailVerifiedAt DateTime?
@@ -583,6 +595,7 @@ model EmailNotificationSettings {
   merchant Merchant @relation(fields: [shop], references: [shop], onDelete: Cascade)
 
   @@index([expiryReminderEnabled, lastExpiryScanAt])
+  @@index([resendSendingKeyStatus, resendSendingKeyProvisioningAt])
 }
 
 // ============================================================

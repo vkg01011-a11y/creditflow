@@ -75,3 +75,11 @@ test("test-email UI explains that provider acceptance is not proof of delivery",
   assert.match(previewAction, /providerMessage/);
   assert.match(previewAction, /restricted test sender/);
 });
+
+test("merchant email sending provisions and uses domain-scoped keys rather than the global sending key", () => {
+  assert.match(domainAction, /ensureMerchantResendSendingKey\(db, shop/);
+  assert.match(previewAction, /ensureMerchantResendSendingKey\(db, shop/);
+  assert.match(emailService, /getMerchantResendSendingApiKey\(notification\.shop, settings\)/);
+  assert.doesNotMatch(emailService, /process\.env\.RESEND_API_KEY/);
+  assert.match(domainAction, /sendingKeyReady/);
+});

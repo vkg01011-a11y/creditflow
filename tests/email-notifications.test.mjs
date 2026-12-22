@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { encryptResendApiKey } from "../app/domain/resend-api-credential.mjs";
 
 const cacheDirectory = path.resolve("node_modules/.cache/creditflow-tests");
 await mkdir(cacheDirectory, { recursive: true });
@@ -25,9 +26,18 @@ const {
   shouldFailNotification,
 } = await import(pathToFileURL(serviceBundle).href);
 
+const testEncryptionKey = Buffer.alloc(32, 7).toString("base64");
+const testMerchantApiKey = "re_fixture_scoped_key_123456789";
+const testEncryptedCredential = encryptResendApiKey(
+  testMerchantApiKey,
+  "email-fixture.myshopify.com",
+  "domain_test123",
+  testEncryptionKey,
+);
+
 const environmentKeys = [
   "SHOPIFY_PARTNER_ID", "SHOPIFY_PARTNER_API_ACCESS_TOKEN", "SHOPIFY_APP_GID",
-  "SHOPIFY_API_KEY", "SHOPIFY_API_SECRET", "RESEND_API_KEY", "CREDITFLOW_EMAIL_FROM",
+  "SHOPIFY_API_KEY", "SHOPIFY_API_SECRET", "RESEND_API_KEY", "RESEND_CREDENTIAL_ENCRYPTION_KEY", "CREDITFLOW_EMAIL_FROM",
 ];
 
 function makeNotification(overrides = {}) {
@@ -92,9 +102,16 @@ function makeAdmin({ balanceAmount = "33.00", remainingAmount = "8.00", expiresA
 
 function makeDb({ settings = {}, suppression = null, reversal = null } = {}) {
   const resolvedSettings = {
+    resendDomainId: "domain_test123",
     resendDomainName: "mail.brand.com",
     resendDomainStatus: "verified",
     senderEmail: "rewards@mail.brand.com",
+    resendSendingApiKeyId: "api_key_test123",
+    resendSendingApiKeyDomainId: "domain_test123",
+    resendSendingApiKeyCiphertext: testEncryptedCredential.ciphertext,
+    resendSendingApiKeyIv: testEncryptedCredential.iv,
+    resendSendingApiKeyAuthTag: testEncryptedCredential.authTag,
+    resendSendingKeyStatus: "ACTIVE",
     ...settings,
   };
   return {
@@ -114,7 +131,8 @@ async function withProvider({ resendResponse, resendError, resendStatus } = {}, 
     SHOPIFY_APP_GID: "gid://shopify/App/1",
     SHOPIFY_API_KEY: "test-key",
     SHOPIFY_API_SECRET: "test-secret",
-    RESEND_API_KEY: "test-resend-key",
+    RESEND_API_KEY: "test-pikmora-platform-key",
+    RESEND_CREDENTIAL_ENCRYPTION_KEY: testEncryptionKey,
     CREDITFLOW_EMAIL_FROM: "Pikmora Perks <rewards@example.com>",
   });
   globalThis.fetch = async (input, init = {}) => {
@@ -161,6 +179,8 @@ test("credit-issued notification is provider-accepted with a stable key and even
     assert.equal(result.status, "ACCEPTED");
     assert.equal(result.providerMessageId, "resend-email-1");
     assert.equal(requests.length, 1);
+    assert.equal(requests[0].headers.Authorization, "Bearer " + testMerchantApiKey);
+    assert.notEqual(requests[0].headers.Authorization, "Bearer test-pikmora-platform-key");
     assert.equal(requests[0].headers["Idempotency-Key"], notification.dedupeKey);
     assert.deepEqual(requests[0].body.tags, [{ name: "pikmora_notification_id", value: notification.id }]);
     assert.match(requests[0].body.text, /added \$25\.00 to your store credit balance/);
@@ -449,9 +469,16 @@ test("test previews ignore an unverified Reply-To address", async () => {
       shopName: "North & Co",
       currencyCode: "USD",
       settings: {
+        resendDomainId: "domain_test123",
         resendDomainName: "mail.brand.com",
         resendDomainStatus: "verified",
         senderEmail: "rewards@mail.brand.com",
+        resendSendingApiKeyId: "api_key_test123",
+        resendSendingApiKeyDomainId: "domain_test123",
+        resendSendingApiKeyCiphertext: testEncryptedCredential.ciphertext,
+        resendSendingApiKeyIv: testEncryptedCredential.iv,
+        resendSendingApiKeyAuthTag: testEncryptedCredential.authTag,
+        resendSendingKeyStatus: "ACTIVE",
         replyToEmail: "unverified-random@example.net",
       },
       recipient: "owner@example.com",
@@ -459,6 +486,7 @@ test("test previews ignore an unverified Reply-To address", async () => {
       submissionId: "preview-123",
     });
     assert.equal(requests.length, 1);
+    assert.equal(requests[0].headers.Authorization, "Bearer " + testMerchantApiKey);
     assert.equal(requests[0].body.from, "North & Co <rewards@mail.brand.com>");
     assert.equal("reply_to" in requests[0].body, false);
   });
@@ -471,9 +499,16 @@ test("test previews include Reply-To only after inbox ownership has been verifie
       shopName: "North & Co",
       currencyCode: "USD",
       settings: {
+        resendDomainId: "domain_test123",
         resendDomainName: "mail.brand.com",
         resendDomainStatus: "verified",
         senderEmail: "rewards@mail.brand.com",
+        resendSendingApiKeyId: "api_key_test123",
+        resendSendingApiKeyDomainId: "domain_test123",
+        resendSendingApiKeyCiphertext: testEncryptedCredential.ciphertext,
+        resendSendingApiKeyIv: testEncryptedCredential.iv,
+        resendSendingApiKeyAuthTag: testEncryptedCredential.authTag,
+        resendSendingKeyStatus: "ACTIVE",
         replyToEmail: "support@example.net",
         replyToEmailVerifiedAt: new Date("2026-12-22T10:00:00.000Z"),
       },
@@ -482,6 +517,7 @@ test("test previews include Reply-To only after inbox ownership has been verifie
       submissionId: "preview-verified-123",
     });
     assert.equal(requests.length, 1);
+    assert.equal(requests[0].headers.Authorization, "Bearer " + testMerchantApiKey);
     assert.equal(requests[0].body.reply_to, "support@example.net");
   });
 });

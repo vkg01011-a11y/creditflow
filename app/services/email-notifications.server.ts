@@ -6,6 +6,7 @@ import { getWebhookRetryDelayMs, MAX_WEBHOOK_ATTEMPTS } from "../domain/webhook-
 import { hashEmailForShop } from "../domain/resend-webhook.mjs";
 import { currencyFractionDigits, fromMinorUnits, toMinorUnits } from "../domain/money.mjs";
 import { isEmailTypeEnabled } from "../domain/email-preferences.mjs";
+import { getMerchantResendSendingApiKey, ensureMerchantResendSendingKey } from "./resend-credentials.server";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -302,6 +303,7 @@ async function getShopifyCustomerEmailContext(
 }
 
 async function sendWithResend({
+  apiKey,
   to,
   from,
   replyTo,
@@ -311,6 +313,7 @@ async function sendWithResend({
   idempotencyKey,
   notificationId,
 }: {
+  apiKey: string;
   to: string;
   from: string;
   replyTo?: string | null;
@@ -320,8 +323,7 @@ async function sendWithResend({
   idempotencyKey: string;
   notificationId?: string;
 }) {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) throw emailDeliveryError("Transactional email provider is not configured.", false);
+  if (!apiKey) throw emailDeliveryError("This merchant's Resend sending credential is not configured.", false);
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -402,6 +404,7 @@ export async function sendCreditEmailPreview({
     },
   });
   const providerMessageId = await sendWithResend({
+    apiKey: getMerchantResendSendingApiKey(shop, settings),
     to: recipient,
     from: senderAddress(shopName, typeof settings.senderName === "string" ? settings.senderName : null, settings),
     replyTo: settings.replyToEmailVerifiedAt instanceof Date && typeof settings.replyToEmail === "string" ? settings.replyToEmail : null,
@@ -441,6 +444,7 @@ export async function sendReplyToVerificationEmail({
     <p style="font-size:13px;color:#666;line-height:1.6">This code expires in 15 minutes. If you did not request it, ignore this message.</p>
   </div>`;
   const providerMessageId = await sendWithResend({
+    apiKey: getMerchantResendSendingApiKey(shop, settings),
     to: recipient,
     from: senderAddress(shopName, typeof settings.senderName === "string" ? settings.senderName : null, settings),
     subject,
@@ -653,7 +657,7 @@ export async function processCreditEmailNotification({
     }
   }
 
-  const settings = await db.emailNotificationSettings.findUnique({
+  let settings = await db.emailNotificationSettings.findUnique({
     where: { shop: notification.shop },
   });
 
@@ -840,9 +844,17 @@ export async function processCreditEmailNotification({
     );
   }
 
+  if (settings?.resendDomainStatus === "verified" && settings.resendDomainId) {
+    await ensureMerchantResendSendingKey(db, notification.shop, settings.resendDomainId);
+    settings = await db.emailNotificationSettings.findUnique({
+      where: { shop: notification.shop },
+    });
+  }
+
   const providerMessageId = await sendWithResend({
     to: customerEmail,
     from: senderAddress(shopName, settings?.senderName, settings ?? undefined),
+    apiKey: getMerchantResendSendingApiKey(notification.shop, settings),
     replyTo: settings?.replyToEmailVerifiedAt instanceof Date && typeof settings.replyToEmail === "string" ? settings.replyToEmail : null,
     subject: email.subject,
     html: email.html,

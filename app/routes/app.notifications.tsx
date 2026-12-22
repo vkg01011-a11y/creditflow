@@ -15,6 +15,7 @@ import {
   PLATFORM_DEFAULT_ISSUED_MESSAGE,
   PLATFORM_DEFAULT_REVERSAL_MESSAGE,
 } from "../domain/email-template.mjs";
+import { hasMerchantResendSendingKey } from "../services/resend-credentials.server";
 import {
   hasExpiryReminderScheduleChanged,
   expiryScanResetFields,
@@ -49,7 +50,7 @@ type Settings = {
   footerText: string;
 };
 type EmailDomainRecord = {record:string;type:string;name:string;value:string;status:string;ttl:string;priority:string};
-type EmailDomain = {name:string;status:string;senderEmail:string;verifiedAt:string|null;records:EmailDomainRecord[]};
+type EmailDomain = {name:string;status:string;senderEmail:string;verifiedAt:string|null;records:EmailDomainRecord[];sendingKeyReady?:boolean};
 type DomainActionResponse = {success?:boolean;error?:string;message?:string;domain?:EmailDomain;pendingReplyToEmail?:string;replyToEmail?:string;replyToEmailVerifiedAt?:string|null};
 type ActionResponse = { success?: boolean; error?: string; message?: string; settings?: Settings };
 
@@ -153,6 +154,7 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
     records: Array.isArray(stored.resendDomainRecords)
       ? stored.resendDomainRecords as unknown as EmailDomainRecord[]
       : [],
+    sendingKeyReady: hasMerchantResendSendingKey(session.shop, stored),
   } : null;
   const verifiedMerchantSender = emailDomain?.status === "verified" &&
     /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(emailDomain.senderEmail) &&
@@ -164,7 +166,9 @@ export const loader = async ({request}: LoaderFunctionArgs) => {
     developerEmailTestAccess,
     emailTrackingConfigured:Boolean(process.env.RESEND_WEBHOOK_SECRET),
     billingUrl:getPlanSelectionUrl(session.shop),
-    emailProviderConfigured:Boolean(process.env.RESEND_API_KEY&&verifiedMerchantSender),
+    // A verified domain is enough to enable the preview action; the API route
+    // provisions its merchant-scoped key on first use when migrating existing stores.
+    emailProviderConfigured:Boolean(verifiedMerchantSender),
     replyToEmailVerifiedAt:stored.replyToEmailVerifiedAt?.toISOString()??null,
     pendingReplyToEmail:stored.pendingReplyToEmail??null,
   };
@@ -218,7 +222,7 @@ export const action = async ({request}: ActionFunctionArgs) => {
         typeof existingDomain.senderEmail === "string" &&
         typeof existingDomain.resendDomainName === "string" &&
         existingDomain.senderEmail.toLowerCase().endsWith("@" + existingDomain.resendDomainName.toLowerCase());
-      if(!process.env.RESEND_API_KEY||!verifiedMerchantSender) {
+      if(!verifiedMerchantSender) {
         throw new Error("To start Custom email delivery, connect your domain and finish DNS verification first. You can keep using Default store email until then.");
       }
     }

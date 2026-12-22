@@ -23,6 +23,8 @@ const {
   normalizeSenderLocalPart,
   normalizeSendingDomain,
   verifyResendSendingDomain,
+  createResendSendingApiKey,
+  revokeResendSendingApiKey,
 } = await import(pathToFileURL(bundlePath).href);
 
 async function withProvider(callback) {
@@ -42,6 +44,12 @@ async function withProvider(callback) {
     if (url.endsWith("/domains/domain_test123/verify")) return Response.json({ id: "domain_test123" });
     if (url.endsWith("/domains/domain_test123")) {
       return Response.json({ id: "domain_test123", name: "mail.example.com", status: "verified", records: [] });
+    }
+    if (url.endsWith("/api-keys") && init.method === "POST") {
+      return Response.json({ id: "api_key_test123", token: "re_fixture_scoped_key_123456789" }, { status: 201 });
+    }
+    if (url.endsWith("/api-keys/api_key_test123") && init.method === "DELETE") {
+      return Response.json({ id: "api_key_test123", deleted: true });
     }
     throw new Error("Unexpected provider request: " + url);
   };
@@ -91,4 +99,20 @@ test("verifies and refreshes provider domain status", async () => {
 
 test.after(async () => {
   await rm(bundlePath, { force: true });
+});
+
+test("creates and revokes a merchant-scoped Sending Access key", async () => {
+  await withProvider(async (requests) => {
+    const created = await createResendSendingApiKey("domain_test123", "merchant-a.myshopify.com");
+    assert.equal(created.id, "api_key_test123");
+    assert.equal(created.token, "re_fixture_scoped_key_123456789");
+    assert.equal(requests[0].url, "https://api.resend.com/api-keys");
+    assert.equal(requests[0].headers.Authorization, "Bearer test-resend-domain-key");
+    assert.equal(requests[0].body.permission, "sending_access");
+    assert.equal(requests[0].body.domain_id, "domain_test123");
+    assert.match(requests[0].body.name, /^Pikmora merchant [a-f0-9]{16}$/);
+    await revokeResendSendingApiKey(created.id);
+    assert.equal(requests[1].method, "DELETE");
+    assert.equal(requests[1].url, "https://api.resend.com/api-keys/api_key_test123");
+  });
 });

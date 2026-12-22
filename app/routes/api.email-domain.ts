@@ -13,6 +13,10 @@ import {
   safeEmailError,
   sendReplyToVerificationEmail,
 } from "../services/email-notifications.server";
+import {
+  ensureMerchantResendSendingKey,
+  hasMerchantResendSendingKey,
+} from "../services/resend-credentials.server";
 import { getBillingStatus, hasDeveloperEmailTestAccess } from "../services/billing.server";
 import {
   buildSenderEmail,
@@ -26,6 +30,7 @@ import {
 } from "../services/email-domains.server";
 
 type DomainSettings = {
+  shop?: string;
   resendDomainId: string | null;
   resendDomainName: string | null;
   resendDomainStatus: string | null;
@@ -40,6 +45,12 @@ type DomainSettings = {
   replyToVerificationExpiresAt?: Date | null;
   replyToVerificationSentAt?: Date | null;
   replyToVerificationAttemptCount?: number;
+  resendSendingApiKeyId?: string | null;
+  resendSendingApiKeyDomainId?: string | null;
+  resendSendingApiKeyCiphertext?: string | null;
+  resendSendingApiKeyIv?: string | null;
+  resendSendingApiKeyAuthTag?: string | null;
+  resendSendingKeyStatus?: string | null;
 };
 
 function publicDomain(settings: DomainSettings | null) {
@@ -53,6 +64,10 @@ function publicDomain(settings: DomainSettings | null) {
     senderEmail: settings.senderEmail ?? "",
     verifiedAt: settings.resendDomainVerifiedAt?.toISOString() ?? null,
     records,
+    sendingKeyReady: hasMerchantResendSendingKey(
+      typeof settings.shop === "string" ? settings.shop : "",
+      settings,
+    ),
   };
 }
 
@@ -60,6 +75,7 @@ async function loadSettings(shop: string) {
   return db.emailNotificationSettings.findUnique({
     where: { shop },
     select: {
+      shop: true,
       resendDomainId: true,
       resendDomainName: true,
       resendDomainStatus: true,
@@ -74,6 +90,12 @@ async function loadSettings(shop: string) {
       replyToVerificationExpiresAt: true,
       replyToVerificationSentAt: true,
       replyToVerificationAttemptCount: true,
+      resendSendingApiKeyId: true,
+      resendSendingApiKeyDomainId: true,
+      resendSendingApiKeyCiphertext: true,
+      resendSendingApiKeyIv: true,
+      resendSendingApiKeyAuthTag: true,
+      resendSendingKeyStatus: true,
     },
   });
 }
@@ -109,10 +131,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       if (!verifiedSender) {
         return Response.json({ error: "Verify your sending domain before configuring a customer reply inbox." }, { status: 409 });
       }
-      if (!process.env.RESEND_API_KEY) {
-        return Response.json({ error: "Pikmora's email sending service is not configured. Contact support." }, { status: 503 });
-      }
-
       if (intent === "send-reply-to-code") {
         const recipient = normalizeReplyToEmail(form.get("replyToEmail"));
         const now = new Date();
@@ -124,13 +142,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         if (!secret || secret.length < 16) {
           return Response.json({ error: "Reply-to verification is unavailable because secure verification is not configured. Contact support." }, { status: 503 });
         }
+        if (!existing?.resendDomainId) {
+          return Response.json({ error: "Connect a verified sending domain before sending a reply-inbox code." }, { status: 409 });
+        }
+        await ensureMerchantResendSendingKey(db, shop, existing.resendDomainId);
+        const sendSettings = await loadSettings(shop);
+        if (!hasMerchantResendSendingKey(shop, sendSettings)) {
+          return Response.json({ error: "The store's domain-restricted sending key is not ready yet. Refresh the domain status and try again." }, { status: 503 });
+        }
         const code = String(randomInt(100000, 1000000));
         const challengeId = randomUUID();
         const codeHash = hashReplyToVerificationCode(shop, recipient, code, secret);
         await sendReplyToVerificationEmail({
           shop,
           shopName: "Pikmora Perks",
-          settings: existing as unknown as Record<string, unknown>,
+          settings: sendSettings as unknown as Record<string, unknown>,
           recipient,
           code,
           challengeId,
@@ -265,10 +291,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           senderEmail,
         },
       });
+      if (providerDomain.status === "verified") {
+        await ensureMerchantResendSendingKey(db, shop, providerDomain.id);
+      }
+      const fresh = await loadSettings(shop);
       return Response.json({
         success: true,
-        message: "Domain added. Copy the DNS records below into your domain provider, then verify them.",
-        domain: publicDomain(saved),
+        message: providerDomain.status === "verified"
+          ? "Domain added and its dedicated sending key is ready."
+          : "Domain added. Copy the DNS records below into your domain provider, then verify them.",
+        domain: publicDomain(fresh),
       });
     }
 
@@ -286,8 +318,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         where: { shop },
         data: { senderEmail },
         select: {
+          shop: true,
           resendDomainId: true, resendDomainName: true, resendDomainStatus: true,
           resendDomainRecords: true, resendDomainVerifiedAt: true, senderEmail: true,
+          resendSendingApiKeyId: true, resendSendingApiKeyDomainId: true,
+          resendSendingApiKeyCiphertext: true, resendSendingApiKeyIv: true,
+          resendSendingApiKeyAuthTag: true, resendSendingKeyStatus: true,
         },
       });
       return Response.json({ success: true, message: "Sender address updated.", domain: publicDomain(saved) });
@@ -318,10 +354,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         resendDomainRecords: true, resendDomainVerifiedAt: true, senderEmail: true,
       },
     });
+    if (providerDomain.status === "verified") {
+      await ensureMerchantResendSendingKey(db, shop, providerDomain.id);
+    }
+    const fresh = await loadSettings(shop);
     const statusMessage = providerDomain.status === "verified"
-      ? "Your sending domain is verified. Pikmora will now send custom reward emails from your domain."
+      ? "Your sending domain is verified and its dedicated sending key is ready. Pikmora will send this store's emails using its domain-restricted key."
       : "The provider status is " + providerDomain.status + ". DNS changes can take some time to propagate; refresh this page and verify again.";
-    return Response.json({ success: true, message: statusMessage, domain: publicDomain(saved) });
+    return Response.json({ success: true, message: statusMessage, domain: publicDomain(fresh) });
   } catch (error) {
     const message = safeEmailError(error) || "Unable to update your sending domain.";
     const lower = message.toLowerCase();
