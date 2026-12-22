@@ -500,7 +500,7 @@ export default function NotificationsPage() {
                 <div className="re-section-heading"><div><h3>Automated email preferences</h3><p>Choose which customer emails your store sends automatically.</p></div></div>
                 <div className="re-email-preferences">
                   <div className="re-email-preference">
-                    <div><strong>Credit issued</strong><p>{settings.issuedEmailMode==="CREDITFLOW_CUSTOM"?"Send your branded email when store credit is added.":"Control Shopify's store-credit issue notification."}</p></div>
+                    <div><strong>Credit issued</strong><p>{settings.issuedEmailMode==="CREDITFLOW_CUSTOM"?"Send your branded email when store credit is added.":"Control your store's default store-credit notification."}</p></div>
                     <label className="re-switch" aria-label="Enable credit issued email">
                       <input type="checkbox" checked={settings.issuedEmailEnabled} disabled={!settings.emailNotificationsEnabled}
                         onChange={event=>update("issuedEmailEnabled",event.currentTarget.checked)}/>
@@ -524,7 +524,7 @@ export default function NotificationsPage() {
                     </label>
                   </div>
                 </div>
-                {!settings.emailNotificationsEnabled?<p className="re-hint">All automated email types are paused by the master switch.</p>:!custom?<p className="re-hint">Expiry reminders and refund adjustments require Custom email mode. Your saved choices are retained while Shopify default email mode is selected.</p>:null}
+                {!settings.emailNotificationsEnabled?<p className="re-hint">All automated email types are paused by the master switch.</p>:!custom?<p className="re-hint">Expiry reminders and refund adjustments require Custom email mode. Your saved choices are retained while Default store email mode is selected.</p>:null}
                 <div className="re-tabs" role="group" aria-label="Edit email template">
                   <button type="button" aria-pressed={templateType==="issued"} onClick={()=>{setTemplateType("issued");setTestType("issued");}}>Credit issued template</button>
                   <button type="button" aria-pressed={templateType==="expiry"} onClick={()=>{setTemplateType("expiry");setTestType("expiring");}}>Expiry template</button>
@@ -560,12 +560,12 @@ export default function NotificationsPage() {
                       </div>
                     </div>
                   ):null}
-                  {templateType==="reversed"?<div className="re-limitation">Shopify&apos;s store-credit debit API does not expose a native customer-notification switch. This adjustment email is sent only through Custom branded email mode.</div>:null}
+                  {templateType==="reversed"?<div className="re-limitation">The default store-credit debit flow does not send a customer notification. This adjustment email is sent only through Custom email mode.</div>:null}
                 </section>
               ):(
                 <section className="re-section">
                   <div className="re-native-note">
-                    <strong>{templateType==="issued"?"Shopify default store-credit email":templateType==="expiry"?"No native expiry reminder":"No native refund-adjustment email"}</strong>
+                    <strong>{templateType==="issued"?"Default store-credit email":templateType==="expiry"?"No native expiry reminder":"No native refund-adjustment email"}</strong>
                     <p>{nativeNote}</p>
                   </div>
                 </section>
@@ -685,7 +685,7 @@ export default function NotificationsPage() {
               </>
             ):(
               <div className="re-native-preview">
-                <strong>{templateType==="issued"?"Shopify default store-credit email":templateType==="expiry"?"No native expiry reminder":"No native refund-adjustment email"}</strong>
+                <strong>{templateType==="issued"?"Default store-credit email":templateType==="expiry"?"No native expiry reminder":"No native refund-adjustment email"}</strong>
                 <p>{nativeNote}</p>
               </div>
             )}
