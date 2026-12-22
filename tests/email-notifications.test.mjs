@@ -21,6 +21,7 @@ const {
   getNotificationRetryAt,
   isRetryableEmailFailure,
   processCreditEmailNotification,
+  sendCreditEmailPreview,
   shouldFailNotification,
 } = await import(pathToFileURL(serviceBundle).href);
 
@@ -437,5 +438,50 @@ test("an unverified merchant sending domain cannot send custom emails", async ()
       /Connect and verify your own sending domain/,
     );
     assert.equal(requests.length, 0);
+  });
+});
+
+
+test("test previews ignore an unverified Reply-To address", async () => {
+  await withProvider({}, async (requests) => {
+    await sendCreditEmailPreview({
+      shop: "email-fixture.myshopify.com",
+      shopName: "North & Co",
+      currencyCode: "USD",
+      settings: {
+        resendDomainName: "mail.brand.com",
+        resendDomainStatus: "verified",
+        senderEmail: "rewards@mail.brand.com",
+        replyToEmail: "unverified-random@example.net",
+      },
+      recipient: "owner@example.com",
+      type: "issued",
+      submissionId: "preview-123",
+    });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.from, "North & Co <rewards@mail.brand.com>");
+    assert.equal("reply_to" in requests[0].body, false);
+  });
+});
+
+test("test previews include Reply-To only after inbox ownership has been verified", async () => {
+  await withProvider({}, async (requests) => {
+    await sendCreditEmailPreview({
+      shop: "email-fixture.myshopify.com",
+      shopName: "North & Co",
+      currencyCode: "USD",
+      settings: {
+        resendDomainName: "mail.brand.com",
+        resendDomainStatus: "verified",
+        senderEmail: "rewards@mail.brand.com",
+        replyToEmail: "support@example.net",
+        replyToEmailVerifiedAt: new Date("2026-12-22T10:00:00.000Z"),
+      },
+      recipient: "owner@example.com",
+      type: "issued",
+      submissionId: "preview-verified-123",
+    });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.reply_to, "support@example.net");
   });
 });
