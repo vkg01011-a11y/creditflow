@@ -46,7 +46,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     typeof settings.resendDomainName === "string" &&
     settings.senderEmail.toLowerCase().endsWith("@" + settings.resendDomainName.toLowerCase());
   if (!process.env.RESEND_API_KEY || !verifiedMerchantSender) {
-    return Response.json({ error: "Branded email delivery needs a verified sending domain or Pikmora's configured sender." }, { status: 503 });
+    return Response.json({ error: "Custom email test sending requires an authenticated sending domain and a configured Resend API key." }, { status: 503 });
   }
 
   try {
