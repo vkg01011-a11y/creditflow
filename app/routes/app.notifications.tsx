@@ -306,6 +306,16 @@ export default function NotificationsPage() {
   useEffect(()=>{
     if(domainFetcher.data?.domain){setEmailDomain(domainFetcher.data.domain);}
   },[domainFetcher.data]);
+  useEffect(()=>{
+    if(!custom||!emailDomain||emailDomain.status==="verified") return;
+    const interval=window.setInterval(()=>{
+      if(document.visibilityState!=="visible"||domainFetcher.state!=="idle") return;
+      const form=new FormData();
+      form.set("intent","refresh");
+      domainFetcher.submit(form,{method:"post",action:"/api/email-domain"});
+    },60000);
+    return ()=>window.clearInterval(interval);
+  },[custom,emailDomain?.name,emailDomain?.status,domainFetcher.state,domainFetcher.submit]);
   useEffect(()=>{setSubmissionId(window.crypto.randomUUID());},[testFetcher.data]);
 
   const update=<K extends keyof Settings>(key:K,value:Settings[K])=>setSettings(current=>({...current,[key]:value}));
@@ -420,7 +430,7 @@ export default function NotificationsPage() {
                     ):(
                       <>
                         <div className="re-domain-step-heading"><span>Step 1</span><strong>Add these DNS records</strong></div>
-                        <p className="re-hint">Open your domain provider's DNS settings and add each record below. Existing website and mailbox records should remain unchanged.</p>
+                        <p className="re-hint">Open your domain provider's DNS settings and add each record below. Status refreshes automatically every minute while this page is open. Existing website and mailbox records should remain unchanged.</p>
                         <div className="re-domain-records">
                           {emailDomain.records.map((record,index)=>{
                             const recordState=record.status.toLowerCase();
