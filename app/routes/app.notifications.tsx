@@ -636,7 +636,7 @@ export default function NotificationsPage() {
                           <input type="url" name="logoUrl" value={bimiLogoUrl} maxLength={2048} required
                             placeholder="https://yourdomain.com/brand/logo.svg"
                             onChange={event=>setBimiLogoUrl(event.currentTarget.value)}/>
-                          <small>Use a public HTTPS URL to a square, BIMI-compliant SVG Tiny PS logo. A PNG/JPG email logo cannot be used as the BIMI file.</small>
+                          <small>Use a public HTTPS URL to a square, BIMI-compliant SVG Tiny PS logo. A PNG/JPG email logo cannot be used as the BIMI file. See the <a href="https://bimigroup.org/implementation-guide/" target="_blank" rel="noreferrer">BIMI logo guide</a>.</small>
                         </label>
                         <label className="re-field">
                           <span>VMC / CMC certificate URL (PEM) · optional</span>
