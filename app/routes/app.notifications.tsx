@@ -429,7 +429,7 @@ export default function NotificationsPage() {
                     </div>
                     <div className="re-domain-from"><span>Customer email will come from</span><strong>{emailDomain.senderEmail||("rewards@"+emailDomain.name)}</strong></div>
                     {emailDomain.status==="verified"?(
-                      <p className="re-domain-success">Your domain is authenticated. Custom reward emails can now use your brand's sender address.</p>
+                      <p className="re-domain-success">Your domain is authenticated. Custom reward emails can now use your brand&apos;s sender address.</p>
                     ):(
                       <>
                         <div className="re-domain-step-heading"><span>Step 1</span><strong>Add these DNS records</strong></div>
