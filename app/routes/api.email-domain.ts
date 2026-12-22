@@ -73,7 +73,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (!billing.emailEntitled && !developerEmailTestAccess) {
       return Response.json({ error: "Custom sending domains require an eligible paid plan." }, { status: 403 });
     }
-    if (!process.env.RESEND_API_KEY) {
+    if (!process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY) {
       return Response.json({ error: "Pikmora's email provider is not configured for domain management. Contact support." }, { status: 503 });
     }
 
