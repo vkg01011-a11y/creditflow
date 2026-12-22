@@ -26,8 +26,10 @@ test("DNS setup names actual record types and shows provider fields in a table w
   for (const heading of ["Type", "Host", "Value", "TTL", "Priority"]) {
     assert.ok(route.includes("<th>" + heading + "</th>"), "missing DNS table heading: " + heading);
   }
-  assert.ok(route.includes("Namecheap: choose MX Record"));
-  assert.ok(route.includes("Namecheap Host Records are available only when the domain uses BasicDNS, PremiumDNS or FreeDNS"));
+  assert.ok(route.includes("Namecheap: Mail Settings → Custom MX"));
+  assert.ok(route.includes("scroll to Mail Settings and select Custom MX"));
+  assert.ok(route.includes("Keep any existing MX entries required by your current mailbox service"));
+  assert.doesNotMatch(route, /In Advanced DNS → Host Records, choose <b>MX Record/);
   assert.doesNotMatch(route, /Step 1/);
   assert.ok(route.includes("Connected"));
   assert.ok(route.includes("Pending"));
