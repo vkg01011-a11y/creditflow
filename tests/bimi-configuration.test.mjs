@@ -81,7 +81,7 @@ test("email-domain BIMI setup is optional and independent of reward email sendin
   assert.match(route, /bimiDismissed/);
   assert.match(route, /dismissBimiSetup/);
   assert.match(route, /BIMI setup is skipped/);
-  assert.match(route, /BIMI is optional/);
+  assert.match(route, /BIMI is separate from email delivery/);
   const bimiAction = await readFile(new URL("../app/routes/api.bimi.ts", import.meta.url), "utf8");
   assert.match(bimiAction, /intent === "dismiss"/);
   assert.match(bimiAction, /bimiDismissed: true/);

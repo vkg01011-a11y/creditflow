@@ -325,7 +325,7 @@ export default function NotificationsPage() {
   const domainFetcher=useFetcher<DomainActionResponse>();
   const replyToFetcher=useFetcher<DomainActionResponse>();
   const bimiFetcher=useFetcher<BimiActionResponse>();
-  const [showBimiSetup,setShowBimiSetup]=useState(data.bimi.enabled);
+  const [showBimiSetup,setShowBimiSetup]=useState(data.bimi.enabled&&!data.bimi.dismissed);
   const [bimiDismissed,setBimiDismissed]=useState(data.bimi.dismissed);
   const [bimiConfig,setBimiConfig]=useState<BimiSettings>(data.bimi);
   const [bimiLogoUrl,setBimiLogoUrl]=useState(data.bimi.logoUrl);
