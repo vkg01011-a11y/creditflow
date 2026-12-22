@@ -3,14 +3,19 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export function normalizeReplyToEmail(value) {
   if (typeof value !== "string") throw new Error("Enter a valid reply-to email address.");
   const email = value.trim();
+  const [localPart, domain, ...extra] = email.split("@");
   if (
     email.length < 6 ||
     email.length > 254 ||
-    /[\\s<>(),;:\\"\\[\\]]/.test(email) ||
+    extra.length > 0 ||
+    !localPart ||
+    !domain ||
+    /[\s<>(),;:"\[\]]/.test(email) ||
     email.includes("..") ||
-    !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(email) ||
-    email.startsWith(".") ||
-    email.split("@")[0].endsWith(".")
+    localPart.startsWith(".") ||
+    localPart.endsWith(".") ||
+    !/^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(localPart) ||
+    !/^(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,63}$/i.test(domain)
   ) {
     throw new Error("Enter a valid email address for customer replies.");
   }
@@ -27,7 +32,7 @@ export function hashReplyToVerificationCode(shop, email, code, secret) {
 }
 
 export function verifyReplyToVerificationCode(shop, email, code, secret, storedHash) {
-  if (typeof code !== "string" || !/^\\d{6}$/.test(code)) return false;
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) return false;
   if (typeof storedHash !== "string" || !/^[a-f0-9]{64}$/i.test(storedHash)) return false;
   try {
     const expected = Buffer.from(hashReplyToVerificationCode(shop, email, code, secret), "hex");
