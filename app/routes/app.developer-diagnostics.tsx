@@ -69,11 +69,12 @@ export default function DeveloperDiagnostics() {
             <s-stack direction="block">
               {data.resendDomainQuota ? (
                 <>
-                  <s-text type="strong">Configured Resend plan: {data.resendDomainQuota.plan.toUpperCase()}</s-text>
-                  <s-paragraph>Domains in the connected Resend account: {data.resendDomainQuota.used} / {data.resendDomainQuota.limit}</s-paragraph>
-                  <s-paragraph>{data.resendDomainQuota.remaining} domain slot(s) remaining.</s-paragraph>
-                  <s-badge tone={data.resendDomainQuota.isAtLimit ? "warning" : "success"}>
-                    {data.resendDomainQuota.isAtLimit ? "Domain capacity reached" : data.resendDomainQuota.usagePercent >= 80 ? "Approaching domain limit" : "Capacity available"}
+                  <s-text type="strong">Resend account domains: {data.resendDomainQuota.used} / {data.resendDomainQuota.limit ?? "Unlimited"}</s-text>
+                  <s-paragraph>Provider-reported domain limit: {data.resendDomainQuota.providerLimit ?? "No fixed cap"}</s-paragraph>
+                  {data.resendDomainQuota.internalLimit !== null ? <s-paragraph>Pikmora internal safety cap: {data.resendDomainQuota.internalLimit}</s-paragraph> : null}
+                  {data.resendDomainQuota.remaining !== null ? <s-paragraph>{data.resendDomainQuota.remaining} domain slot(s) remaining.</s-paragraph> : <s-paragraph>No fixed domain cap is currently reported.</s-paragraph>}
+                  <s-badge tone={data.resendDomainQuota.isAtLimit ? "warning" : data.resendDomainQuota.usagePercent !== null && data.resendDomainQuota.usagePercent >= 80 ? "warning" : "success"}>
+                    {data.resendDomainQuota.isAtLimit ? "Domain capacity reached" : data.resendDomainQuota.usagePercent !== null && data.resendDomainQuota.usagePercent >= 80 ? "Approaching domain limit" : "Capacity available"}
                   </s-badge>
                 </>
               ) : (
@@ -83,7 +84,7 @@ export default function DeveloperDiagnostics() {
                 </>
               )}
               <s-paragraph>
-                The plan is configured centrally with RESEND_DOMAIN_PLAN on the staging web service. Set it to free, pro, or scale after upgrading the connected Resend account. RESEND_DOMAIN_LIMIT can override the tier limit for a custom quota or domain add-on. This count includes domains registered outside Pikmora.
+                This reads the actual domain usage and limit from Resend's account Usage API, including domains registered outside Pikmora. The optional RESEND_DOMAIN_LIMIT setting applies a lower Pikmora safety cap; it cannot raise the provider's limit.
               </s-paragraph>
             </s-stack>
           </s-box>
