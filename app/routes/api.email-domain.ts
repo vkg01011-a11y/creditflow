@@ -271,7 +271,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
       const providerDomain = await createResendSendingDomain(domainName);
       const senderEmail = buildSenderEmail(senderLocalPart, providerDomain.name);
-      const saved = await db.emailNotificationSettings.upsert({
+      await db.emailNotificationSettings.upsert({
         where: { shop },
         create: {
           shop,
@@ -337,7 +337,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       await verifyResendSendingDomain(existing.resendDomainId);
     }
     const providerDomain: ResendSendingDomain = await getResendSendingDomain(existing.resendDomainId);
-    const saved = await db.emailNotificationSettings.update({
+    await db.emailNotificationSettings.update({
       where: { shop },
       data: {
         resendDomainStatus: providerDomain.status,
