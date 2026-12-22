@@ -548,6 +548,12 @@ model EmailNotificationSettings {
 
   senderName            String?                @db.VarChar(100)
   replyToEmail          String?                @db.VarChar(254)
+  replyToEmailVerifiedAt DateTime?
+  pendingReplyToEmail   String?                @db.VarChar(254)
+  replyToVerificationCodeHash String?           @db.VarChar(64)
+  replyToVerificationExpiresAt DateTime?
+  replyToVerificationSentAt DateTime?
+  replyToVerificationAttemptCount Int            @default(0)
   logoUrl               String?                @db.VarChar(2048)
   accentColor           String                 @default("#5B21B6") @db.VarChar(7)
 
