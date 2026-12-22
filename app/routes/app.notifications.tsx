@@ -681,7 +681,7 @@ export default function NotificationsPage() {
                             <span>TXT value</span>
                             <div className="re-bimi-copy"><code>{bimiRecordValue}</code><DnsCopyButton value={bimiRecordValue}/></div>
                           </label>
-                          <p className="re-hint">Also confirm that <code>_dmarc.{emailDomain.name}</code> uses p=quarantine or p=reject and applies to 100% of mail. For a sending subdomain, the organisational domain's subdomain policy must also be enforced.</p>
+                          <p className="re-hint">Also confirm that <code>_dmarc.{emailDomain.name}</code> uses p=quarantine or p=reject and applies to 100% of mail. For a sending subdomain, make sure the organisational domain also enforces its subdomain policy.</p>
                           <bimiFetcher.Form method="post" action="/api/bimi" className="re-bimi-check-form">
                             <input type="hidden" name="intent" value="check"/>
                             <button type="submit" className="re-button re-button--primary" disabled={bimiFetcher.state!=="idle"}>
