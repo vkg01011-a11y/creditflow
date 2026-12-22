@@ -4,6 +4,9 @@ import test from "node:test";
 
 const route = readFileSync(new URL("../app/routes/app.notifications.tsx", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../app/styles/reward-emails.css", import.meta.url), "utf8");
+const domainAction = readFileSync(new URL("../app/routes/api.email-domain.ts", import.meta.url), "utf8");
+const previewAction = readFileSync(new URL("../app/routes/api.email-preview.ts", import.meta.url), "utf8");
+const emailService = readFileSync(new URL("../app/services/email-notifications.server.ts", import.meta.url), "utf8");
 
 test("Custom email is the recommended option and default email is not recommended", () => {
   assert.match(route, /<option value="CREDITFLOW_CUSTOM"[^>]*>Custom email \(Recommended\)<\/option>/);
@@ -44,4 +47,31 @@ test("Automatic DNS setup is not presented as available without registrar integr
   assert.match(route, /Auto setup · Coming soon/);
   assert.match(route, /Automatic DNS changes require a secure connection to your DNS provider/);
   assert.match(route, /disabled title="Automatic DNS changes/);
+});
+
+
+test("customer reply inbox must be verified before it can receive replies", () => {
+  assert.match(route, /Customer reply inbox/);
+  assert.match(route, /Send verification code/);
+  assert.match(route, /6-digit verification code/);
+  assert.match(route, /Verify inbox/);
+  assert.match(route, /A random or mistyped address cannot be activated without access to its inbox/);
+  assert.match(domainAction, /send-reply-to-code/);
+  assert.match(domainAction, /verify-reply-to-code/);
+  assert.match(domainAction, /replyToVerificationExpiresAt/);
+  assert.match(domainAction, /replyToVerificationAttemptCount/);
+  assert.match(domainAction, /Too many incorrect attempts/);
+  assert.match(emailService, /replyToEmailVerifiedAt instanceof Date/);
+  assert.match(emailService, /sendReplyToVerificationEmail/);
+  assert.match(route, /From display name/);
+  assert.match(route, /does not control where replies are delivered/);
+  assert.doesNotMatch(route, /Where should customer replies go\?/);
+});
+
+test("test-email UI explains that provider acceptance is not proof of delivery", () => {
+  assert.match(route, /Send to \(your test inbox\)/);
+  assert.match(route, /Provider acceptance does not guarantee final delivery/);
+  assert.match(previewAction, /safeEmailError/);
+  assert.match(previewAction, /providerMessage/);
+  assert.match(previewAction, /restricted test sender/);
 });
