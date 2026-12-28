@@ -9,7 +9,6 @@ services:
     plan: starter
     dockerfilePath: ./Dockerfile
     healthCheckPath: /readyz
-    preDeployCommand: npm run setup
     autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
