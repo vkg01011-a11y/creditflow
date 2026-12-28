@@ -186,7 +186,6 @@ jobs:
             ghcr.io/vkg01011-a11y/creditflow-staging:${{ github.sha }}
             ghcr.io/vkg01011-a11y/creditflow-staging:latest
           labels: |
-            org.opencontainers.image.source=https://github.com/vkg01011-a11y/creditflow
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
