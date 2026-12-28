@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: creditflow-validation-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
@@ -162,5 +163,35 @@ jobs:
       - name: Validate Shopify app extensions and Theme Check
         run: npx --yes @shopify/cli@latest app build --no-color --no-input
 
-      - name: Build production container
+      - name: Set up Docker Buildx
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/pikmora-dashboard-redesign-staging'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/pikmora-dashboard-redesign-staging'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish private staging image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/pikmora-dashboard-redesign-staging'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/vkg01011-a11y/creditflow-staging:${{ github.sha }}
+            ghcr.io/vkg01011-a11y/creditflow-staging:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/vkg01011-a11y/creditflow
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+
+      - name: Build production container for non-staging events
+        if: github.event_name != 'push' || github.ref != 'refs/heads/feature/pikmora-dashboard-redesign-staging'
         run: docker build --tag creditflow:ci .
