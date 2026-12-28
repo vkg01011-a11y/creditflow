@@ -1,10 +1,23 @@
 # Pikmora Perks product-readiness checklist
 
-Updated: 2026-12-01
+Updated: 2026-12-28
 
 This is an engineering readiness tracker, not a claim that the app is approved for production or the Shopify App Store.
 
-## Latest staging health checkpoint — 2026-12-01 15:23 UTC
+## Current staging checkpoint — 2026-12-28 (authoritative)
+
+- Staging branch `feature/pikmora-dashboard-redesign-staging` is at `b548c3092988bf8db39871fce8ae620a5115f670`. GitHub Actions run #1037 passed the full pipeline: Render Blueprint validation, clean PostgreSQL migrations/integrations, tests, TypeScript, ESLint, production build, Shopify extension/Theme Check and Docker image build.
+- Render web deployment `dep-dcl81b8n74is73cupoig` is LIVE on that exact commit. The web service is `creditflow-staging-web`; production remains untouched.
+- The Render worker cron is active every five minutes. Its last recorded successful run on 2026-12-28 at 08:25 UTC returned HTTP 200 with no jobs claimed; this is an idle-queue health check, not evidence of queued-work throughput.
+- Staging Render environment variable names include `RESEND_DOMAIN_MANAGEMENT_API_KEY`, `RESEND_CREDENTIAL_ENCRYPTION_KEY`, `RESEND_WEBHOOK_SECRET`, `RESEND_API_KEY` and `CREDITFLOW_EMAIL_FROM`. Names were inspected only; secret values were not read or exposed.
+- The staging database has one merchant with one verified sending domain and one ACTIVE merchant-scoped Resend Sending Access key. Its token is stored encrypted at rest. The current staging database contains 12 unique provider messages with `email.sent` and `email.delivered` events, including issued, expiry and reversal notifications (events dated 2026-12-18 through 2026-12-21). One message is accepted but has no delivered event yet.
+- There is only one connected live merchant domain in staging. Cross-merchant/domain cryptographic binding and worker exclusion are covered by automated fixtures, but a second live merchant isolation test and desktop/mobile inbox rendering remain open.
+- Seventeen older FAILED notification records are from 2026-12-11 through 2026-12-14 and all have the same Resend test-recipient error for `example.com`. Preserve these records as historical evidence; later verified-domain messages have separate delivered events.
+- The staging offline Shopify session for `creditflow-dev-vivek.myshopify.com` includes `read_all_orders`, but is missing `read_store_credit_account_transactions`. Reauthorize the staging app after ensuring the declared scopes are deployed before accepting full transaction-history analytics/expiry behavior.
+- BIMI remains optional and is not enabled for the current merchant. It does not gate custom email delivery. `CREDITFLOW_SUPPORT_EMAIL` is not configured in staging.
+- Remaining release gates include Store Credit transaction-history scope reauthorization, authenticated Analytics UI and live balance reconciliation, a second live merchant email-isolation test, inbox rendering, live refund reconciliation of any review-required record, Partner Dashboard plans/meters and private Partner API credentials, dependency-advisory review, and install/uninstall/privacy/backup/restore acceptance.
+
+## Historical staging health checkpoint — 2026-12-01 15:23 UTC (superseded by the current checkpoint)
 
 - GitHub Actions push and PR validations for branch head `4e63534` both passed (runs #427 and #428), including clean PostgreSQL migrations, six focused database integrations, the full test suite, TypeScript, ESLint, production build and Docker image build.
 - Render web deploy `dep-dc7ec14s728c73bnrog0` and worker deploy `dep-dc7ec1cs728c73bnrsl0` are live on `4e63534`. The web build and pre-deploy migration succeeded; both services use `checksPass` auto-deploy gating.
@@ -79,10 +92,10 @@ This is an engineering readiness tracker, not a claim that the app is approved f
 
 ## Milestones 1–4 acceptance review (2026-12-01; current staging checkpoint above)
 
-- **M1 — Advanced Reward Automation:** latest full validation runs #427 (push) and #428 (PR) passed. The reward engine fails closed with `ALL_TIME_ORDER_HISTORY_UNAVAILABLE` unless Shopify `read_all_orders` is actually granted and the all-time count is exact; a regression test confirms no credit mutation occurs for an exact-looking 60-day zero count without that scope. The installed development store still does not grant `read_all_orders`, so real previous-order/win-back acceptance remains blocked on Shopify approval, app configuration deployment and merchant reauthorization. Both saved rules remain paused; the “10% store credit” rule stores 2 as its percentage value, which must be confirmed before enabling.
+- **M1 — Advanced Reward Automation:** historical code/CI acceptance passed. The staging offline session checked on 2026-12-28 now includes `read_all_orders`; live previous-order/win-back execution against real history is still untested. The reward engine continues to fail closed unless Shopify returns an exact all-time count. Both saved rules were previously recorded as paused; confirm their current state and intended percentage before any fulfillment trial.
 - **M2 — Native Shopify Store Credit Analytics:** staging service-level acceptance passed: the live analytics service read the one known account and complete transaction history (1/1), with zero account failures, incomplete histories or page-cap warnings; separate balance and transaction probes returned HTTP 200 without GraphQL errors. Authenticated browser/UI acceptance of `/app/analytics` is still open. This connector cannot establish the embedded app's authenticated browser rendering.
 - **M3 — Refund & Credit Reliability:** refund reservation/concurrency/recovery, worker SQL and privacy lifecycle integration tests passed in Actions #427/#428. The merchant Refunds page exposes grant and stored Shopify debit-transaction references for read-only reconciliation. One staging reversal remains `REVIEW_REQUIRED` with amount 0 and reason `OTHER_REVIEW_REASON`; preserve it for manual reconciliation and do not retry a debit. The Render-hosted SQL connector is blocked by the database's empty external IP allowlist, so the Shopify refund records cannot safely be matched to that review row. No debit was repeated.
-- **M4 — Branded Customer Email:** code/database validation passed in Actions #427/#428, including the production Docker image build. The configured staging Resend key receives HTTP 401 from both domain-list and webhook-list endpoints; sender-domain status is unknown, not confirmed absent. `RESEND_WEBHOOK_SECRET` is absent. Shopify-native email remains selected and expiry reminders remain disabled. No real email or signed callback was sent.
+- **M4 — Branded Customer Email:** code/DB acceptance remains passed. Newer live staging evidence supersedes the older 2026-12-01 provider diagnostic: one merchant domain is verified with an active encrypted domain-scoped Sending Access key, and 12 unique Resend messages have both signed `email.sent` and `email.delivered` events. A second live merchant isolation test, inbox rendering and desktop/mobile review remain outstanding.
 - **Application and security code changes:** source changes include the all-time order-history fail-closed guard, safe analytics diagnostics, restored worker Shopify Admin import, removal of unused product-webhook payload logging, six-item navigation, Refunds reconciliation references, `cross-spawn` 7.1.0, and React Router 7.18.7. The latest two commits add tests only.
 - **Render staging:** web deploy `dep-dc7ec14s728c73bnrog0` and worker deploy `dep-dc7ec1cs728c73bnrsl0` are live on `4e63534`; the web pre-deploy migration succeeded. Post-deploy sampled web and worker error logs and web 5xx logs were empty. A direct local `/readyz` request failed DNS resolution.
 - **CI:** Actions #427 (push) and #428 (PR) passed clean PostgreSQL migrations, six focused database integrations, full tests, TypeScript, ESLint, production build and Docker image build on `4e63534`.
@@ -141,12 +154,12 @@ Current store caution: the staging diagnostics confirm both saved reward rules a
 - [x] Verify customer data request exports linked refund reversals and refund webhook records; GitHub Actions #365 passed the clean-PostgreSQL privacy integration test.
 - [x] Verify customer redaction pseudonymizes refund references and removes customer-linked data; GitHub Actions #365 passed the clean-PostgreSQL privacy integration test.
 - [x] Verify shop redaction removes shop-owned merchant records, sessions, and privacy inbox data; GitHub Actions #365 passed the clean-PostgreSQL privacy integration test.
-- [ ] Test install, reauthorization/scope changes, uninstall/reinstall, offline token expiry, and app removal.
+- [ ] Test install, reauthorization/scope changes (including the missing Store Credit transaction-history scope), uninstall/reinstall, offline token expiry, and app removal.
 
 ## Reward schedule and Native Store Credit analytics gates
 
-- [ ] Obtain/confirm Shopify approval for the protected `read_all_orders` scope if the Partner Dashboard requires it, deploy the updated app configuration, and have the development-store merchant approve the new required scope. The current staging diagnostics confirmed it is not granted. Then verify `currentAppInstallation.accessScopes` and test previous-order/win-back against real history.
-- [ ] Open `/app/analytics` in an authenticated staging browser session and confirm the page renders the balance, transaction categories, coverage counts and INR formatting. The live service path and detailed read probes now succeed for the one known account; broader account/transaction-limit acceptance remains separate.
+- [x] Confirm the staging offline OAuth session includes `read_all_orders` (read-only DB audit, 2026-12-28). [ ] Exercise previous-order/win-back against real customer/order history; passing the scope check alone is not live behavior acceptance.
+- [ ] Reauthorize the staging installation to grant `read_store_credit_account_transactions`, which is declared in app config but absent from the current stored offline session. Then open `/app/analytics` in an authenticated staging browser session and confirm balances, transaction categories, coverage counts and INR formatting.
 - [ ] Validate actual Shopify Native Store Credit balances and checkout redemption, refund reversal, expiration, debit revert, and currencies against real dev-store records. The earlier Analytics page snapshot showed no balance or transactions despite successful Setup probes; later service-level reads succeeded for 1/1 known account, but an authenticated page reconciliation is still pending.
 - [ ] Exercise the 100-account and 1,000-transactions-per-account limits with representative staging data and confirm warning counts; current automated coverage uses test fixtures only.
 - [ ] Test collection INCLUDE/EXCLUDE and scheduled/history conditions against real products and real order history. The new local tests use fixtures; no live orders were placed. Pause/review the active ₹1.00 QA reward rule before any fulfillment trial.
@@ -157,14 +170,14 @@ Current store caution: the staging diagnostics confirm both saved reward rules a
 - [x] Implement merchant email design controls and live preview.
 - [x] Implement a plan-gated test email send for the saved merchant design.
 - [x] Implement opt-in expiry reminders with Shopify remainingAmount verification and idempotent queued delivery.
-- [x] Customer email settings display provider-configuration status; live staging diagnostics show the configured Resend key is rejected with HTTP 401, so sender-domain availability is unknown and branded delivery is not accepted.
+- [x] Configure merchant-specific Resend Sending Access credentials: one verified merchant domain and one ACTIVE domain-scoped key are present in staging; the token is encrypted at rest and the key is selected per authenticated shop.
 - [x] Add linked reversal notifications, exact currency formatting, safe HTML/text rendering, provider-event idempotency, signed webhook verification, and provider-evidence delivery statuses.
 - [x] Add unit fixtures for API rejection, network timeout/retry backoff, stable provider idempotency, expiry amount/date changes, partial reversal messages, bounce/complaint suppression and customer-redaction cleanup.
 - [x] Run the clean-PostgreSQL email provider-event, reversal-link, and suppression integration test; GitHub Actions #365 passed it on the current branch head.
-- [ ] Configure private staging `RESEND_WEBHOOK_SECRET`, register the app's `/webhooks/resend` endpoint in Resend, and verify signed delivery/bounce events against a test inbox.
-- [ ] Replace the staging Resend API key with a valid key (the currently configured value receives HTTP 401), register/verify the sender domain, then send controlled credit-issued/expiry test messages to a real inbox.
+- [x] Configure the staging webhook signing secret and verify signed Resend provider events: 12 unique provider messages have paired `email.sent` and `email.delivered` events. [ ] Confirm bounce/complaint handling with a controlled provider test.
+- [x] Verify one real merchant sending domain and controlled credit-issued, expiry and reversal delivery: staging contains 12 unique delivered provider messages. [ ] Add a second live merchant with a separate domain and verify credential isolation and inbox delivery end-to-end.
 - [ ] Configure a real `CREDITFLOW_SUPPORT_EMAIL` in staging; the environment template intentionally contains no support address.
-- [ ] Send and review test credit-issued and expiry emails in a real inbox across desktop/mobile clients.
+- [ ] Review delivered credit-issued, expiry and reversal emails in real inboxes across desktop/mobile clients; inspect branding, rendering, links and spam placement.
 - [x] Fixture-test suppression after Shopify reports spent credit or an expiry date no longer matches the queued window; repeat against live native transactions before launch.
 - [x] Fixture-test provider rejection, network timeout, bounded retry, stable idempotency, signed webhook and duplicate delivery-event handling; provider acceptance/live delivery remains unverified.
 

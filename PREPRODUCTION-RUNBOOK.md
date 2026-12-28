@@ -10,7 +10,7 @@ Create three managed resources:
 
 1. **Web service** — deploy the repository's Dockerfile and expose port 3000.
 2. **PostgreSQL** — use a managed PostgreSQL instance with private network access from the web and worker services.
-3. **Cron/worker service** — run `npm run worker:once` every minute using the same application image.
+3. **Cron/worker service** — run `npm run worker:once` using the same application image. The current staging cron is every five minutes; production target is every minute after load and monitoring checks.
 
 Keep the database private. Do not expose PostgreSQL to the public internet when the provider supports private networking.
 
@@ -42,8 +42,13 @@ Set these values in the provider's secret environment manager:
 | `DATABASE_URL` | Private production PostgreSQL connection string |
 | `SHADOW_DATABASE_URL` | Separate shadow database connection string for Prisma schema tooling |
 | `CREDITFLOW_WORKER_SECRET` | Unique cryptographically random secret, at least 32 characters |
-| `RESEND_API_KEY` | Resend transactional email API key |
-| `CREDITFLOW_EMAIL_FROM` | Sender display name and address on a verified Resend domain, e.g. `Pikmora Perks Rewards <rewards@your-domain.com>` |
+| `RESEND_DOMAIN_MANAGEMENT_API_KEY` | Resend Full Access key for domain management and merchant key provisioning |
+| `RESEND_CREDENTIAL_ENCRYPTION_KEY` | Stable 32-byte base64 or 64-character hex AES-256-GCM key for merchant tokens encrypted at rest |
+| `RESEND_WEBHOOK_SECRET` | Resend/Svix signing secret for `POST /webhooks/resend` |
+| `RESEND_DOMAIN_LIMIT` | Optional internal safety cap; never overrides Resend's actual lower limit |
+| `RESEND_API_KEY` | Optional platform/support sender key; not used for merchant reward sends |
+| `CREDITFLOW_EMAIL_FROM` | Platform/support sender identity on its verified domain |
+| `CREDITFLOW_SUPPORT_EMAIL` | Optional merchant-support inbox |
 
 Never commit production values to Git, print them in build logs, or place them in browser-visible code.
 
@@ -58,7 +63,7 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'
 Create a cron job from the same Docker image:
 
 - Command: `npm run worker:once`
-- Schedule: every minute
+- Current staging schedule: every five minutes. Production target after load/monitoring validation: every minute.
 - `WORKER_APP_URL`: same HTTPS app URL as the web service
 - `CREDITFLOW_WORKER_SECRET`: exactly the same secret configured on the web service
 - `WORKER_BATCH_LIMIT`: start at `5`
@@ -74,7 +79,7 @@ Before deploying the Shopify app configuration, edit `shopify.app.toml` and repl
 - `application_url` with the final public HTTPS URL.
 - `auth.redirect_urls` with the exact OAuth callback URL under that domain.
 
-Keep the configured API scopes aligned with the provider's `SCOPES` environment variable. `read_all_orders` is a Shopify protected scope: request/obtain Shopify approval before deploying a version that requires it, then have each installed merchant approve the expanded access when prompted. Until the development-store installation actually grants it, previous-order and win-back conditions must remain unverified/fail-closed. Review the webhook subscription list, then deploy the configuration with:
+Keep the configured API scopes aligned with the provider's `SCOPES` environment variable. `read_all_orders` is a Shopify protected scope; the staging offline session checked on 2026-12-28 now includes it, but each new merchant must grant it before previous-order and win-back conditions are used. The same staging session is missing `read_store_credit_account_transactions`, which is required for complete Native Store Credit transaction-history reads; reauthorize staging before accepting analytics/expiry flows. Review the webhook subscription list, then deploy any approved configuration change with:
 
 ```bash
 npm run deploy
@@ -91,10 +96,10 @@ Pikmora Perks supports two mutually exclusive credit-issued email channels:
 
 The branded channel requires:
 
-1. A Resend account and a sending domain verified by adding the DNS records Resend provides.
-2. `RESEND_API_KEY` configured as a secret on the web service.
-3. `CREDITFLOW_EMAIL_FROM` set to an address on the verified domain.
-4. Shopify scopes `read_store_credit_accounts` and `read_store_credit_account_transactions` approved by the merchant after app reauthorization if required.
+1. Each merchant to connect one unique sending domain and publish the DNS records Resend provides until that domain is verified.
+2. Private web-service configuration for the Full Access `RESEND_DOMAIN_MANAGEMENT_API_KEY`, stable `RESEND_CREDENTIAL_ENCRYPTION_KEY`, and `RESEND_WEBHOOK_SECRET`; register the provider webhook at `POST /webhooks/resend`.
+3. Pikmora to provision a domain-scoped Sending Access key for each verified merchant. The returned token is encrypted at rest and selected by authenticated shop/domain. `RESEND_API_KEY` and `CREDITFLOW_EMAIL_FROM` are for the platform/support sender only.
+4. Shopify scopes `read_store_credit_accounts` and `read_store_credit_account_transactions` granted by the merchant after reauthorization if required. The staging offline session currently lacks the transaction-history scope.
 
 Expiry reminders are separately disabled by default. Merchants may select 7, 3, and/or 1 day before expiry. Pikmora Perks checks the exact Shopify credit transaction's `expiresAt` and `remainingAmount` immediately before sending. No reminder is sent if the credit has expired, has been fully spent, or Shopify no longer reports an expiry for that transaction.
 

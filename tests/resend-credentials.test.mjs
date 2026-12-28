@@ -108,6 +108,108 @@ test("verified merchant domain is provisioned once with a domain-scoped key stor
   }
 });
 
+
+test("concurrent requests for one merchant/domain create only one Resend sending key", async () => {
+  const previousManagementKey = process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
+  const previousEncryptionKey = process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = "test-management-full-access-key";
+  process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 53).toString("base64");
+
+  const shop = "merchant-concurrent.myshopify.com";
+  const domainId = "domain_merchant_concurrent";
+  const requests = [];
+  let notifyProviderStarted;
+  const providerStarted = new Promise((resolve) => { notifyProviderStarted = resolve; });
+  let releaseProvider;
+  const providerGate = new Promise((resolve) => { releaseProvider = resolve; });
+
+  let row = {
+    shop,
+    resendDomainId: domainId,
+    resendDomainStatus: "verified",
+    resendSendingKeyStatus: null,
+    resendSendingApiKeyId: null,
+    resendSendingApiKeyDomainId: null,
+    resendSendingApiKeyCiphertext: null,
+    resendSendingApiKeyIv: null,
+    resendSendingApiKeyAuthTag: null,
+    resendSendingKeyProvisioningAt: null,
+    resendSendingKeyProvisioningToken: null,
+    resendSendingKeyProvisionedAt: null,
+  };
+
+  globalThis.fetch = async (input, init = {}) => {
+    requests.push({
+      url: String(input),
+      method: init.method,
+      body: init.body ? JSON.parse(String(init.body)) : null,
+    });
+    notifyProviderStarted();
+    await providerGate;
+    return Response.json({
+      id: "api_key_concurrent",
+      token: "re_concurrent_scoped_sending_token_123456789",
+    }, { status: 201 });
+  };
+
+  const db = {
+    emailNotificationSettings: {
+      findUnique: async () => ({ ...row }),
+      updateMany: async ({ where, data }) => {
+        if (where.shop !== shop || where.resendDomainId !== domainId) return { count: 0 };
+        if (
+          where.resendSendingKeyProvisioningToken &&
+          row.resendSendingKeyProvisioningToken !== where.resendSendingKeyProvisioningToken
+        ) return { count: 0 };
+
+        if (where.OR) {
+          const eligible = row.resendSendingKeyStatus === null ||
+            (row.resendSendingKeyStatus === "FAILED" && row.resendSendingKeyProvisioningAt === null) ||
+            (row.resendSendingKeyStatus === "PROVISIONING" && row.resendSendingKeyProvisioningAt === null) ||
+            (row.resendSendingKeyStatus === "ACTIVE" &&
+              (row.resendSendingApiKeyDomainId !== domainId ||
+                row.resendSendingApiKeyCiphertext === null ||
+                row.resendSendingApiKeyIv === null ||
+                row.resendSendingApiKeyAuthTag === null));
+          if (!eligible) return { count: 0 };
+        }
+
+        row = { ...row, ...data };
+        return { count: 1 };
+      },
+    },
+  };
+
+  try {
+    const firstProvisioning = ensureMerchantResendSendingKey(db, shop, domainId);
+    await providerStarted;
+
+    await assert.rejects(
+      ensureMerchantResendSendingKey(db, shop, domainId),
+      /already preparing this store's email sending credential/,
+    );
+    assert.equal(requests.length, 1, "the second caller must not create another provider key");
+
+    releaseProvider();
+    const result = await firstProvisioning;
+    assert.deepEqual(result, { ready: true, keyId: "api_key_concurrent" });
+    assert.equal(row.resendSendingKeyStatus, "ACTIVE");
+    assert.equal(row.resendSendingApiKeyDomainId, domainId);
+    assert.notEqual(row.resendSendingApiKeyCiphertext, "re_concurrent_scoped_sending_token_123456789");
+    assert.equal(requests[0].body.permission, "sending_access");
+    assert.equal(requests[0].body.domain_id, domainId);
+    assert.equal(requests.length, 1);
+  } finally {
+    releaseProvider();
+    globalThis.fetch = originalFetch;
+    if (previousManagementKey === undefined) delete process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY;
+    else process.env.RESEND_DOMAIN_MANAGEMENT_API_KEY = previousManagementKey;
+    if (previousEncryptionKey === undefined) delete process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY;
+    else process.env.RESEND_CREDENTIAL_ENCRYPTION_KEY = previousEncryptionKey;
+  }
+});
+
 after(async () => {
   await rm(bundlePath, { force: true });
 });

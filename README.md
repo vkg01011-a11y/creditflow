@@ -67,8 +67,13 @@ Optional customer email delivery variables:
 
 | Variable | Purpose |
 |---|---|
-| `RESEND_API_KEY` | Resend transactional email API key |
-| `CREDITFLOW_EMAIL_FROM` | Sender address on a domain verified with Resend |
+| `RESEND_DOMAIN_MANAGEMENT_API_KEY` | Resend Full Access key used only to create/verify domains and provision/revoke merchant-scoped Sending Access keys |
+| `RESEND_CREDENTIAL_ENCRYPTION_KEY` | 32-byte base64 or 64-character hex key used to encrypt merchant sending tokens at rest |
+| `RESEND_WEBHOOK_SECRET` | Resend/Svix signing secret for the registered `POST /webhooks/resend` endpoint |
+| `RESEND_DOMAIN_LIMIT` | Optional Pikmora-wide domain safety cap; it can lower but never raise Resend's account limit |
+| `RESEND_API_KEY` | Optional platform/support sender key; merchant reward sends use their own domain-scoped credentials |
+| `CREDITFLOW_EMAIL_FROM` | Platform/support sender identity on a verified Resend domain, not the merchant reward sender |
+| `CREDITFLOW_SUPPORT_EMAIL` | Optional merchant-support inbox shown by the app |
 
 Optional worker variables:
 
@@ -130,7 +135,7 @@ Run one worker batch:
 npm run worker:once
 ```
 
-Schedule that command every minute in the hosting provider. The runner sends the protected POST request, enforces a 55-second timeout, and emits structured counts without logging the secret.
+The current Render staging cron runs that command every five minutes; the production runbook targets a one-minute schedule. The runner sends the protected POST request, enforces a 55-second timeout, and emits structured counts without logging the secret.
 
 The embedded **Operations** page shows queue state, worker-secret configuration, and the latest authenticated worker heartbeat. A heartbeat becomes stale after three minutes without a new run; heartbeat history is retained for 14 days. Also monitor scheduler execution history in the hosting provider.
 
@@ -148,11 +153,11 @@ Expiry reminders are a separate opt-in. Merchants choose reminders 7, 3, and/or 
 
 Before enabling Pikmora Perks-branded delivery or expiry reminders:
 
-1. Create a Resend account and verify a sending domain by adding the DNS records Resend provides.
-2. Set `RESEND_API_KEY` in the private hosting secret manager.
-3. Set `CREDITFLOW_EMAIL_FROM` to a sender address on that verified domain, for example `Pikmora Perks Rewards <rewards@your-domain.com>`.
-4. Confirm the app has `read_store_credit_accounts` and `read_store_credit_account_transactions` scopes. Stores may need to reauthorize after the scope change.
-5. Save the email design in **Customer emails** and enable the required mode.
+1. Configure the private Full Access `RESEND_DOMAIN_MANAGEMENT_API_KEY`, a stable 32-byte `RESEND_CREDENTIAL_ENCRYPTION_KEY`, and `RESEND_WEBHOOK_SECRET` on the web service. Register Resend's webhook to `POST /webhooks/resend`.
+2. Each merchant connects its own unique sending domain in **Customer emails**, publishes the DNS records Resend provides, and completes domain verification. Pikmora then provisions a domain-scoped Sending Access key for that merchant and stores the token encrypted at rest.
+3. Set `RESEND_API_KEY` and `CREDITFLOW_EMAIL_FROM` only for the platform/support sender. Do not use a platform-wide key for merchant reward sends.
+4. Confirm the merchant installation has `read_store_credit_accounts` and `read_store_credit_account_transactions`; reauthorization may be required after a scope change. The staging offline session checked on 2026-12-28 was missing `read_store_credit_account_transactions`.
+5. Save the merchant email design in **Customer emails** and enable the required mode. Custom email and expiry reminders remain Professional/Business features.
 
 Template tokens:
 

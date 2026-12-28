@@ -1,5 +1,14 @@
 # @shopify/shopify-app-template-react-router
 
+## 2026.12.28
+- Add an explicit concurrent provisioning regression: simultaneous requests for the same merchant/domain must create only one Resend Sending Access key.
+- Keep multi-merchant Resend credentials isolated by verified domain and authenticated shop; merchant tokens remain encrypted at rest, while the platform key is limited to domain/key administration and platform support sending.
+- Add optional BIMI inbox branding without making it a prerequisite for custom reward email delivery.
+- Fix BIMI DNS display rows to use non-label semantics so ESLint accessibility validation passes.
+- GitHub Actions run #1037 passed all validation stages on staging commit `b548c309`; Render staging deployment `dep-dcl81b8n74is73cupoig` is live. Production remains untouched.
+- Staging evidence: one verified merchant domain and active scoped key; 12 unique Resend messages have signed sent/delivered events across issue, expiry and reversal. Second live merchant isolation and email-client rendering remain open.
+- The staging offline Shopify session includes `read_all_orders` but lacks `read_store_credit_account_transactions`; reauthorization and authenticated Analytics acceptance remain open.
+
 ## 2026.12.01
 - Make refund reversals depend on immutable grant snapshots, persist confirmed Shopify debit references before local finalization, and quarantine expired ambiguous reservations without replaying debits.
 - Debit the exact saved Shopify Store Credit account from the grant and send legacy grants without that reference to manual review.
