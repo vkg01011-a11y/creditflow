@@ -6,6 +6,10 @@
 - Add optional BIMI inbox branding without making it a prerequisite for custom reward email delivery.
 - Fix BIMI DNS display rows to use non-label semantics so ESLint accessibility validation passes.
 - GitHub Actions run #1037 passed all validation stages on staging commit `b548c309`; Render staging deployment `dep-dcl81b8n74is73cupoig` is live. Production remains untouched.
+- GitHub Actions run #1038 passed on `f419a3af`: 323 automated tests passed, 23 skipped, all PostgreSQL integrations, typecheck, lint, production build, Shopify extension checks and Docker build passed. Concurrent per-merchant Resend key provisioning is regression-tested.
+- Render staging web/worker deploys are live on `f419a3af`; pre-deploy migration and readiness checks succeeded, and the 08:50 UTC worker run completed successfully with no jobs claimed.
+- Read-only staging audit found three enabled reward rules (₹1 fixed, 2% under a '10%' label, ₹100 fixed); pause/review before further live order tests. Twenty-five billing usage events and seven no-merchandise-line refund webhooks remain `REVIEW_REQUIRED` and must not be blindly retried.
+- Staging Partner API billing credentials and support inbox are not configured; the offline session is missing `read_store_credit_account_transactions`. npm audit reports 41 total/7 production dependency findings, and Shopify CLI flags the promotional widget bundle at 11,953 B against a 10,000 B threshold.
 - Staging evidence: one verified merchant domain and active scoped key; 12 unique Resend messages have signed sent/delivered events across issue, expiry and reversal. Second live merchant isolation and email-client rendering remain open.
 - The staging offline Shopify session includes `read_all_orders` but lacks `read_store_credit_account_transactions`; reauthorization and authenticated Analytics acceptance remain open.
 
