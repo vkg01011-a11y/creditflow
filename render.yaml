@@ -3,13 +3,15 @@
 services:
   - type: web
     name: creditflow-staging-web
-    branch: feature/pikmora-dashboard-redesign-staging
-    runtime: docker
+    runtime: image
+    image:
+      url: ghcr.io/vkg01011-a11y/creditflow-staging:latest
+      creds:
+        fromRegistryCreds:
+          name: creditflow-ghcr-staging
     region: singapore
     plan: starter
-    dockerfilePath: ./Dockerfile
     healthCheckPath: /readyz
-    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production
@@ -51,14 +53,16 @@ services:
 
   - type: cron
     name: creditflow-staging-worker
-    branch: feature/pikmora-dashboard-redesign-staging
-    runtime: docker
+    runtime: image
+    image:
+      url: ghcr.io/vkg01011-a11y/creditflow-staging:latest
+      creds:
+        fromRegistryCreds:
+          name: creditflow-ghcr-staging
     region: singapore
     plan: 0.5c-512mb
-    dockerfilePath: ./Dockerfile
     dockerCommand: npm run worker:once
     schedule: "*/5 * * * *"
-    autoDeployTrigger: checksPass
     envVars:
       - key: WORKER_APP_URL
         value: https://creditflow-staging-web.onrender.com
