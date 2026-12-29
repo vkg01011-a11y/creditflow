@@ -4,28 +4,23 @@ This runbook describes a staged deployment. Do not point a live merchant store a
 
 ## 1. Managed services
 
-The repository includes a Render Blueprint at `render.yaml`. It is pinned to `feature/reliability-webhook-queue` and defines the web service, PostgreSQL database, and one-minute cron runner. Review the service names, region, and plan before creating the Blueprint. Creating it provisions paid resources.
+The repository includes a Render Blueprint at `render.yaml`. The current staging Blueprint is `creditflow-staging`, pinned to `feature/pikmora-dashboard-redesign-staging`; it manages the existing Singapore web service, PostgreSQL database, and five-minute cron worker. The staging web and worker now pull a prebuilt private GitHub Container Registry (GHCR) image. Do not create a second service to use this image. The separate production stack is not configured by this staging Blueprint.
 
 Create three managed resources:
 
-1. **Web service** — deploy the repository's Dockerfile and expose port 3000.
-2. **PostgreSQL** — use a managed PostgreSQL instance with private network access from the web and worker services.
-3. **Cron/worker service** — run `npm run worker:once` using the same application image. The current staging cron is every five minutes; production target is every minute after load and monitoring checks.
+1. **Staging web service** — existing Render service `creditflow-staging-web`, using the private image `ghcr.io/vkg01011-a11y/creditflow-staging:latest` and registry credential `creditflow-ghcr-staging`; port 3000 and health check `/readyz`.
+2. **Staging PostgreSQL** — existing managed database `creditflow-staging-db`. Keep it private; do not expose PostgreSQL publicly.
+3. **Staging cron/worker** — existing `creditflow-staging-worker`, using the same GHCR image and overriding its command with `npm run worker:once`; schedule `*/5 * * * *`.
 
-Keep the database private. Do not expose PostgreSQL to the public internet when the provider supports private networking.
+The Render Blueprint retains the existing resource IDs and service plans. It is configured for auto-sync on the staging branch. Production resources are separate and are not provisioned or changed by this file.
 
 ## 2. Web service configuration
 
-Build from the repository root using `Dockerfile`.
+**Current staging runtime: prebuilt private image, not a Render source build.** GitHub Actions validates the staging branch, builds the Docker image, and pushes both a commit-specific tag and `:latest` to GHCR. Render pulls the image using the saved registry credential `creditflow-ghcr-staging`; this avoids consuming Render source-build pipeline minutes for the staging web/worker deploys. Keep the package private and never place the PAT in repository files or application environment variables.
 
-- Build command: provider Docker build.
-- Release/pre-deploy command: `npm run setup`.
-- Start command: `npm run start`.
-- Health check path: `/readyz`.
-- Process liveness path: `/healthz`.
-- Port: `3000`.
+The image is built from the repository `Dockerfile`. Its default command is `npm run docker-start`, which runs `npm run setup && npm run start`; `setup` executes `prisma generate && prisma migrate deploy`, then `start` launches the web server. Render uses `/readyz` for readiness, `/healthz` for process liveness, and port `3000`. The staging cron uses the same image but overrides the command with `npm run worker:once` and calls the authenticated worker endpoint.
 
-Run migrations once in the provider's release phase, not from every web replica's startup command.
+Because the web image runs setup on process startup, keep the web deployment single-instance unless the migration/startup design is changed and concurrency-safe migration orchestration is added. For production, design and test a dedicated release-migration phase and a separate production image/deploy process; do not assume this staging Blueprint or GHCR credential config is production-ready.
 
 ## 3. Required environment variables
 
@@ -109,14 +104,13 @@ The worker processes notification jobs through the same durable queue and expose
 
 1. Provision PostgreSQL and configure a tested automated backup policy.
 2. Configure all web-service environment variables and verify that secrets are not present in Git.
-3. Deploy the web service with the release migration command.
-4. Confirm `GET /healthz` returns HTTP 200.
-5. Confirm `GET /readyz` returns HTTP 200 and both runtime configuration and database checks are `ok`.
-6. Create and enable the one-minute worker schedule, then confirm the Operations page reports the worker heartbeat as ONLINE.
-7. Confirm the cron execution history shows successful runs and inspect the Operations page for queue age and action-required records.
-8. Deploy Shopify webhook subscriptions only after the real app URL and OAuth callback are configured.
-9. Install the app on a dedicated development/staging Shopify store and complete the remaining release test matrix.
-10. Keep production onboarding closed until privacy, support, monitoring, and rollback gates are complete.
+3. For the existing staging stack, verify GitHub Actions succeeded and published the image tag/digest before allowing the Render Blueprint sync to deploy it. Do not use Render source builds for these two staging services while build-pipeline minutes are exhausted.
+4. Confirm the web deployment is LIVE, `GET /healthz` and `GET /readyz` return HTTP 200, and the readiness response confirms runtime configuration and database checks are `ok`.
+5. Confirm the existing five-minute cron execution history shows successful runs and the embedded Operations page reports the worker heartbeat ONLINE. A successful idle run is not evidence that review queues are resolved.
+6. Review the Operations and Refunds pages for queue age and action-required records. Resolve financial review items only after comparing the underlying Shopify native Store Credit or Partner billing records; never clear or blindly retry uncertain mutations.
+7. Reauthorize the staging Shopify app for every missing declared scope before accepting the affected features. Deploy app configuration/webhook changes only after checking the exact staging URL and OAuth callback.
+8. Complete the dedicated development-store acceptance matrix, including authenticated Analytics UI/balance reconciliation, controlled email tests, install/uninstall/privacy and backup/restore checks.
+9. Keep public production onboarding closed until all release gates, support/privacy materials, production backups, monitoring, security review and rollback gates are signed off.
 
 ## 7. Backup, restore, and rollback
 
